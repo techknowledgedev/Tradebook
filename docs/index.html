@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TradeBook — Free Open-Source Trade Management for Small Businesses</title>
+<meta name="description" content="TradeBook is a free, open-source trade management platform. POS, invoicing, inventory, reports and more. Available as a Windows desktop app and self-hosted web portal." />
+<meta property="og:title" content="TradeBook — Trade Management Made Simple" />
+<meta property="og:description" content="Free open-source POS, invoicing, inventory, and reporting software for small businesses." />
+<meta property="og:type" content="website" />
+<style>
+  :root {
+    --indigo: #6366f1;
+    --indigo-dark: #4f46e5;
+    --indigo-light: #818cf8;
+    --sky: #0ea5e9;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+    --slate-950: #020617;
+    --slate-900: #0f172a;
+    --slate-800: #1e293b;
+    --slate-700: #334155;
+    --slate-600: #475569;
+    --slate-400: #94a3b8;
+    --slate-200: #e2e8f0;
+    --white: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--slate-900);
+    color: var(--slate-200);
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* ── NAVBAR ─────────────────────────────────────────────── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+    background: rgba(15,23,42,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(99,102,241,0.15);
+    padding: 0 24px;
+    height: 64px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .nav-brand {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 1.25rem; font-weight: 800;
+    background: linear-gradient(135deg, #ffffff, var(--indigo-light));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-decoration: none;
+  }
+  .nav-brand .logo-box {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--indigo), var(--sky));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; -webkit-text-fill-color: white;
+  }
+  .nav-links { display: flex; align-items: center; gap: 8px; }
+  .nav-links a {
+    color: var(--slate-400);
+    text-decoration: none;
+    font-size: 0.9rem;
+    padding: 6px 14px;
+    border-radius: 8px;
+    transition: all 0.15s;
+  }
+  .nav-links a:hover { color: var(--white); background: rgba(255,255,255,0.05); }
+  .nav-cta {
+    background: var(--indigo) !important;
+    color: white !important;
+    font-weight: 600;
+  }
+  .nav-cta:hover { background: var(--indigo-dark) !important; }
+
+  /* ── HERO ─────────────────────────────────────────────────── */
+  .hero {
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+    padding: 120px 24px 80px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-bg {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(99,102,241,0.15) 0%, transparent 70%),
+                radial-gradient(ellipse 50% 40% at 80% 80%, rgba(14,165,233,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .hero-grid {
+    position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(99,102,241,0.03) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(99,102,241,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+  .hero-content { position: relative; max-width: 820px; }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(99,102,241,0.1);
+    border: 1px solid rgba(99,102,241,0.3);
+    border-radius: 20px;
+    padding: 6px 16px;
+    font-size: 0.8rem; font-weight: 600; color: var(--indigo-light);
+    letter-spacing: 0.05em; text-transform: uppercase;
+    margin-bottom: 28px;
+  }
+  .hero-badge .dot { width: 6px; height: 6px; background: var(--emerald); border-radius: 50%; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .hero h1 {
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    font-weight: 900;
+    letter-spacing: -2px;
+    line-height: 1.1;
+    margin-bottom: 24px;
+    color: var(--white);
+  }
+  .hero h1 span {
+    background: linear-gradient(135deg, var(--indigo-light), var(--sky));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero p {
+    font-size: 1.2rem;
+    color: var(--slate-400);
+    max-width: 600px;
+    margin: 0 auto 40px;
+    line-height: 1.8;
+  }
+  .hero-actions { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--indigo), var(--indigo-dark));
+    color: white;
+    border: none;
+    padding: 14px 32px;
+    border-radius: 12px;
+    font-size: 1rem; font-weight: 700;
+    cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: all 0.2s;
+    box-shadow: 0 0 30px rgba(99,102,241,0.3);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 40px rgba(99,102,241,0.4); }
+  .btn-outline {
+    background: transparent;
+    color: var(--slate-200);
+    border: 1px solid var(--slate-700);
+    padding: 14px 32px;
+    border-radius: 12px;
+    font-size: 1rem; font-weight: 600;
+    cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: all 0.2s;
+  }
+  .btn-outline:hover { border-color: var(--indigo); color: var(--white); background: rgba(99,102,241,0.05); }
+  .hero-stats {
+    display: flex; justify-content: center; gap: 48px;
+    margin-top: 60px; padding-top: 40px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    flex-wrap: wrap;
+  }
+  .hero-stat .num { font-size: 2rem; font-weight: 800; color: var(--white); }
+  .hero-stat .label { font-size: 0.8rem; color: var(--slate-400); text-transform: uppercase; letter-spacing: 0.08em; }
+
+  /* ── SECTIONS ────────────────────────────────────────────── */
+  section { padding: 96px 24px; max-width: 1200px; margin: 0 auto; }
+  .section-full { max-width: 100%; padding: 96px 0; }
+  .section-inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  .section-label {
+    display: inline-block;
+    font-size: 0.75rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--indigo-light);
+    background: rgba(99,102,241,0.1);
+    border: 1px solid rgba(99,102,241,0.2);
+    padding: 4px 14px; border-radius: 20px;
+    margin-bottom: 16px;
+  }
+  h2.section-title {
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    font-weight: 800; letter-spacing: -1px;
+    color: var(--white); margin-bottom: 16px;
+    line-height: 1.2;
+  }
+  .section-subtitle {
+    font-size: 1.1rem; color: var(--slate-400);
+    max-width: 560px; margin-bottom: 56px;
+  }
+  .text-center { text-align: center; }
+  .text-center .section-subtitle { margin-left: auto; margin-right: auto; }
+
+  /* ── WHY SECTION ─────────────────────────────────────────── */
+  .why-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+  }
+  .why-card {
+    background: var(--slate-800);
+    border: 1px solid var(--slate-700);
+    border-radius: 16px;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .why-card:hover { border-color: var(--indigo); transform: translateY(-4px); }
+  .why-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--indigo), var(--sky));
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .why-card:hover::before { opacity: 1; }
+  .why-icon {
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem; margin-bottom: 16px;
+  }
+  .why-card h3 { font-size: 1.05rem; font-weight: 700; color: var(--white); margin-bottom: 8px; }
+  .why-card p { font-size: 0.875rem; color: var(--slate-400); line-height: 1.7; }
+
+  /* ── FEATURES BENTO ──────────────────────────────────────── */
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: auto auto;
+    gap: 20px;
+  }
+  .bento-card {
+    background: var(--slate-800);
+    border: 1px solid var(--slate-700);
+    border-radius: 20px;
+    padding: 32px;
+    transition: border-color 0.2s;
+    position: relative; overflow: hidden;
+  }
+  .bento-card:hover { border-color: rgba(99,102,241,0.5); }
+  .bento-card.wide { grid-column: span 2; }
+  .bento-card.tall { grid-row: span 2; }
+  .bento-icon { font-size: 2rem; margin-bottom: 16px; }
+  .bento-card h3 { font-size: 1.1rem; font-weight: 700; color: var(--white); margin-bottom: 8px; }
+  .bento-card p { font-size: 0.875rem; color: var(--slate-400); line-height: 1.7; }
+  .bento-list { list-style: none; margin-top: 12px; }
+  .bento-list li {
+    font-size: 0.825rem; color: var(--slate-400);
+    padding: 4px 0;
+    display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .bento-list li:last-child { border-bottom: none; }
+  .bento-list li::before { content: '›'; color: var(--indigo-light); font-weight: 700; }
+  .bento-glow {
+    position: absolute; top: -40px; right: -40px;
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    opacity: 0.08; pointer-events: none;
+  }
+
+  /* ── PLATFORM SPLIT ───────────────────────────────────────── */
+  .platform-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+  }
+  .platform-card {
+    background: var(--slate-800);
+    border: 1px solid var(--slate-700);
+    border-radius: 20px;
+    padding: 36px;
+    transition: all 0.2s;
+  }
+  .platform-card:hover { border-color: var(--indigo); }
+  .platform-card .platform-icon {
+    font-size: 2.5rem; margin-bottom: 20px;
+    display: block;
+  }
+  .platform-card h3 {
+    font-size: 1.4rem; font-weight: 800; color: var(--white);
+    margin-bottom: 8px;
+  }
+  .platform-card .platform-sub {
+    font-size: 0.85rem; color: var(--indigo-light);
+    font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.06em; margin-bottom: 16px;
+  }
+  .platform-card p { color: var(--slate-400); margin-bottom: 20px; }
+  .platform-list { list-style: none; }
+  .platform-list li {
+    display: flex; align-items: flex-start; gap: 10px;
+    font-size: 0.875rem; color: var(--slate-400); padding: 6px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .platform-list li:last-child { border-bottom: none; }
+  .platform-list li .check { color: var(--emerald); font-weight: 700; flex-shrink: 0; }
+
+  /* ── PRICING ─────────────────────────────────────────────── */
+  .pricing-bg {
+    background: var(--slate-950);
+    border-top: 1px solid var(--slate-800);
+    border-bottom: 1px solid var(--slate-800);
+  }
+  .pricing-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px;
+  }
+  .pricing-card {
+    background: var(--slate-800);
+    border: 1px solid var(--slate-700);
+    border-radius: 20px;
+    padding: 36px;
+    display: flex; flex-direction: column;
+    position: relative; overflow: hidden;
+  }
+  .pricing-card.featured {
+    border-color: var(--indigo);
+    background: linear-gradient(135deg, rgba(99,102,241,0.08), var(--slate-800));
+  }
+  .pricing-card.featured::before {
+    content: 'MOST POPULAR';
+    position: absolute; top: 20px; right: -28px;
+    background: var(--indigo);
+    color: white;
+    font-size: 0.65rem; font-weight: 700;
+    letter-spacing: 0.1em;
+    padding: 4px 40px;
+    transform: rotate(35deg);
+  }
+  .pricing-card h3 { font-size: 1rem; font-weight: 700; color: var(--white); margin-bottom: 8px; }
+  .pricing-tag {
+    display: inline-block;
+    font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+    padding: 2px 10px; border-radius: 20px; margin-bottom: 16px;
+  }
+  .tag-free { background: rgba(16,185,129,0.15); color: var(--emerald); }
+  .tag-paid { background: rgba(99,102,241,0.15); color: var(--indigo-light); }
+  .tag-service { background: rgba(245,158,11,0.15); color: var(--amber); }
+  .price {
+    font-size: 2.4rem; font-weight: 900; color: var(--white);
+    margin-bottom: 4px; line-height: 1;
+  }
+  .price sup { font-size: 1rem; vertical-align: super; }
+  .price-note { font-size: 0.8rem; color: var(--slate-400); margin-bottom: 24px; }
+  .price-usd { font-size: 0.85rem; color: var(--slate-400); }
+  .pricing-divider { border: none; border-top: 1px solid var(--slate-700); margin: 20px 0; }
+  .pricing-list { list-style: none; flex: 1; }
+  .pricing-list li {
+    display: flex; align-items: flex-start; gap: 10px;
+    font-size: 0.875rem; color: var(--slate-400); padding: 6px 0;
+  }
+  .pricing-list li .icon { flex-shrink: 0; }
+  .pricing-list li .icon.yes { color: var(--emerald); }
+  .pricing-list li .icon.no { color: var(--slate-600); }
+  .pricing-list li .text-muted { color: var(--slate-600); }
+  .pricing-cta {
+    margin-top: 28px;
+    padding: 12px 24px;
+    border-radius: 10px;
+    font-size: 0.9rem; font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    display: block;
+    transition: all 0.2s;
+  }
+  .cta-free { background: var(--slate-700); color: var(--white); }
+  .cta-free:hover { background: var(--slate-600); }
+  .cta-paid { background: var(--indigo); color: var(--white); box-shadow: 0 0 20px rgba(99,102,241,0.3); }
+  .cta-paid:hover { background: var(--indigo-dark); transform: translateY(-1px); }
+  .cta-service { background: transparent; border: 1px solid var(--amber); color: var(--amber); }
+  .cta-service:hover { background: rgba(245,158,11,0.08); }
+
+  /* ── OPEN SOURCE ─────────────────────────────────────────── */
+  .oss-banner {
+    background: linear-gradient(135deg, rgba(99,102,241,0.1), rgba(14,165,233,0.05));
+    border: 1px solid rgba(99,102,241,0.2);
+    border-radius: 24px;
+    padding: 56px;
+    text-align: center;
+  }
+  .oss-banner h2 { color: var(--white); margin-bottom: 16px; }
+  .oss-banner p { color: var(--slate-400); max-width: 560px; margin: 0 auto 32px; }
+  .oss-points {
+    display: flex; justify-content: center; gap: 32px;
+    flex-wrap: wrap; margin-bottom: 36px;
+  }
+  .oss-point {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.875rem; color: var(--slate-400);
+  }
+  .oss-point .icon { color: var(--emerald); }
+
+  /* ── ROADMAP ─────────────────────────────────────────────── */
+  .roadmap-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;
+  }
+  .roadmap-card {
+    background: var(--slate-800);
+    border: 1px solid var(--slate-700);
+    border-radius: 16px;
+    padding: 24px;
+  }
+  .roadmap-card .phase {
+    font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .phase-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+  }
+  .roadmap-card h3 { font-size: 1rem; font-weight: 700; color: var(--white); margin-bottom: 12px; }
+  .roadmap-items { list-style: none; }
+  .roadmap-items li {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 0.85rem; color: var(--slate-400); padding: 5px 0;
+  }
+  .ri-done { color: var(--emerald); }
+  .ri-wip  { color: var(--amber); }
+  .ri-plan { color: var(--slate-600); }
+  .badge-paid {
+    display: inline-block;
+    background: rgba(99,102,241,0.15); color: var(--indigo-light);
+    font-size: 0.65rem; font-weight: 700;
+    padding: 1px 7px; border-radius: 10px; text-transform: uppercase;
+    margin-left: 6px;
+  }
+
+  /* ── CONTACT ─────────────────────────────────────────────── */
+  .contact-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+    align-items: start;
+  }
+  .contact-info h2 { color: var(--white); margin-bottom: 16px; }
+  .contact-info p { color: var(--slate-400); margin-bottom: 24px; }
+  .contact-list { list-style: none; }
+  .contact-list li {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 12px 0; border-bottom: 1px solid var(--slate-800);
+  }
+  .contact-list li .ci { font-size: 1.2rem; }
+  .contact-list li h4 { font-size: 0.875rem; font-weight: 700; color: var(--white); }
+  .contact-list li p { font-size: 0.8rem; color: var(--slate-400); margin: 0; }
+  .contact-form {
+    background: var(--slate-800);
+    border: 1px solid var(--slate-700);
+    border-radius: 20px;
+    padding: 32px;
+  }
+  .contact-form h3 { color: var(--white); margin-bottom: 20px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--slate-400); margin-bottom: 6px; }
+  .form-group input, .form-group textarea, .form-group select {
+    width: 100%; background: var(--slate-900);
+    border: 1px solid var(--slate-700);
+    border-radius: 8px; padding: 10px 14px;
+    color: var(--white); font-size: 0.875rem;
+    font-family: inherit; resize: vertical;
+    transition: border-color 0.15s;
+  }
+  .form-group input:focus, .form-group textarea:focus, .form-group select:focus {
+    outline: none; border-color: var(--indigo);
+  }
+  .form-group select option { background: var(--slate-800); }
+  .form-submit {
+    width: 100%; background: var(--indigo);
+    color: white; border: none;
+    padding: 12px; border-radius: 10px;
+    font-size: 0.95rem; font-weight: 700;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .form-submit:hover { background: var(--indigo-dark); transform: translateY(-1px); }
+
+  /* ── FOOTER ──────────────────────────────────────────────── */
+  footer {
+    background: var(--slate-950);
+    border-top: 1px solid var(--slate-800);
+    padding: 48px 24px 32px;
+    text-align: center;
+  }
+  .footer-brand {
+    font-size: 1.3rem; font-weight: 800;
+    background: linear-gradient(135deg, #ffffff, var(--indigo-light));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  .footer-tagline { font-size: 0.85rem; color: var(--slate-400); margin-bottom: 24px; }
+  .footer-links { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
+  .footer-links a { color: var(--slate-400); text-decoration: none; font-size: 0.875rem; }
+  .footer-links a:hover { color: var(--white); }
+  .footer-note { font-size: 0.8rem; color: var(--slate-600); }
+  .footer-note a { color: var(--slate-400); }
+
+  /* ── RESPONSIVE ──────────────────────────────────────────── */
+  @media (max-width: 900px) {
+    .bento { grid-template-columns: 1fr 1fr; }
+    .bento-card.wide { grid-column: span 2; }
+    .platform-grid { grid-template-columns: 1fr; }
+    .pricing-grid { grid-template-columns: 1fr; }
+    .roadmap-grid { grid-template-columns: 1fr; }
+    .contact-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .bento { grid-template-columns: 1fr; }
+    .bento-card.wide { grid-column: span 1; }
+    .hero h1 { letter-spacing: -1px; }
+    .hero-stats { gap: 24px; }
+    .nav-links { display: none; }
+    .oss-banner { padding: 32px 20px; }
+    section { padding: 64px 20px; }
+    .form-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════ NAVBAR ════════════════════════════════ -->
+<nav>
+  <a href="#" class="nav-brand">
+    <div class="logo-box">📦</div>
+    TradeBook
+  </a>
+  <div class="nav-links">
+    <a href="#why">Why TradeBook</a>
+    <a href="#features">Features</a>
+    <a href="#platforms">Desktop & Web</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#roadmap">Roadmap</a>
+    <a href="#contact">Contact</a>
+    <a href="https://github.com/techknowledgedev/tradebook" class="nav-cta">★ GitHub</a>
+  </div>
+</nav>
+
+<!-- ══════════════════ HERO ══════════════════════════════════ -->
+<div class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-grid"></div>
+  <div class="hero-content">
+    <div class="hero-badge">
+      <div class="dot"></div>
+      Open Source · Free Forever · v3.0.0
+    </div>
+    <h1>Trade Management<br/><span>Made Simple.</span><br/>For Everyone.</h1>
+    <p>
+      A complete business management platform for small shops, retailers, and wholesalers.
+      Free to use, free to self-host, free to modify. From invoicing to inventory — everything in one place.
+    </p>
+    <div class="hero-actions">
+      <a href="https://github.com/techknowledgedev/tradebook/releases" class="btn-primary">
+        ⬇ Download for Windows
+      </a>
+      <a href="https://github.com/techknowledgedev/tradebook" class="btn-outline">
+        View Source Code →
+      </a>
+    </div>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="num">100%</div><div class="label">Free & Open Source</div></div>
+      <div class="hero-stat"><div class="num">19</div><div class="label">Database Tables</div></div>
+      <div class="hero-stat"><div class="num">41</div><div class="label">App Pages</div></div>
+      <div class="hero-stat"><div class="num">2</div><div class="label">Platforms</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ WHY ═══════════════════════════════════ -->
+<section id="why">
+  <div class="text-center">
+    <div class="section-label">The Problem</div>
+    <h2 class="section-title">Why small businesses need this</h2>
+    <p class="section-subtitle">Most business software is either too expensive, too complex, or locked behind cloud subscriptions. We built TradeBook to fix that.</p>
+  </div>
+  <div class="why-grid">
+    <div class="why-card">
+      <div class="why-icon" style="background:rgba(99,102,241,0.15)">💸</div>
+      <h3>Expensive SaaS Subscriptions</h3>
+      <p>Popular accounting and POS tools charge $30–$150/month. For a small shop making thin margins, that's money down the drain every single month — forever.</p>
+    </div>
+    <div class="why-card">
+      <div class="why-icon" style="background:rgba(244,63,94,0.15)">🔒</div>
+      <h3>Your Data, Their Servers</h3>
+      <p>Cloud-first tools mean your customer list, sales history, and pricing live on someone else's server. What happens if they shut down or raise prices? You're stuck.</p>
+    </div>
+    <div class="why-card">
+      <div class="why-icon" style="background:rgba(245,158,11,0.15)">🐌</div>
+      <h3>Overkill Complexity</h3>
+      <p>Enterprise ERP systems have hundreds of features nobody uses. A kirana shop owner doesn't need a supply chain optimizer — they need to create an invoice in 30 seconds.</p>
+    </div>
+    <div class="why-card">
+      <div class="why-icon" style="background:rgba(14,165,233,0.15)">📡</div>
+      <h3>Internet Dependency</h3>
+      <p>Rural areas, power cuts, weak WiFi — these are daily realities for millions of small businesses. Web-only software fails them completely.</p>
+    </div>
+    <div class="why-card">
+      <div class="why-icon" style="background:rgba(16,185,129,0.15)">🌐</div>
+      <h3>Language Barriers</h3>
+      <p>Most business software is English-only. TradeBook supports Urdu, Hindi, and Arabic — because your language shouldn't be a barrier to running your business.</p>
+    </div>
+    <div class="why-card">
+      <div class="why-icon" style="background:rgba(139,92,246,0.15)">🔧</div>
+      <h3>Can't Customize</h3>
+      <p>Every business is different. Closed-source tools can't be adapted. TradeBook is open source — modify it, extend it, deploy it exactly how your business works.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ FEATURES ══════════════════════════════ -->
+<section id="features" style="background:var(--slate-950); max-width:100%; padding:96px 0;">
+  <div style="max-width:1200px; margin:0 auto; padding:0 24px;">
+    <div class="text-center">
+      <div class="section-label">Features</div>
+      <h2 class="section-title">Everything your business needs</h2>
+      <p class="section-subtitle">A complete feature set built specifically for small to medium trade businesses — not a stripped-down demo.</p>
+    </div>
+    <div class="bento">
+
+      <div class="bento-card wide">
+        <div class="bento-glow" style="background:var(--indigo);"></div>
+        <div class="bento-icon">🧾</div>
+        <h3>Sales & Point of Sale</h3>
+        <p>Create professional GST invoices in seconds. Retail, wholesale, and POS modes. Record payments, track status (confirmed → partial → paid), print or export to PDF.</p>
+        <ul class="bento-list" style="columns:2; margin-top:16px;">
+          <li>Retail & Wholesale Invoices</li>
+          <li>POS Mode (quick checkout)</li>
+          <li>Payment status: paid / partial</li>
+          <li>Item-level discounts & tax</li>
+          <li>CGST / SGST breakdown</li>
+          <li>GSTIN & Udyam on invoice</li>
+          <li>Business logo on invoice</li>
+          <li>Print A4 / A5 invoice</li>
+          <li>PDF export</li>
+          <li>Sale returns</li>
+          <li>Bank details on invoice</li>
+          <li>Amount in words (Indian)</li>
+        </ul>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">📊</div>
+        <h3>Dashboard & Reports</h3>
+        <p>8 live KPI cards, sales trend chart, top products, and low stock alerts. Deep reports for P&L, customer aging, expense breakdown, and more.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">📦</div>
+        <h3>Inventory Management</h3>
+        <p>Full product catalogue with categories, SKUs, barcodes, stock levels, reorder alerts, and transaction history per product.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">🛒</div>
+        <h3>Purchase Orders</h3>
+        <p>Record purchases from suppliers. Stock levels update automatically. Cost prices feed directly into profit calculations.</p>
+      </div>
+
+      <div class="bento-card tall" style="background:linear-gradient(135deg, rgba(16,185,129,0.06), var(--slate-800));">
+        <div class="bento-icon">👥</div>
+        <h3>Customers & Suppliers</h3>
+        <p>Full ledgers for every customer and supplier. Track balances, credit limits, payment history, aging, and contact details.</p>
+        <ul class="bento-list" style="margin-top:16px;">
+          <li>Customer types (retail, wholesale, VIP)</li>
+          <li>Credit limits & terms</li>
+          <li>Outstanding balance tracking</li>
+          <li>Payment history</li>
+          <li>Customer aging report</li>
+          <li>Supplier bank details</li>
+          <li>Opening balance import</li>
+        </ul>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">💸</div>
+        <h3>Expense Tracking</h3>
+        <p>Record all business expenses by category. Expenses reduce your net profit — giving you an accurate picture of profitability.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">🏢</div>
+        <h3>Multi-Branch Support</h3>
+        <p>Manage multiple locations from one install. Assign users to branches for access control.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">👤</div>
+        <h3>User Roles & Audit Log</h3>
+        <p>Owner, Admin, and Cashier roles. Every action is logged with user, timestamp, and before/after values.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">⚙️</div>
+        <h3>Business Profile & Branding</h3>
+        <p>Upload your business logo — it appears in the app header and on every printed invoice. Set GSTIN, Udyam/MSME number, bank details, and invoice footer text.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">🌙</div>
+        <h3>Dark / Light / System Theme</h3>
+        <p>Full dark mode, light mode, and system-sync theme. Preference persists across sessions. Switch instantly from the toolbar.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ PLATFORMS ════════════════════════════ -->
+<section id="platforms">
+  <div class="text-center">
+    <div class="section-label">Two Platforms, One Codebase</div>
+    <h2 class="section-title">Desktop or Web — you choose</h2>
+    <p class="section-subtitle">TradeBook runs as a Windows desktop app or a self-hosted web portal. Same features, same data — different deployment.</p>
+  </div>
+  <div class="platform-grid">
+    <div class="platform-card">
+      <span class="platform-icon">🖥️</span>
+      <div class="platform-sub">Windows Desktop App</div>
+      <h3>Electron Desktop</h3>
+      <p>Download once, install, and run forever. No internet required. Data stays on your machine in a single SQLite file.</p>
+      <ul class="platform-list">
+        <li><span class="check">✓</span> Works 100% offline</li>
+        <li><span class="check">✓</span> Data stored locally — your machine, your control</li>
+        <li><span class="check">✓</span> Windows NSIS installer (double-click setup)</li>
+        <li><span class="check">✓</span> Auto-migration on startup — no manual SQL</li>
+        <li><span class="check">✓</span> Desktop shortcuts, Start Menu entry</li>
+        <li><span class="check">✓</span> Single SQLite file — easy backup by copying one file</li>
+        <li><span class="check">✓</span> Session secure in main process (Electron isolation)</li>
+      </ul>
+      <a href="https://github.com/techknowledgedev/tradebook/releases" class="btn-primary" style="margin-top:24px; width:100%; justify-content:center;">
+        ⬇ Download TradeBook-3.0.0-x64.exe
+      </a>
+    </div>
+    <div class="platform-card">
+      <span class="platform-icon">🌐</span>
+      <div class="platform-sub">Self-Hosted Web Portal</div>
+      <h3>Docker Web App</h3>
+      <p>Deploy on your own server with Docker Compose. Access from any browser, any device. Perfect for teams and remote owners.</p>
+      <ul class="platform-list">
+        <li><span class="check">✓</span> Access from any browser or mobile device</li>
+        <li><span class="check">✓</span> Multi-user concurrent access</li>
+        <li><span class="check">✓</span> One-command Docker Compose deployment</li>
+        <li><span class="check">✓</span> PostgreSQL database — scales with your data</li>
+        <li><span class="check">✓</span> JWT auth with secure httpOnly refresh tokens</li>
+        <li><span class="check">✓</span> Self-hosted — no SaaS fees, no external servers</li>
+        <li><span class="check">✓</span> Same React frontend as desktop</li>
+      </ul>
+      <a href="https://github.com/techknowledgedev/tradebook#web-portal-self-hosted" class="btn-outline" style="margin-top:24px; width:100%; justify-content:center;">
+        📖 Deployment Guide →
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ OPEN SOURCE ═══════════════════════════ -->
+<section style="padding:64px 24px; max-width:900px; margin:0 auto;">
+  <div class="oss-banner">
+    <div class="section-label" style="margin-bottom:20px;">Open Source</div>
+    <h2 style="font-size:2rem; font-weight:800; color:var(--white); margin-bottom:16px;">
+      Free. Forever. For Everyone.
+    </h2>
+    <p>TradeBook is fully open source under the MIT License. Download, use, modify, and distribute — no strings attached. We believe every small business deserves great software, regardless of budget.</p>
+    <div class="oss-points">
+      <div class="oss-point"><span class="icon">✓</span> MIT Licensed</div>
+      <div class="oss-point"><span class="icon">✓</span> No telemetry or tracking</div>
+      <div class="oss-point"><span class="icon">✓</span> No account required</div>
+      <div class="oss-point"><span class="icon">✓</span> No feature paywalls in core</div>
+      <div class="oss-point"><span class="icon">✓</span> Self-host forever for free</div>
+    </div>
+    <a href="https://github.com/techknowledgedev/tradebook" class="btn-primary" style="display:inline-flex;">
+      ★ Star on GitHub
+    </a>
+  </div>
+</section>
+
+<!-- ══════════════════ PRICING ═══════════════════════════════ -->
+<div id="pricing" class="pricing-bg" style="padding:96px 0;">
+  <div style="max-width:1200px; margin:0 auto; padding:0 24px;">
+    <div class="text-center">
+      <div class="section-label">Pricing</div>
+      <h2 class="section-title">Simple, honest pricing</h2>
+      <p class="section-subtitle">The core software is free, always. We offer premium features and paid services for those who need more.</p>
+    </div>
+    <div class="pricing-grid">
+
+      <!-- FREE -->
+      <div class="pricing-card">
+        <h3>TradeBook Core</h3>
+        <span class="pricing-tag tag-free">Free & Open Source</span>
+        <div class="price">$0</div>
+        <div class="price-note">Forever. No credit card.</div>
+        <hr class="pricing-divider" />
+        <ul class="pricing-list">
+          <li><span class="icon yes">✓</span> POS & Sales Invoicing</li>
+          <li><span class="icon yes">✓</span> Purchase Management</li>
+          <li><span class="icon yes">✓</span> Inventory & Products</li>
+          <li><span class="icon yes">✓</span> Customers & Suppliers</li>
+          <li><span class="icon yes">✓</span> Expense Tracking</li>
+          <li><span class="icon yes">✓</span> P&L & Reports</li>
+          <li><span class="icon yes">✓</span> Backup & Restore</li>
+          <li><span class="icon yes">✓</span> Multi-branch & Users</li>
+          <li><span class="icon yes">✓</span> Audit Log</li>
+          <li><span class="icon yes">✓</span> PDF & Print Invoices</li>
+          <li><span class="icon yes">✓</span> Self-host web portal</li>
+        </ul>
+        <a href="https://github.com/techknowledgedev/tradebook/releases" class="pricing-cta cta-free">Download Free</a>
+      </div>
+
+      <!-- PREMIUM FEATURES -->
+      <div class="pricing-card featured">
+        <h3>Premium Features</h3>
+        <span class="pricing-tag tag-paid">Paid Add-ons</span>
+        <div class="price"><sup>₹</sup>999</div>
+        <div class="price-note">per feature / one-time<br/><span class="price-usd">≈ $12 USD one-time</span></div>
+        <hr class="pricing-divider" />
+        <ul class="pricing-list">
+          <li><span class="icon yes">✓</span> WhatsApp invoice sharing</li>
+          <li><span class="icon yes">✓</span> SMS payment reminders</li>
+          <li><span class="icon yes">✓</span> Barcode scanner integration</li>
+          <li><span class="icon yes">✓</span> Advanced analytics dashboard</li>
+          <li><span class="icon yes">✓</span> Custom invoice templates</li>
+          <li><span class="icon yes">✓</span> Bulk product CSV import/export</li>
+          <li><span class="icon yes">✓</span> Multi-currency per invoice</li>
+          <li><span class="icon yes">✓</span> Cloud backup (Google Drive)</li>
+          <li><span class="icon yes">✓</span> Recurring invoices</li>
+          <li><span class="icon yes">✓</span> GST/Tax filing reports</li>
+          <li><span class="icon yes">✓</span> Priority email support</li>
+        </ul>
+        <a href="#contact" class="pricing-cta cta-paid">Get Premium Features</a>
+      </div>
+
+      <!-- SERVICES -->
+      <div class="pricing-card">
+        <h3>Professional Services</h3>
+        <span class="pricing-tag tag-service">Services</span>
+        <div class="price"><sup>₹</sup>2,999</div>
+        <div class="price-note">starting from / per task<br/><span class="price-usd">≈ $36 USD</span></div>
+        <hr class="pricing-divider" />
+        <ul class="pricing-list">
+          <li><span class="icon yes">✓</span> Installation & setup help</li>
+          <li><span class="icon yes">✓</span> Server deployment (VPS/Docker)</li>
+          <li><span class="icon yes">✓</span> Custom feature development</li>
+          <li><span class="icon yes">✓</span> Branding & white-labeling</li>
+          <li><span class="icon yes">✓</span> Data migration from old systems</li>
+          <li><span class="icon yes">✓</span> Staff training (remote)</li>
+          <li><span class="icon yes">✓</span> Code review & audit</li>
+          <li><span class="icon yes">✓</span> Custom integrations (API, ERP)</li>
+          <li><span class="icon yes">✓</span> Ongoing maintenance plan</li>
+          <li><span class="icon yes">✓</span> 1-on-1 video call support</li>
+          <li><span class="icon yes">✓</span> Custom build for your business</li>
+        </ul>
+        <a href="#contact" class="pricing-cta cta-service">Discuss Your Needs</a>
+      </div>
+
+    </div>
+    <p style="text-align:center; color:var(--slate-600); font-size:0.8rem; margin-top:32px;">
+      All prices in INR. USD equivalents are approximate. Prices are subject to change based on scope of work.
+    </p>
+  </div>
+</div>
+
+<!-- ══════════════════ ROADMAP ═══════════════════════════════ -->
+<section id="roadmap">
+  <div class="text-center">
+    <div class="section-label">What's Coming</div>
+    <h2 class="section-title">Roadmap</h2>
+    <p class="section-subtitle">TradeBook is actively developed. Here's what's done and what's coming next.</p>
+  </div>
+  <div class="roadmap-grid">
+
+    <div class="roadmap-card">
+      <div class="phase" style="color:var(--emerald);">
+        <div class="phase-dot" style="background:var(--emerald);"></div>
+        v3.0 — Current Release
+      </div>
+      <h3>Stable Core Platform</h3>
+      <ul class="roadmap-items">
+        <li><span class="ri-done">✓</span> Full POS & invoicing</li>
+        <li><span class="ri-done">✓</span> Purchase management</li>
+        <li><span class="ri-done">✓</span> Inventory tracking</li>
+        <li><span class="ri-done">✓</span> Customer & supplier ledgers</li>
+        <li><span class="ri-done">✓</span> Dashboard with 8 KPI cards</li>
+        <li><span class="ri-done">✓</span> P&L, Sales Trend, Top Products reports</li>
+        <li><span class="ri-done">✓</span> Expense tracking</li>
+        <li><span class="ri-done">✓</span> Multi-branch & user roles</li>
+        <li><span class="ri-done">✓</span> Audit log</li>
+        <li><span class="ri-done">✓</span> GSTIN & Udyam number on invoices</li>
+        <li><span class="ri-done">✓</span> Business logo on invoice & app header</li>
+        <li><span class="ri-done">✓</span> Payment status: confirmed / partial / paid</li>
+        <li><span class="ri-done">✓</span> CGST / SGST always shown (incl. 0%)</li>
+        <li><span class="ri-done">✓</span> Bank details on invoices</li>
+        <li><span class="ri-done">✓</span> Dark / Light / System theme</li>
+        <li><span class="ri-done">✓</span> Help & Guide built into Settings</li>
+        <li><span class="ri-done">✓</span> i18n — English, Hindi, Urdu, Arabic</li>
+        <li><span class="ri-done">✓</span> Sale returns</li>
+        <li><span class="ri-done">✓</span> Printer selection (invoice & thermal)</li>
+      </ul>
+    </div>
+
+    <div class="roadmap-card">
+      <div class="phase" style="color:var(--amber);">
+        <div class="phase-dot" style="background:var(--amber);"></div>
+        v3.1 — Planned
+      </div>
+      <h3>New Features</h3>
+      <ul class="roadmap-items">
+        <li><span class="ri-plan">○</span> Bulk CSV product import/export</li>
+        <li><span class="ri-plan">○</span> Barcode scanner support</li>
+        <li><span class="ri-plan">○</span> Quotation / estimate module</li>
+        <li><span class="ri-plan">○</span> Delivery challan printing</li>
+        <li><span class="ri-plan">○</span> Customer aging report improvements</li>
+        <li><span class="ri-plan">○</span> Mobile-responsive layout improvements</li>
+        <li><span class="ri-plan">○</span> Bundle size reduction (code splitting)</li>
+      </ul>
+    </div>
+
+    <div class="roadmap-card">
+      <div class="phase" style="color:var(--sky);">
+        <div class="phase-dot" style="background:var(--sky);"></div>
+        v3.2 — Planned
+      </div>
+      <h3>New Features (Free)</h3>
+      <ul class="roadmap-items">
+        <li><span class="ri-plan">○</span> Bulk CSV product import/export</li>
+        <li><span class="ri-plan">○</span> Barcode scanner support</li>
+        <li><span class="ri-plan">○</span> Quotation / estimate module</li>
+        <li><span class="ri-plan">○</span> Delivery challan printing</li>
+        <li><span class="ri-plan">○</span> Product image in invoices</li>
+        <li><span class="ri-plan">○</span> Keyboard shortcuts (more)</li>
+        <li><span class="ri-plan">○</span> Mobile-responsive layout improvements</li>
+      </ul>
+    </div>
+
+    <div class="roadmap-card" style="border-color:rgba(99,102,241,0.2); background:linear-gradient(135deg,rgba(99,102,241,0.05),var(--slate-800));">
+      <div class="phase" style="color:var(--indigo-light);">
+        <div class="phase-dot" style="background:var(--indigo-light);"></div>
+        v4.0 — Premium
+      </div>
+      <h3>Premium Add-ons</h3>
+      <ul class="roadmap-items">
+        <li><span class="ri-plan">○</span> WhatsApp invoice sharing <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> SMS & email reminders <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> GST/Tax filing reports <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> Cloud auto-backup <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> Multi-currency per invoice <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> Custom invoice templates <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> Recurring invoices <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> Advanced analytics <span class="badge-paid">Paid</span></li>
+      </ul>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════ TECH STACK ════════════════════════════ -->
+<section style="background:var(--slate-950); max-width:100%; padding:64px 0;">
+  <div style="max-width:1200px; margin:0 auto; padding:0 24px; text-align:center;">
+    <div class="section-label">Built With</div>
+    <h2 class="section-title">Modern, reliable tech stack</h2>
+    <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:32px;">
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">⚛ React 18</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">⚡ Electron 33</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🔷 TypeScript 5</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🔄 tRPC v11</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🗄 Drizzle ORM</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🔥 Hono</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">💨 Tailwind CSS</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">📦 SQLite / LibSQL</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🐳 Docker</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🐻 Zustand</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">📊 Recharts</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🔁 Turborepo</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">✅ Vitest</span>
+      <span style="background:var(--slate-800); border:1px solid var(--slate-700); border-radius:10px; padding:8px 18px; font-size:0.875rem; color:var(--slate-400);">🏗 pnpm workspaces</span>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ CONTACT ═══════════════════════════════ -->
+<section id="contact">
+  <div class="contact-grid">
+    <div class="contact-info">
+      <div class="section-label">Get in Touch</div>
+      <h2 class="section-title">Let's build something together</h2>
+      <p>Need help setting up TradeBook? Want a custom feature for your business? Looking to deploy on your server? Reach out — I'm available for paid assistance. Responsive, affordable, no corporate overhead.</p>
+      <ul class="contact-list">
+        <li>
+          <span class="ci">💬</span>
+          <div>
+            <h4>Custom Feature Development</h4>
+            <p>Starting from ₹2,999 ($36 USD) — scoped per feature</p>
+          </div>
+        </li>
+        <li>
+          <span class="ci">🚀</span>
+          <div>
+            <h4>Deployment & Setup</h4>
+            <p>₹1,999 ($24 USD) — VPS, Docker, domain setup</p>
+          </div>
+        </li>
+        <li>
+          <span class="ci">🎨</span>
+          <div>
+            <h4>White-labeling / Branding</h4>
+            <p>₹3,999 ($48 USD) — custom name, logo, color theme</p>
+          </div>
+        </li>
+        <li>
+          <span class="ci">📚</span>
+          <div>
+            <h4>Training & Onboarding</h4>
+            <p>₹999 ($12 USD) per session — remote video call</p>
+          </div>
+        </li>
+        <li>
+          <span class="ci">🔧</span>
+          <div>
+            <h4>Maintenance Plan</h4>
+            <p>₹999/month ($12 USD) — updates, bug fixes, priority support</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <div class="contact-form">
+      <h3>Send a Message</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Your Name</label>
+          <input type="text" placeholder="Rahul Sharma" />
+        </div>
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" placeholder="rahul@shop.com" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>What do you need?</label>
+        <select>
+          <option>Custom Feature Development</option>
+          <option>Deployment / Server Setup</option>
+          <option>White-labeling & Branding</option>
+          <option>Staff Training</option>
+          <option>Premium Feature License</option>
+          <option>Bug Report / Issue</option>
+          <option>General Question</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Tell me more</label>
+        <textarea rows="4" placeholder="Describe what you need, your business size, timeline, and any specific requirements..."></textarea>
+      </div>
+      <button class="form-submit" onclick="window.location.href='mailto:techknowledgedev@gmail.com?subject=TradeBook%20Enquiry'">
+        Send via Email →
+      </button>
+      <p style="font-size:0.75rem; color:var(--slate-600); margin-top:12px; text-align:center;">
+        Typical response time: within 24 hours
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ FOOTER ════════════════════════════════ -->
+<footer>
+  <div class="footer-brand">� TradeBook</div>
+  <div class="footer-tagline">Free, open-source trade management for small businesses · v3.0.0</div>
+  <div class="footer-links">
+    <a href="https://github.com/techknowledgedev/tradebook">GitHub</a>
+    <a href="https://github.com/techknowledgedev/tradebook/releases">Releases</a>
+    <a href="guide.html">Documentation</a>
+    <a href="https://github.com/techknowledgedev/tradebook/issues">Report a Bug</a>
+    <a href="https://github.com/techknowledgedev/tradebook/blob/main/LICENSE">MIT License</a>
+    <a href="mailto:techknowledgedev@gmail.com">Contact</a>
+  </div>
+  <div class="footer-note">
+    Built with ❤️ for small businesses by <a href="mailto:techknowledgedev@gmail.com">Devesh</a> · MIT Licensed ·
+    <a href="https://github.com/techknowledgedev/tradebook">Contribute on GitHub</a>
+  </div>
+</footer>
+
+</body>
+</html>

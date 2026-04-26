@@ -1,0 +1,185 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useForm }  from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z }        from 'zod'
+import { Plus, Pencil, Trash2, Users, BookOpen } from 'lucide-react'
+import { trpc }     from '@/trpc'
+import { useUIStore } from '@/stores/ui.store'
+import { formatCurrency } from '@tradebook/shared'
+import Modal         from '@/components/ui/Modal'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import Pagination    from '@/components/ui/Pagination'
+import Badge         from '@/components/ui/Badge'
+import EmptyState    from '@/components/ui/EmptyState'
+import Spinner       from '@/components/ui/Spinner'
+import SearchInput   from '@/components/ui/SearchInput'
+
+const customerSchema = z.object({
+  name:         z.string().min(1, 'Name is required').max(200),
+  phone:        z.string().max(30).default(''),
+  email:        z.string().email().or(z.literal('')).default(''),
+  address:      z.string().max(500).default(''),
+  city:         z.string().max(100).default(''),
+  customerType: z.enum(['retail', 'wholesale', 'vip']).default('retail'),
+  notes:        z.string().max(1000).default(''),
+})
+type CustomerForm = z.infer<typeof customerSchema>
+
+const BLANK: CustomerForm = { name: '', phone: '', email: '', address: '', city: '', customerType: 'retail', notes: '' }
+
+export default function Customers() {
+  const navigate = useNavigate()
+  const addToast = useUIStore((s) => s.addToast)
+  const utils    = trpc.useUtils()
+
+  const [page,   setPage]   = useState(1)
+  const [search, setSearch] = useState('')
+  const [editing, setEditing] = useState<{ id: number } & CustomerForm | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+
+  const { data, isLoading } = trpc.customers.list.useQuery({ page, perPage: 20, search, sortBy: 'name', sortDir: 'asc' })
+  const rows  = data?.rows ?? []
+  const total = data?.total ?? 0
+
+  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<CustomerForm>({ resolver: zodResolver(customerSchema), defaultValues: BLANK })
+
+  function openCreate() { reset(BLANK); setCreating(true) }
+  function openEdit(row: typeof rows[number]) {
+    reset({ name: row.name, phone: row.phone ?? '', email: row.email ?? '', address: row.address ?? '', city: row.city ?? '', customerType: (row.customerType as CustomerForm['customerType']) ?? 'retail', notes: row.notes ?? '' })
+    setEditing({ id: row.id, name: row.name, phone: row.phone ?? '', email: row.email ?? '', address: row.address ?? '', city: row.city ?? '', customerType: (row.customerType as CustomerForm['customerType']) ?? 'retail', notes: row.notes ?? '' })
+  }
+  function closeForm() { setCreating(false); setEditing(null) }
+
+  const createMut = trpc.customers.create.useMutation({
+    onSuccess: () => { utils.customers.list.invalidate(); closeForm(); addToast({ type: 'success', title: 'Customer added' }) },
+    onError: (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
+  })
+  const updateMut = trpc.customers.update.useMutation({
+    onSuccess: () => { utils.customers.list.invalidate(); closeForm(); addToast({ type: 'success', title: 'Customer updated' }) },
+    onError: (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
+  })
+  const deleteMut = trpc.customers.delete.useMutation({
+    onSuccess: () => { utils.customers.list.invalidate(); setDeleteTarget(null); addToast({ type: 'success', title: 'Customer deleted' }) },
+    onError: (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
+  })
+
+  const onSubmit = (d: CustomerForm) => {
+    if (editing) updateMut.mutate({ id: editing.id, ...d })
+    else createMut.mutate(d)
+  }
+
+  const typeVariant = (t?: string) => t === 'vip' ? 'indigo' : t === 'wholesale' ? 'blue' : 'gray' as const
+
+  const isFormOpen = creating || editing !== null
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div><h2 className="text-xl font-bold text-white">Customers</h2><p className="text-sm text-slate-400 mt-0.5">{total} customers</p></div>
+        <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+          <Plus size={16} /> Add Customer
+        </button>
+      </div>
+
+      <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Search customers…" className="w-64" />
+
+      <div className="rounded-xl border border-slate-800 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-slate-900 border-b border-slate-800">
+              <th className="text-left px-4 py-3 font-medium text-slate-400">Name</th>
+              <th className="text-left px-4 py-3 font-medium text-slate-400">Phone</th>
+              <th className="text-left px-4 py-3 font-medium text-slate-400">City</th>
+              <th className="text-center px-4 py-3 font-medium text-slate-400">Type</th>
+              <th className="text-right px-4 py-3 font-medium text-slate-400">Balance</th>
+              <th className="px-4 py-3" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800">
+            {isLoading && <tr><td colSpan={6} className="text-center py-12"><Spinner /></td></tr>}
+            {!isLoading && rows.length === 0 && <tr><td colSpan={6}><EmptyState icon={Users} title="No customers yet" action={<button onClick={openCreate} className="mt-2 text-sm text-indigo-400 hover:text-indigo-300">Add your first customer</button>} /></td></tr>}
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-slate-900/50 transition-colors">
+                <td className="px-4 py-3"><p className="font-medium text-white">{row.name}</p>{row.email && <p className="text-xs text-slate-500">{row.email}</p>}</td>
+                <td className="px-4 py-3 text-slate-300">{row.phone || '—'}</td>
+                <td className="px-4 py-3 text-slate-300">{row.city || '—'}</td>
+                <td className="px-4 py-3 text-center"><Badge label={row.customerType ?? 'retail'} variant={typeVariant(row.customerType)} /></td>
+                <td className={`px-4 py-3 text-right tabular-nums font-medium ${(row.balance ?? 0) > 0 ? 'text-red-400' : 'text-slate-300'}`}>{formatCurrency(row.balance ?? 0, 'Rs.')}</td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-1 justify-end">
+                    <button onClick={() => navigate(`/customers/${row.id}/ledger`)} className="p-1.5 text-slate-400 hover:text-emerald-400 rounded hover:bg-slate-800 transition-colors" title="Ledger"><BookOpen size={14} /></button>
+                    <button onClick={() => openEdit(row)} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
+                    <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {total > 20 && <Pagination page={page} perPage={20} total={total} onPage={setPage} />}
+
+      <Modal open={isFormOpen} onClose={closeForm} title={editing ? 'Edit Customer' : 'Add Customer'} size="md">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-slate-400 mb-1">Name *</label>
+              <input {...register('name')} className="input w-full" />
+              {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Phone</label>
+              <input {...register('phone')} className="input w-full" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Email</label>
+              <input {...register('email')} type="email" className="input w-full" />
+              {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">City</label>
+              <input {...register('city')} className="input w-full" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Type</label>
+              <select {...register('customerType')} className="input w-full">
+                <option value="retail">Retail</option>
+                <option value="wholesale">Wholesale</option>
+                <option value="vip">VIP</option>
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-slate-400 mb-1">Address</label>
+              <textarea {...register('address')} rows={2} className="input w-full resize-none" />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-slate-400 mb-1">Notes</label>
+              <textarea {...register('notes')} rows={2} className="input w-full resize-none" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={closeForm} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors">Cancel</button>
+            <button type="submit" disabled={isSubmitting || createMut.isPending || updateMut.isPending} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg disabled:opacity-50 transition-colors">
+              {(isSubmitting || createMut.isPending || updateMut.isPending) && <Spinner size={14} />}
+              {editing ? 'Save Changes' : 'Add Customer'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && deleteMut.mutate({ id: deleteTarget })}
+        loading={deleteMut.isPending}
+        title="Delete Customer?"
+        message="This action cannot be undone."
+      />
+    </div>
+  )
+}
+
+

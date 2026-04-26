@@ -1,0 +1,49 @@
+appId: com.tradebook.app
+productName: TradeBook
+copyright: Copyright © 2025-2026 TradeBook
+artifactName: TradeBook-${version}-${arch}.${ext}
+
+directories:
+  output: ../../release
+
+files:
+  - out/**
+  - package.json
+  - "!out/renderer/**/*.map"
+
+# Put migrations in resources folder (outside asar) so drizzle-orm can read them
+extraResources:
+  - from: migrations
+    to: migrations
+    filter:
+      - "**/*"
+
+asar: true
+
+win:
+  icon:    ../../assets/icons/icon.ico
+  target:
+    - target: nsis
+      arch:   [x64]
+
+nsis:
+  oneClick:              false
+  allowToChangeInstallationDirectory: true
+  installerIcon:         ../../assets/icons/icon.ico
+  uninstallerIcon:       ../../assets/icons/icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+mac:
+  icon:        ../../assets/icons/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+
+linux:
+  icon:   ../../assets/icons/icon.png
+  target: [AppImage, deb]
+
+# Disable publish/auto-update until a code-signing cert & GitHub repo are configured
+publish: null

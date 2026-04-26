@@ -1,0 +1,129 @@
+import { useEffect, useState }       from 'react'
+import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { useAuthStore }    from './stores/auth.store'
+import { useUIStore }      from './stores/ui.store'
+import AppShell            from './components/layout/AppShell'
+import Login               from './pages/auth/Login'
+import Dashboard           from './pages/Dashboard'
+import ErrorBoundary       from './components/ui/ErrorBoundary'
+import KeyboardShortcuts   from './components/ui/KeyboardShortcuts'
+import CommandPalette      from './components/ui/CommandPalette'
+
+// ── Lazy-loaded pages ─────────────────────────────────────────────────────────
+import { lazy, Suspense } from 'react'
+const Products        = lazy(() => import('./pages/products/Products'))
+const Customers       = lazy(() => import('./pages/customers/Customers'))
+const CustomerLedger  = lazy(() => import('./pages/customers/CustomerLedger'))
+const Suppliers       = lazy(() => import('./pages/suppliers/Suppliers'))
+const SupplierLedger  = lazy(() => import('./pages/suppliers/SupplierLedger'))
+const Sales           = lazy(() => import('./pages/sales/Sales'))
+const SaleDetail      = lazy(() => import('./pages/sales/SaleDetail'))
+const SaleReturn      = lazy(() => import('./pages/sales/SaleReturn'))
+const Purchases       = lazy(() => import('./pages/purchases/Purchases'))
+const PurchaseDetail  = lazy(() => import('./pages/purchases/PurchaseDetail'))
+const Inventory       = lazy(() => import('./pages/inventory/Inventory'))
+const InventoryDetail = lazy(() => import('./pages/inventory/InventoryDetail'))
+const Reports         = lazy(() => import('./pages/reports/Reports'))
+const Expenses        = lazy(() => import('./pages/expenses/Expenses'))
+const Settings        = lazy(() => import('./pages/settings/Settings'))
+const Users           = lazy(() => import('./pages/settings/Users'))
+const Backup          = lazy(() => import('./pages/settings/Backup'))
+const Branches        = lazy(() => import('./pages/settings/Branches'))
+const AuditLog        = lazy(() => import('./pages/settings/AuditLog'))
+const POS             = lazy(() => import('./pages/pos/POS'))
+
+const PageFallback = () => (
+  <div className="flex items-center justify-center h-full text-slate-400">
+    <div className="animate-spin-slow w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full" />
+  </div>
+)
+
+function PrivateRoute({ children }: { children: React.ReactNode }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route
+        path="/"
+        element={
+          <PrivateRoute>
+            <AppShell />
+          </PrivateRoute>
+        }
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="pos"          element={<ErrorBoundary><Suspense fallback={<PageFallback />}><POS /></Suspense></ErrorBoundary>} />
+        <Route path="sales"        element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Sales /></Suspense></ErrorBoundary>} />
+        <Route path="sales/:id"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleDetail /></Suspense></ErrorBoundary>} />
+        <Route path="sales/:id/return" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleReturn /></Suspense></ErrorBoundary>} />
+        <Route path="purchases"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Purchases /></Suspense></ErrorBoundary>} />
+        <Route path="purchases/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PurchaseDetail /></Suspense></ErrorBoundary>} />
+        <Route path="products/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Products /></Suspense></ErrorBoundary>} />
+        <Route path="customers"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Customers /></Suspense></ErrorBoundary>} />
+        <Route path="customers/:id/ledger" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><CustomerLedger /></Suspense></ErrorBoundary>} />
+        <Route path="suppliers"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Suppliers /></Suspense></ErrorBoundary>} />
+        <Route path="suppliers/:id/ledger" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SupplierLedger /></Suspense></ErrorBoundary>} />
+        <Route path="inventory"          element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Inventory /></Suspense></ErrorBoundary>} />
+        <Route path="inventory/:productId" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><InventoryDetail /></Suspense></ErrorBoundary>} />
+        <Route path="reports/*"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Reports /></Suspense></ErrorBoundary>} />
+        <Route path="expenses/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Expenses /></Suspense></ErrorBoundary>} />
+        <Route path="settings"     element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Settings /></Suspense></ErrorBoundary>} />
+        <Route path="settings/users"      element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Users /></Suspense></ErrorBoundary>} />
+        <Route path="settings/backup"     element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Backup /></Suspense></ErrorBoundary>} />
+        <Route path="settings/branches"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Branches /></Suspense></ErrorBoundary>} />
+        <Route path="settings/audit-log"  element={<ErrorBoundary><Suspense fallback={<PageFallback />}><AuditLog /></Suspense></ErrorBoundary>} />
+        <Route path="*"            element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+// Electron uses HashRouter (file:// URL); web uses BrowserRouter
+// Future flags silence React Router v6 → v7 migration warnings
+const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true } as const
+const Router = window.__ELECTRON__
+  ? (props: { children: React.ReactNode }) => <HashRouter future={routerFuture}>{props.children}</HashRouter>
+  : (props: { children: React.ReactNode }) => <BrowserRouter future={routerFuture}>{props.children}</BrowserRouter>
+
+export default function App() {
+  const { theme, setTheme } = useUIStore()
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showPalette,   setShowPalette]   = useState(false)
+
+  useEffect(() => {
+    setTheme(theme) // apply theme class to <html>
+  }, [theme, setTheme])
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement).tagName
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      // Ctrl+K → command palette
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); setShowPalette((p) => !p); return }
+      // ? → shortcuts overlay (skip when typing)
+      if (!inInput && e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); setShowShortcuts((p) => !p) }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  // Listen for Electron menu navigation events
+  useEffect(() => {
+    if (!window.__ELECTRON__ || !window.api) return
+    // No-op import needed for react-router navigate hook — handled in AppShell
+    return window.api.onMenuNavigate(() => void 0)
+  }, [])
+
+  return (
+    <Router>
+      <AppRoutes />
+      <KeyboardShortcuts open={showShortcuts} onClose={() => setShowShortcuts(false)} />
+      <CommandPalette    open={showPalette}   onClose={() => setShowPalette(false)} />
+    </Router>
+  )
+}

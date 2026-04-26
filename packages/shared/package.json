@@ -1,0 +1,40 @@
+{
+  "name": "@tradebook/shared",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/tables.ts",
+    "./schema/tables": "./src/schema/tables.ts",
+    "./schema/validators": "./src/schema/validators.ts",
+    "./validators": "./src/schema/validators.ts",
+    "./trpc": "./src/trpc/router.ts",
+    "./trpc/router": "./src/trpc/router.ts",
+    "./trpc/context": "./src/trpc/context.ts",
+    "./trpc/init": "./src/trpc/init.ts",
+    "./utils/*": "./src/utils/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0",
+    "@trpc/server": "^11.0.0",
+    "bcryptjs": "^2.4.3",
+    "date-fns": "^4.1.0",
+    "drizzle-orm": "^0.38.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.0.0",
+    "drizzle-kit": "^0.29.0",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.2"
+  }
+}

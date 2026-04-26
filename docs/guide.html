@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TradeBook v3.0 — Complete Guide</title>
+<style>
+  :root {
+    --primary: #6366f1;
+    --primary-dark: #4f46e5;
+    --primary-light: #e0e7ff;
+    --accent: #0ea5e9;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --dark: #0f172a;
+    --dark-2: #1e293b;
+    --dark-3: #334155;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --code-bg: #0f172a;
+    --sidebar-w: 280px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    line-height: 1.7;
+    display: flex;
+  }
+
+  /* ── Sidebar ───────────────────────────────────────────────── */
+  #sidebar {
+    width: var(--sidebar-w);
+    min-height: 100vh;
+    background: #1e293b;
+    border-right: 1px solid #334155;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    overflow-y: auto;
+    z-index: 100;
+    padding-bottom: 40px;
+  }
+  #sidebar .logo {
+    padding: 24px 20px 20px;
+    border-bottom: 1px solid #334155;
+  }
+  #sidebar .logo h2 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #6366f1, #0ea5e9);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -0.3px;
+  }
+  #sidebar .logo span {
+    font-size: 0.75rem;
+    color: #64748b;
+    display: block;
+    margin-top: 2px;
+  }
+  #sidebar nav { padding: 12px 0; }
+  #sidebar nav .section-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #475569;
+    padding: 14px 20px 4px;
+  }
+  #sidebar nav a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 20px;
+    color: #94a3b8;
+    text-decoration: none;
+    font-size: 0.875rem;
+    border-left: 3px solid transparent;
+    transition: all 0.15s;
+  }
+  #sidebar nav a:hover {
+    color: #e2e8f0;
+    background: #0f172a40;
+    border-left-color: #6366f1;
+  }
+  #sidebar nav a .icon { width: 16px; text-align: center; flex-shrink: 0; }
+
+  /* ── Main content ──────────────────────────────────────────── */
+  #main {
+    margin-left: var(--sidebar-w);
+    flex: 1;
+    min-width: 0;
+    max-width: 1100px;
+    padding: 0 48px 80px;
+  }
+
+  /* ── Hero ──────────────────────────────────────────────────── */
+  .hero {
+    padding: 60px 0 48px;
+    border-bottom: 1px solid #334155;
+    margin-bottom: 48px;
+  }
+  .hero .badge {
+    display: inline-block;
+    background: #312e81;
+    color: #a5b4fc;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 3px 12px;
+    border-radius: 20px;
+    margin-bottom: 16px;
+    letter-spacing: 0.05em;
+  }
+  .hero h1 {
+    font-size: 2.8rem;
+    font-weight: 800;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, #ffffff 30%, #6366f1 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.15;
+    margin-bottom: 16px;
+  }
+  .hero p {
+    font-size: 1.1rem;
+    color: #94a3b8;
+    max-width: 640px;
+    margin-bottom: 28px;
+  }
+  .hero-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hero-tags .tag {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 0.8rem;
+    color: #94a3b8;
+  }
+
+  /* ── Sections ──────────────────────────────────────────────── */
+  section { margin-bottom: 64px; }
+  section:target > h2 { color: #a5b4fc; }
+  h2 {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    margin-bottom: 24px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #1e293b;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 .h2-icon {
+    width: 36px; height: 36px;
+    background: #312e81;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; flex-shrink: 0;
+  }
+  h3 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #cbd5e1;
+    margin: 24px 0 10px;
+  }
+  p { color: #94a3b8; margin-bottom: 12px; }
+
+  /* ── Cards grid ────────────────────────────────────────────── */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+    margin: 16px 0;
+  }
+  .card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color 0.2s;
+  }
+  .card:hover { border-color: #6366f1; }
+  .card .card-icon {
+    font-size: 1.5rem;
+    margin-bottom: 10px;
+  }
+  .card h4 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #e2e8f0;
+    margin-bottom: 6px;
+  }
+  .card p { font-size: 0.85rem; color: #64748b; margin: 0; }
+
+  /* ── Feature list ──────────────────────────────────────────── */
+  .feature-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .feature-list li {
+    background: #1e293b;
+    border: 1px solid #2d3f55;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 0.875rem;
+    color: #cbd5e1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .feature-list li::before { content: '✓'; color: #10b981; font-weight: 700; }
+
+  /* ── Steps ─────────────────────────────────────────────────── */
+  .steps { counter-reset: step; margin: 16px 0; }
+  .step {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .step-num {
+    counter-increment: step;
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.8rem; font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 4px;
+  }
+  .step-num::before { content: counter(step); }
+  .step-body h4 { color: #e2e8f0; margin-bottom: 4px; font-size: 0.95rem; }
+  .step-body p { font-size: 0.875rem; margin: 0; }
+
+  /* ── Code / pre ─────────────────────────────────────────────── */
+  pre, code {
+    font-family: 'Consolas', 'Cascadia Code', monospace;
+  }
+  code {
+    background: #1e293b;
+    color: #a5b4fc;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.875em;
+  }
+  pre {
+    background: #0a0f1a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 20px 24px;
+    overflow-x: auto;
+    margin: 12px 0 20px;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: #e2e8f0;
+  }
+  pre .comment { color: #475569; }
+  pre .keyword { color: #818cf8; }
+  pre .string { color: #34d399; }
+  pre .cmd { color: #60a5fa; }
+
+  /* ── Table ──────────────────────────────────────────────────── */
+  .tbl-wrap { overflow-x: auto; margin: 12px 0 20px; border-radius: 10px; border: 1px solid #334155; }
+  table { width: 100%; border-collapse: collapse; }
+  thead tr { background: #1e293b; }
+  thead th {
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    border-bottom: 1px solid #334155;
+  }
+  tbody tr { border-bottom: 1px solid #1e293b; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: #1e293b40; }
+  tbody td { padding: 10px 16px; font-size: 0.875rem; color: #94a3b8; }
+  tbody td:first-child { color: #cbd5e1; font-weight: 500; }
+
+  /* ── Alert / info boxes ─────────────────────────────────────── */
+  .info, .warn, .tip, .danger-box {
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    font-size: 0.875rem;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .info { background: #0c1a2e; border: 1px solid #1d4ed8; color: #93c5fd; }
+  .warn { background: #1c1100; border: 1px solid #92400e; color: #fcd34d; }
+  .tip  { background: #052e16; border: 1px solid #166534; color: #86efac; }
+  .danger-box { background: #1c0a0a; border: 1px solid #991b1b; color: #fca5a5; }
+  .info-icon { font-size: 1rem; flex-shrink: 0; margin-top: 1px; }
+
+  /* ── Role badges ────────────────────────────────────────────── */
+  .role-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .role-owner  { background: #312e81; color: #c7d2fe; }
+  .role-admin  { background: #1e3a5f; color: #93c5fd; }
+  .role-cashier{ background: #064e3b; color: #6ee7b7; }
+
+  /* ── Tech pill ──────────────────────────────────────────────── */
+  .tech-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .pill {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 0.78rem;
+    color: #94a3b8;
+  }
+
+  /* ── Two-col layout ─────────────────────────────────────────── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 16px 0; }
+  @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+
+  .compare-box {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .compare-box h4 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #334155;
+  }
+  .compare-box.desktop h4 { color: #818cf8; }
+  .compare-box.web h4 { color: #38bdf8; }
+  .compare-box ul { list-style: none; }
+  .compare-box ul li {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    padding: 4px 0;
+    display: flex; gap: 8px;
+  }
+  .compare-box ul li::before { content: '▸'; color: #475569; }
+
+  /* ── Keyboard shortcut ──────────────────────────────────────── */
+  kbd {
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-bottom: 2px solid #475569;
+    border-radius: 5px;
+    padding: 2px 8px;
+    font-family: monospace;
+    font-size: 0.8rem;
+    color: #e2e8f0;
+  }
+
+  /* ── Print ──────────────────────────────────────────────────── */
+  @media print {
+    #sidebar { display: none; }
+    #main { margin-left: 0; max-width: 100%; padding: 20px; }
+    pre { white-space: pre-wrap; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════ SIDEBAR ════════════════════════════════ -->
+<nav id="sidebar">
+  <div class="logo">
+    <h2>TradeBook</h2>
+    <span>Version 3.0 — Complete Guide</span>
+  </div>
+  <nav>
+    <div class="section-label">Getting Started</div>
+    <a href="#overview"><span class="icon">📦</span> Overview</a>
+    <a href="#features"><span class="icon">✨</span> Features</a>
+    <a href="#quickstart"><span class="icon">🚀</span> Quick Start</a>
+
+    <div class="section-label">Desktop App</div>
+    <a href="#desktop-install"><span class="icon">💻</span> Installation</a>
+    <a href="#desktop-firstrun"><span class="icon">🔑</span> First Login</a>
+    <a href="#desktop-data"><span class="icon">🗄️</span> Data & Storage</a>
+    <a href="#desktop-backup"><span class="icon">💾</span> Backup & Restore</a>
+
+    <div class="section-label">Web Portal</div>
+    <a href="#web-overview"><span class="icon">🌐</span> Web Overview</a>
+    <a href="#web-deploy"><span class="icon">🐳</span> Deployment</a>
+    <a href="#web-auth"><span class="icon">🔒</span> Authentication</a>
+
+    <div class="section-label">Using TradeBook</div>
+    <a href="#dashboard"><span class="icon">📊</span> Dashboard</a>
+    <a href="#sales"><span class="icon">🧾</span> Sales & POS</a>
+    <a href="#purchases"><span class="icon">🛒</span> Purchases</a>
+    <a href="#inventory"><span class="icon">📦</span> Inventory</a>
+    <a href="#customers"><span class="icon">👥</span> Customers</a>
+    <a href="#suppliers"><span class="icon">🏭</span> Suppliers</a>
+    <a href="#expenses"><span class="icon">💸</span> Expenses</a>
+    <a href="#reports"><span class="icon">📈</span> Reports</a>
+    <a href="#settings"><span class="icon">⚙️</span> Settings</a>
+    <a href="#invoice-settings"><span class="icon">🧾</span> Invoice Layout</a>
+
+    <div class="section-label">Administration</div>
+    <a href="#users-roles"><span class="icon">👤</span> Users & Roles</a>
+    <a href="#branches"><span class="icon">🏢</span> Branches</a>
+    <a href="#audit"><span class="icon">🔍</span> Audit Log</a>
+
+    <div class="section-label">Developer Reference</div>
+    <a href="#tech-stack"><span class="icon">🛠️</span> Tech Stack</a>
+    <a href="#architecture"><span class="icon">🏗️</span> Architecture</a>
+    <a href="#build"><span class="icon">⚒️</span> Build Guide</a>
+    <a href="#env"><span class="icon">🌿</span> Environment</a>
+    <a href="#database"><span class="icon">🗃️</span> Database</a>
+  </nav>
+</nav>
+
+<!-- ══════════════════ MAIN ══════════════════════════════════ -->
+<div id="main">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="badge">v3.0.0 — Stable Release</div>
+    <h1>TradeBook<br/>Complete Guide</h1>
+    <p>A unified trade management platform for small and medium businesses — available as a Windows desktop app and a self-hosted web portal.</p>
+    <div class="hero-tags">
+      <span class="tag">🖥️ Electron Desktop</span>
+      <span class="tag">🌐 Web Portal</span>
+      <span class="tag">📦 SQLite / PostgreSQL</span>
+      <span class="tag">⚡ Offline-First</span>
+      <span class="tag">🧾 Invoicing & POS</span>
+      <span class="tag">📊 Reports & Analytics</span>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="overview">
+    <h2><div class="h2-icon">📦</div> Overview</h2>
+    <p>TradeBook is a complete trade management solution built for retailers, wholesalers, and accountants. It handles the entire business cycle: from product purchasing and inventory tracking, to point-of-sale invoicing, expense management, and financial reporting.</p>
+
+    <div class="two-col">
+      <div class="compare-box desktop">
+        <h4>🖥️ Desktop App (Electron)</h4>
+        <ul>
+          <li>Works fully offline — no internet needed</li>
+          <li>Single-user or multi-branch</li>
+          <li>Data stored locally in SQLite</li>
+          <li>Windows installer (NSIS)</li>
+          <li>Instant startup, no server setup</li>
+          <li>Auto-migrations on every launch</li>
+        </ul>
+      </div>
+      <div class="compare-box web">
+        <h4>🌐 Web Portal (Self-Hosted)</h4>
+        <ul>
+          <li>Access from any browser / device</li>
+          <li>Multi-user concurrent access</li>
+          <li>PostgreSQL database</li>
+          <li>Docker Compose deployment</li>
+          <li>JWT-based authentication</li>
+          <li>REST + tRPC API</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Target Users</h3>
+    <div class="cards">
+      <div class="card">
+        <div class="card-icon">🛒</div>
+        <h4>Shop Owner</h4>
+        <p>Run a retail shop, manage POS sales, track inventory levels and low stock alerts.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📒</div>
+        <h4>Accountant</h4>
+        <p>Monitor P&amp;L, expenses, customer aging, and generate financial reports.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🏭</div>
+        <h4>Wholesale Trader</h4>
+        <p>Manage bulk purchases, supplier ledgers, and multi-item invoices with discounts.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🌍</div>
+        <h4>Remote Owner</h4>
+        <p>Use the web portal to monitor business from anywhere with real-time data.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="features">
+    <h2><div class="h2-icon">✨</div> Features</h2>
+    <ul class="feature-list">
+      <li>Point of Sale (POS)</li>
+      <li>Sales Invoices (A4 / A5)</li>
+      <li>Purchase Orders</li>
+      <li>Product Catalogue</li>
+      <li>Inventory Tracking</li>
+      <li>Low Stock Alerts</li>
+      <li>Customer Management</li>
+      <li>Supplier Management</li>
+      <li>Expense Tracking</li>
+      <li>Dashboard KPIs</li>
+      <li>Profit &amp; Loss Report</li>
+      <li>Sales Trend Charts</li>
+      <li>Top Products Report</li>
+      <li>Customer Aging Report</li>
+      <li>PDF Invoice Export</li>
+      <li>Print Invoice</li>
+      <li>GSTIN on Invoice</li>
+      <li>Udyam / MSME Number</li>
+      <li>Business Logo on Invoice</li>
+      <li>CGST / SGST Breakdown</li>
+      <li>Bank Details on Invoice</li>
+      <li>Amount in Words (Indian)</li>
+      <li>Payment Status Tracking</li>
+      <li>Sale Returns</li>
+      <li>Multi-Branch Support</li>
+      <li>User Roles (3-tier)</li>
+      <li>Audit Log</li>
+      <li>Backup &amp; Restore</li>
+      <li>Dark / Light / System Theme</li>
+      <li>Multi-Currency Support</li>
+      <li>Business Logo Upload</li>
+      <li>Invoice Customisation</li>
+      <li>Command Palette</li>
+      <li>Help &amp; Guide in Settings</li>
+      <li>Printer Selection (Invoice &amp; Thermal)</li>
+      <li>i18n: English, Hindi, Urdu, Arabic</li>
+    </ul>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="quickstart">
+    <h2><div class="h2-icon">🚀</div> Quick Start</h2>
+    <p>The fastest way to get running:</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Download &amp; Install</h4>
+          <p>Run <code>TradeBook-3.0.0-x64.exe</code> from the <code>release/</code> folder. Follow the installer wizard.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Log In</h4>
+          <p>Use the default credentials: username <code>admin</code>, password <code>admin123</code>.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Set Up Your Business</h4>
+          <p>Go to <strong>Settings → Business Profile</strong> and fill in your business name, address, phone, GST/Tax ID, Udyam/MSME number, and bank details. Upload your business logo — it appears on every invoice and in the app header.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Add Products</h4>
+          <p>Navigate to <strong>Products</strong> and add your catalogue with categories, cost prices, and sale prices.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Start Selling</h4>
+          <p>Open <strong>Sales → New Sale</strong> to create your first invoice. Select products, set quantities, and save.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Change Your Password</h4>
+          <p>Go to <strong>Settings → Users</strong> and update the admin password immediately.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="desktop-install">
+    <h2><div class="h2-icon">💻</div> Desktop Installation</h2>
+
+    <h3>System Requirements</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Component</th><th>Requirement</th></tr></thead>
+        <tbody>
+          <tr><td>OS</td><td>Windows 10 or Windows 11 (x64)</td></tr>
+          <tr><td>RAM</td><td>4 GB minimum, 8 GB recommended</td></tr>
+          <tr><td>Disk</td><td>300 MB for install + space for database</td></tr>
+          <tr><td>Internet</td><td>Not required (offline-first)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Installation Steps</h3>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Run the Installer</h4>
+          <p>Double-click <code>TradeBook-3.0.0-x64.exe</code>. Windows may show a SmartScreen warning — click <em>"More info"</em> then <em>"Run anyway"</em> (the app is unsigned, not submitted to Microsoft).</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Choose Install Scope</h4>
+          <p>Select <em>Install for me only</em> (per-user) or <em>Install for all users</em> (requires admin rights). Per-user is recommended.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Choose Install Directory</h4>
+          <p>Default is <code>C:\Users\&lt;you&gt;\AppData\Local\Programs\tradebook</code>. You can change it.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Finish</h4>
+          <p>A desktop shortcut and Start Menu entry <strong>TradeBook</strong> are created. Launch from either.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="info">
+      <span class="info-icon">ℹ️</span>
+      <div>The installer is a standard NSIS setup (per-user mode by default). To uninstall, go to <strong>Add or Remove Programs</strong> and remove <em>TradeBook</em>. Your data file at <code>%APPDATA%\tradebook\tradebook.db</code> is <strong>not</strong> deleted automatically — back it up first if needed.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="desktop-firstrun">
+    <h2><div class="h2-icon">🔑</div> First Login (Desktop)</h2>
+    <p>On first launch the app creates the local database and runs all migrations automatically. A loading screen appears briefly.</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Field</th><th>Default Value</th></tr></thead>
+        <tbody>
+          <tr><td>Username</td><td><code>admin</code></td></tr>
+          <tr><td>Password</td><td><code>admin123</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="warn">
+      <span class="info-icon">⚠️</span>
+      <div>Change the default password immediately after first login. Go to <strong>Settings → Users</strong>, click the admin user, and set a strong password.</div>
+    </div>
+
+    <h3>Session Behaviour</h3>
+    <p>Sessions are held in-memory in the Electron main process with a 12-hour TTL. When you close and reopen the app, you will be asked to log in again. This is by design — your data remains intact on disk.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="desktop-data">
+    <h2><div class="h2-icon">🗄️</div> Data &amp; Storage</h2>
+
+    <h3>Database File Location</h3>
+    <pre><code>%APPDATA%\tradebook\tradebook.db</code>
+
+<span class="comment"># Full path example:</span>
+C:\Users\YourName\AppData\Roaming\tradebook\tradebook.db</pre>
+
+    <p>The database is a single SQLite file managed by <strong>libsql</strong> and <strong>Drizzle ORM</strong>. Migrations run automatically on every app startup — you never need to run SQL manually.</p>
+
+    <h3>What is Stored Locally</h3>
+    <ul class="feature-list">
+      <li>All products &amp; categories</li>
+      <li>Sales invoices &amp; line items</li>
+      <li>Purchase orders &amp; items</li>
+      <li>Customers &amp; suppliers</li>
+      <li>Expenses</li>
+      <li>Users &amp; roles</li>
+      <li>Business settings</li>
+      <li>Audit log entries</li>
+      <li>Branches</li>
+    </ul>
+
+    <div class="tip">
+      <span class="info-icon">✅</span>
+      <div>Because all data lives in one <code>.db</code> file, transferring your business data to another machine is as simple as copying that file.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="desktop-backup">
+    <h2><div class="h2-icon">💾</div> Backup &amp; Restore</h2>
+    <p>Go to <strong>Settings → Backup &amp; Restore</strong> in the app.</p>
+
+    <h3>Manual Backup</h3>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Click "Create Backup"</h4>
+          <p>The app copies <code>tradebook.db</code> to a timestamped file in <code>%APPDATA%\tradebook\backups\</code>.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Download Backup</h4>
+          <p>Use the <em>Export</em> button to save the backup to any location (USB drive, cloud folder, etc.).</p>
+        </div>
+      </div>
+    </div>
+
+    <h3>Restore</h3>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Click "Restore from File"</h4>
+          <p>Select a previously exported <code>.db</code> backup file.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Confirm Restore</h4>
+          <p>The app replaces the current database. The app will restart automatically to apply changes.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="warn">
+      <span class="info-icon">⚠️</span>
+      <div>Restore overwrites all current data. Always create a backup of your current data before restoring from an older backup.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="web-overview">
+    <h2><div class="h2-icon">🌐</div> Web Portal Overview</h2>
+    <p>The web portal offers the same features as the desktop app but runs on a server and is accessible from any browser. It is designed for multi-user teams or owners who need remote access.</p>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-icon">🐳</div>
+        <h4>Docker Compose</h4>
+        <p>One-command deployment with PostgreSQL and the Hono server bundled together.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🔒</div>
+        <h4>JWT Auth</h4>
+        <p>Access tokens (short-lived) + refresh tokens stored in httpOnly cookies for security.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">⚡</div>
+        <h4>tRPC API</h4>
+        <p>End-to-end type-safe API shared between frontend and backend via tRPC over HTTP.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🗄️</div>
+        <h4>PostgreSQL 16+</h4>
+        <p>Robust relational database — scales with your data volume and supports concurrent users.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="web-deploy">
+    <h2><div class="h2-icon">🐳</div> Web Deployment</h2>
+    <h3>Prerequisites</h3>
+    <ul class="feature-list">
+      <li>Docker Desktop (Windows/Mac) or Docker Engine (Linux)</li>
+      <li>Docker Compose v2+</li>
+      <li>Node.js 20+ (for local dev only)</li>
+      <li>pnpm 9+</li>
+    </ul>
+
+    <h3>Production Deployment (Docker)</h3>
+    <pre><span class="comment"># 1. Clone the repository</span>
+git clone &lt;repo-url&gt; tradebook
+cd tradebook
+
+<span class="comment"># 2. Copy and configure environment</span>
+cp .env.example .env
+<span class="comment"># Edit .env — set DATABASE_URL, JWT_SECRET, etc.</span>
+
+<span class="comment"># 3. Start services</span>
+<span class="cmd">docker compose up -d</span>
+
+<span class="comment"># 4. Run migrations</span>
+<span class="cmd">docker compose exec server pnpm drizzle-kit migrate</span>
+
+<span class="comment"># App is now running on http://localhost:3000</span></pre>
+
+    <h3>docker-compose.yml — Service Summary</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Service</th><th>Image</th><th>Port</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td>server</td><td>tradebook/server (built locally)</td><td>3000</td><td>Hono API + static frontend</td></tr>
+          <tr><td>db</td><td>postgres:16-alpine</td><td>5432 (internal)</td><td>PostgreSQL database</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Local Development</h3>
+    <pre><span class="cmd">pnpm install</span>              <span class="comment"># Install all dependencies</span>
+<span class="cmd">pnpm dev</span>                   <span class="comment"># Start all packages in dev mode</span>
+
+<span class="comment"># Or individually:</span>
+<span class="cmd">pnpm --filter renderer dev</span>   <span class="comment"># Vite frontend on :5173</span>
+<span class="cmd">pnpm --filter server dev</span>     <span class="comment"># Hono server on :3000</span>
+<span class="cmd">pnpm --filter desktop dev</span>    <span class="comment"># Electron app</span></pre>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="web-auth">
+    <h2><div class="h2-icon">🔒</div> Web Authentication</h2>
+    <p>The web portal uses a dual-token JWT system:</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Token</th><th>Storage</th><th>TTL</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td>Access Token</td><td>In-memory (JS)</td><td>15 min</td><td>API calls</td></tr>
+          <tr><td>Refresh Token</td><td>httpOnly cookie</td><td>7 days</td><td>Re-issue access token silently</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>When the access token expires, the client silently re-fetches it using the refresh token. Users stay logged in across browser sessions until the refresh token expires or they log out explicitly.</p>
+
+    <div class="tip">
+      <span class="info-icon">✅</span>
+      <div>The httpOnly cookie makes the refresh token invisible to JavaScript — it cannot be stolen via XSS attacks.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="dashboard">
+    <h2><div class="h2-icon">📊</div> Dashboard</h2>
+    <p>The dashboard gives a real-time snapshot of your business performance.</p>
+
+    <h3>KPI Cards (Top Row)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Card</th><th>What it shows</th></tr></thead>
+        <tbody>
+          <tr><td>Revenue</td><td>Total sales value for the selected period</td></tr>
+          <tr><td>Gross Profit</td><td>Revenue minus cost of goods sold</td></tr>
+          <tr><td>Net Profit</td><td>Gross profit minus total expenses</td></tr>
+          <tr><td>Purchases</td><td>Total purchase value for the period</td></tr>
+          <tr><td>Expenses</td><td>Total non-purchase expenses</td></tr>
+          <tr><td>Invoices</td><td>Number of sales invoices created</td></tr>
+          <tr><td>Avg Order</td><td>Average sale value per invoice</td></tr>
+          <tr><td>Low Stock</td><td>Count of products below reorder level</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Charts</h3>
+    <ul class="feature-list">
+      <li>Sales Trend (line chart — left 2/3)</li>
+      <li>Top Products (bar chart — right 1/3)</li>
+    </ul>
+
+    <h3>System Stats</h3>
+    <p>Clickable counters for total <strong>Products</strong>, <strong>Customers</strong>, and <strong>Suppliers</strong> — click to navigate directly to those pages.</p>
+
+    <h3>Low Stock Alerts Panel</h3>
+    <p>Lists all products below their reorder level. Click any product to go directly to its detail page.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="sales">
+    <h2><div class="h2-icon">🧾</div> Sales &amp; POS</h2>
+
+    <h3>Creating a Sale</h3>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Open New Sale</h4>
+          <p>Click <strong>Sales → New Sale</strong> in the sidebar.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Select Customer (optional)</h4>
+          <p>Type to search and select an existing customer, or leave blank for a walk-in sale.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Add Products</h4>
+          <p>Search products by name or barcode. Set quantity and unit price. Apply item-level discount if needed.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Apply Invoice Discount / Tax</h4>
+          <p>Set an overall discount percentage and/or tax rate. The total updates live.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Set Payment Method &amp; Status</h4>
+          <p>Choose Cash, Card, or Bank Transfer. Set payment status: <em>Paid</em>, <em>Partial</em>, or <em>Unpaid</em>.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Save &amp; Print</h4>
+          <p>Click <strong>Save Sale</strong>. From the sale detail view, print or export to PDF.</p>
+        </div>
+      </div>
+    </div>
+
+    <h3>Invoice Actions</h3>
+    <ul class="feature-list">
+      <li>Print invoice (browser print dialog)</li>
+      <li>Export to PDF (jsPDF — A4 or A5)</li>
+      <li>Record additional payments against partial invoices</li>
+      <li>View complete payment history</li>
+      <li>Edit unpaid invoices</li>
+    </ul>
+
+    <h3>Payment Status Tracking</h3>
+    <p>After creating a sale, you can record one or more payments. The status updates automatically:</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Status</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Confirmed</strong></td><td>Sale recorded, no payment yet</td></tr>
+          <tr><td><strong>Partial</strong></td><td>Payment received but less than total</td></tr>
+          <tr><td><strong>Paid</strong></td><td>Full payment received (amount ≥ invoice total)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The <strong>Received</strong> column in the Sales list shows the total amount paid across all payments for that invoice.</p>
+
+    <div class="tip">
+      <span class="info-icon">✅</span>
+      <div>Invoices include your bank details, GSTIN, Udyam number, and business logo automatically if set in <strong>Settings → Business Profile</strong>.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="purchases">
+    <h2><div class="h2-icon">🛒</div> Purchases</h2>
+    <p>Record purchases from suppliers to update inventory and track cost of goods.</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>New Purchase</h4>
+          <p>Go to <strong>Purchases → New Purchase</strong>. Select a supplier.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Add Items</h4>
+          <p>Search and add products. Enter quantity and cost price for each item.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Save</h4>
+          <p>Saving a purchase automatically increases product stock levels.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="info">
+      <span class="info-icon">ℹ️</span>
+      <div>The cost price set during purchase is used for gross profit calculations in reports.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="inventory">
+    <h2><div class="h2-icon">📦</div> Inventory</h2>
+
+    <h3>Products Page</h3>
+    <p>Manage your full product catalogue. For each product you can set:</p>
+    <ul class="feature-list">
+      <li>Name &amp; SKU/Barcode</li>
+      <li>Category</li>
+      <li>Cost Price</li>
+      <li>Sale Price</li>
+      <li>Current Stock</li>
+      <li>Reorder Level</li>
+      <li>Unit of measure</li>
+    </ul>
+
+    <h3>Stock Movement</h3>
+    <p>Stock is updated automatically: increased by purchases, decreased by sales. There is no manual stock adjustment — ensure purchases are recorded accurately.</p>
+
+    <h3>Low Stock Alerts</h3>
+    <p>Any product whose stock falls at or below its <strong>reorder level</strong> appears in the Dashboard's Low Stock panel and is counted in the Low Stock KPI card.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="customers">
+    <h2><div class="h2-icon">👥</div> Customers</h2>
+    <p>Maintain a customer database for invoicing, credit tracking, and aging reports.</p>
+    <ul class="feature-list">
+      <li>Name, phone, email</li>
+      <li>Billing address</li>
+      <li>Outstanding balance</li>
+      <li>Full purchase history</li>
+      <li>Customer aging report</li>
+    </ul>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="suppliers">
+    <h2><div class="h2-icon">🏭</div> Suppliers</h2>
+    <p>Track all vendors you purchase from.</p>
+    <ul class="feature-list">
+      <li>Name, phone, email</li>
+      <li>Bank account details</li>
+      <li>Purchase history</li>
+      <li>Outstanding payables</li>
+    </ul>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="expenses">
+    <h2><div class="h2-icon">💸</div> Expenses</h2>
+    <p>Record non-inventory business expenses (rent, utilities, salaries, etc.).</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Add Expense</h4>
+          <p>Click <strong>New Expense</strong>. Enter description, category, amount, and date.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>View &amp; Filter</h4>
+          <p>Filter expenses by date range or category to see total outgoings.</p>
+        </div>
+      </div>
+    </div>
+    <p>Expenses are included in the <strong>Net Profit</strong> calculation on the Dashboard and P&amp;L report.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="reports">
+    <h2><div class="h2-icon">📈</div> Reports</h2>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-icon">📊</div>
+        <h4>Dashboard</h4>
+        <p>Real-time KPI overview with Sales Trend and Top Products charts.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">💰</div>
+        <h4>Profit &amp; Loss</h4>
+        <p>Revenue, COGS, gross profit, expenses, and net profit for any date range.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📉</div>
+        <h4>Sales Trend</h4>
+        <p>Daily/weekly/monthly revenue chart to identify growth patterns.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🏆</div>
+        <h4>Top Products</h4>
+        <p>Ranked list of best-selling products by revenue or quantity sold.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🕐</div>
+        <h4>Customer Aging</h4>
+        <p>Outstanding balances grouped by 0–30, 31–60, 61–90, and 90+ days overdue.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="settings">
+    <h2><div class="h2-icon">⚙️</div> Settings</h2>
+    <p>Access via the <strong>Settings</strong> link in the sidebar. All panels are inline — no page navigation required.</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Section</th><th>What you can configure</th></tr></thead>
+        <tbody>
+          <tr><td>Business Profile</td><td>Business name, address, phone, email, GST/Tax ID, Udyam/MSME registration number, business logo, bank details (name, account, IFSC, branch)</td></tr>
+          <tr><td>Invoice Settings</td><td>Invoice &amp; purchase prefix, currency symbol, tax label, invoice footer terms</td></tr>
+          <tr><td>Preferences</td><td>Currency, theme (Dark / Light / System), language (EN / HI / UR / AR), low-stock threshold, auto-backup interval</td></tr>
+          <tr><td>Printers</td><td>Choose dedicated printers for A4/A5 invoices and 80mm thermal receipts</td></tr>
+          <tr><td>Branches</td><td>Create and manage multiple business branches</td></tr>
+          <tr><td>Users</td><td>Add/edit users, assign roles and branches, reset passwords</td></tr>
+          <tr><td>Audit Log</td><td>View all create/update/delete actions with user and timestamp</td></tr>
+          <tr><td>Backup &amp; Restore</td><td>Create manual backups, download, and restore from a file</td></tr>
+          <tr><td>Help &amp; Guide</td><td>In-app accordion guide covering all modules and keyboard shortcuts</td></tr>
+          <tr><td>About</td><td>App version, feature list, tech stack, developer contact</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Business Profile — Key Fields</h3>
+    <ul class="feature-list">
+      <li>Business Logo — shown on invoice header &amp; app top bar</li>
+      <li>GST / Tax ID — printed on invoice (GSTIN field)</li>
+      <li>Udyam / MSME No. — printed below logo on invoice</li>
+      <li>Bank Details — account, IFSC, branch shown in invoice footer</li>
+    </ul>
+
+    <h3>Theme</h3>
+    <p>TradeBook supports <strong>Dark</strong>, <strong>Light</strong>, and <strong>System</strong> (follows OS) modes. Change under <strong>Settings → Preferences</strong>. The theme persists across sessions and only changes when you explicitly select a new value — navigating to Settings will never reset your chosen theme.</p>
+
+    <h3>Keyboard Shortcut</h3>
+    <p>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to open the <strong>Command Palette</strong> — quickly navigate to any page or action without using the mouse.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="invoice-settings">
+    <h2><div class="h2-icon">🧾</div> Invoice Layout &amp; GST</h2>
+
+    <h3>Header Layout</h3>
+    <p>When a business logo is uploaded, the invoice header shows:</p>
+    <ul class="feature-list">
+      <li>Logo — left column, top</li>
+      <li>GSTIN — below logo, left-aligned</li>
+      <li>Udyam number — below GSTIN, left-aligned</li>
+      <li>Business name — centred</li>
+      <li>Address — centred</li>
+      <li>Phone — centred, separate line</li>
+      <li>Email — centred, separate line</li>
+    </ul>
+    <p>Without a logo, GSTIN and Udyam are shown centred below contact details.</p>
+
+    <h3>Tax Display (CGST / SGST)</h3>
+    <p>The invoice summary always shows CGST and SGST rows — even when the tax rate is 0%. This keeps the format consistent for all invoices:</p>
+    <pre>Add: CGST @ 0%     ₹ 0.00
+Add: SGST @ 0%     ₹ 0.00</pre>
+    <p>When tax is applied (e.g. 18% GST), each half-rate appears automatically:</p>
+    <pre>Add: CGST @ 9.00%  ₹ 900.00
+Add: SGST @ 9.00%  ₹ 900.00</pre>
+
+    <h3>Payment Status</h3>
+    <p>Invoice status updates automatically based on payments received:</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Status</th><th>Condition</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Confirmed</strong></td><td>No payment received yet (order placed, not paid)</td></tr>
+          <tr><td><strong>Partial</strong></td><td>Some payment received but less than the total amount</td></tr>
+          <tr><td><strong>Paid</strong></td><td>Full payment received (amount paid ≥ invoice total)</td></tr>
+          <tr><td><strong>Cancelled</strong></td><td>Invoice cancelled — no further payments accepted</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The status updates in both the invoice detail view and the sales list table immediately after recording a payment.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="users-roles">
+    <h2><div class="h2-icon">👤</div> Users &amp; Roles</h2>
+    <p>TradeBook uses a 3-tier role system:</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Role</th><th>Access Level</th><th>Typical Use</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="role-badge role-owner">owner</span></td>
+            <td>Full access — all features, settings, user management</td>
+            <td>Business owner / founder</td>
+          </tr>
+          <tr>
+            <td><span class="role-badge role-admin">admin</span></td>
+            <td>Full operational access — cannot delete the owner account</td>
+            <td>Manager / accountant</td>
+          </tr>
+          <tr>
+            <td><span class="role-badge role-cashier">cashier</span></td>
+            <td>Sales &amp; purchases only — no access to settings, reports, or user management</td>
+            <td>Counter staff / POS operator</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Managing Users</h3>
+    <p>Go to <strong>Settings → Users</strong>. From there you can:</p>
+    <ul class="feature-list">
+      <li>Add new users</li>
+      <li>Edit username &amp; role</li>
+      <li>Reset passwords</li>
+      <li>Deactivate accounts</li>
+    </ul>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="branches">
+    <h2><div class="h2-icon">🏢</div> Branches</h2>
+    <p>For businesses with multiple locations, TradeBook supports branch management.</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Add a Branch</h4>
+          <p>Go to <strong>Settings → Branches</strong> and click <em>Add Branch</em>. Enter name, address, and contact details.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num"></div>
+        <div class="step-body">
+          <h4>Assign Branch to User</h4>
+          <p>When creating or editing a user, assign them to a specific branch.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="audit">
+    <h2><div class="h2-icon">🔍</div> Audit Log</h2>
+    <p>Every create, update, and delete action is recorded with:</p>
+    <ul class="feature-list">
+      <li>Timestamp</li>
+      <li>User who performed action</li>
+      <li>Action type (CREATE / UPDATE / DELETE)</li>
+      <li>Entity type (sale, product, user, etc.)</li>
+      <li>Record ID affected</li>
+    </ul>
+    <p>Access the log at <strong>Settings → Audit Log</strong>. It is read-only and cannot be cleared by regular users.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="tech-stack">
+    <h2><div class="h2-icon">🛠️</div> Tech Stack</h2>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Technology</th><th>Version</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>UI Framework</td><td>React</td><td>19</td><td>With concurrent features</td></tr>
+          <tr><td>Build Tool</td><td>Vite</td><td>6</td><td>ESBuild, HMR</td></tr>
+          <tr><td>Styling</td><td>Tailwind CSS</td><td>3</td><td>Dark/light mode, custom theme</td></tr>
+          <tr><td>State Management</td><td>Zustand</td><td>5</td><td>Auth store, UI state</td></tr>
+          <tr><td>Forms</td><td>React Hook Form + Zod</td><td>latest</td><td>Schema validation</td></tr>
+          <tr><td>API Layer</td><td>tRPC</td><td>v11</td><td>End-to-end type safety</td></tr>
+          <tr><td>Server</td><td>Hono</td><td>latest</td><td>Lightweight, edge-ready</td></tr>
+          <tr><td>Desktop Shell</td><td>Electron</td><td>33</td><td>Chromium + Node.js</td></tr>
+          <tr><td>Desktop DB</td><td>libsql (SQLite)</td><td>latest</td><td>Local file DB</td></tr>
+          <tr><td>Web DB</td><td>PostgreSQL</td><td>16+</td><td>Docker service</td></tr>
+          <tr><td>ORM</td><td>Drizzle ORM</td><td>latest</td><td>Type-safe, migration-based</td></tr>
+          <tr><td>Charts</td><td>Recharts</td><td>2</td><td>Sales trend, top products</td></tr>
+          <tr><td>PDF Export</td><td>jsPDF + html2canvas</td><td>latest</td><td>Invoice PDF generation</td></tr>
+          <tr><td>Auth (desktop)</td><td>bcrypt + session</td><td>—</td><td>In-memory, 12h TTL</td></tr>
+          <tr><td>Auth (web)</td><td>JWT</td><td>—</td><td>Access + httpOnly refresh</td></tr>
+          <tr><td>Packaging</td><td>electron-builder</td><td>25</td><td>NSIS installer, Win x64</td></tr>
+          <tr><td>Monorepo</td><td>Turborepo + pnpm</td><td>latest</td><td>Workspaces</td></tr>
+          <tr><td>Testing</td><td>Vitest</td><td>latest</td><td>Unit + integration</td></tr>
+          <tr><td>Language</td><td>TypeScript</td><td>5</td><td>Strict mode</td></tr>
+          <tr><td>Containerisation</td><td>Docker + Compose</td><td>v2</td><td>Web deployment</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="architecture">
+    <h2><div class="h2-icon">🏗️</div> Architecture</h2>
+
+    <h3>Monorepo Structure</h3>
+    <pre>tradebook/
+├── packages/
+│   ├── <span class="keyword">desktop/</span>       <span class="comment"># Electron main + preload + IPC handlers</span>
+│   │   ├── src/main/      <span class="comment"># Electron main process</span>
+│   │   ├── src/preload/   <span class="comment"># contextBridge API</span>
+│   │   ├── src/trpc/      <span class="comment"># tRPC router (desktop)</span>
+│   │   ├── src/services/  <span class="comment"># Business logic services</span>
+│   │   ├── src/db/        <span class="comment"># Drizzle + libsql adapter</span>
+│   │   └── migrations/    <span class="comment"># SQL migration files</span>
+│   │
+│   ├── <span class="keyword">renderer/</span>      <span class="comment"># React frontend (shared by desktop & web)</span>
+│   │   └── src/
+│   │       ├── pages/     <span class="comment"># Route components</span>
+│   │       ├── components/<span class="comment"># Shared UI components</span>
+│   │       ├── stores/    <span class="comment"># Zustand stores</span>
+│   │       ├── utils/     <span class="comment"># PDF export, helpers</span>
+│   │       └── styles/    <span class="comment"># globals.css (Tailwind + custom)</span>
+│   │
+│   ├── <span class="keyword">server/</span>        <span class="comment"># Hono web server (web portal)</span>
+│   │   └── src/
+│   │       ├── index.ts   <span class="comment"># Entry point</span>
+│   │       ├── auth/      <span class="comment"># JWT handlers</span>
+│   │       └── db/        <span class="comment"># Drizzle + PostgreSQL</span>
+│   │
+│   └── <span class="keyword">shared/</span>        <span class="comment"># Shared types, Zod schemas, tRPC router types</span>
+│       └── src/
+│           ├── schema/    <span class="comment"># Drizzle table schemas</span>
+│           └── trpc/      <span class="comment"># Router type definitions</span>
+│
+├── assets/icons/          <span class="comment"># App icons (ICO, PNG)</span>
+├── docs/                  <span class="comment"># Documentation</span>
+├── release/               <span class="comment"># Built installer output</span>
+├── docker-compose.yml
+├── turbo.json
+└── pnpm-workspace.yaml</pre>
+
+    <h3>Desktop IPC Flow</h3>
+    <pre>Renderer (React) 
+  → tRPC client (over Electron IPC)
+  → Preload bridge (contextBridge)
+  → Main process tRPC router
+  → Services layer
+  → Drizzle ORM
+  → SQLite (libsql)</pre>
+
+    <h3>Web API Flow</h3>
+    <pre>Browser (React)
+  → tRPC client (HTTP fetch)
+  → Hono server router
+  → tRPC router
+  → Services layer
+  → Drizzle ORM
+  → PostgreSQL</pre>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="build">
+    <h2><div class="h2-icon">⚒️</div> Build Guide</h2>
+
+    <h3>Prerequisites</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Tool</th><th>Version</th><th>Install</th></tr></thead>
+        <tbody>
+          <tr><td>Node.js</td><td>≥ 20</td><td><a href="https://nodejs.org" style="color:#818cf8">nodejs.org</a></td></tr>
+          <tr><td>pnpm</td><td>≥ 9</td><td><code>npm i -g pnpm</code></td></tr>
+          <tr><td>Python</td><td>3.x</td><td>Required by native modules (node-gyp)</td></tr>
+          <tr><td>Visual Studio Build Tools</td><td>2019+</td><td>Required for native module compilation on Windows</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Install Dependencies</h3>
+    <pre><span class="cmd">pnpm install</span></pre>
+
+    <h3>Build Windows Installer</h3>
+    <pre><span class="comment"># From project root — builds renderer + packages with electron-builder</span>
+<span class="cmd">pnpm build:installer</span>
+
+<span class="comment"># Output:</span>
+<span class="string">release/TradeBook-3.0.0-x64.exe</span>       <span class="comment"># NSIS installer</span>
+<span class="string">release/TradeBook-3.0.0-x64.exe.blockmap</span>
+<span class="string">release/win-unpacked/</span>                  <span class="comment"># Unpacked app (portable)</span></pre>
+
+    <h3>Build Web Server (Docker)</h3>
+    <pre><span class="cmd">docker compose build</span>
+<span class="cmd">docker compose up -d</span></pre>
+
+    <h3>Run Tests</h3>
+    <pre><span class="cmd">pnpm test</span>              <span class="comment"># All packages</span>
+<span class="cmd">pnpm --filter desktop test</span>
+<span class="cmd">pnpm --filter renderer test</span>
+<span class="cmd">pnpm --filter shared test</span></pre>
+
+    <h3>Available Root Scripts</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Script</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>pnpm dev</code></td><td>Start all packages in development mode (Turbo)</td></tr>
+          <tr><td><code>pnpm build</code></td><td>Build all packages for production</td></tr>
+          <tr><td><code>pnpm build:installer</code></td><td>Build + package Windows x64 NSIS installer</td></tr>
+          <tr><td><code>pnpm test</code></td><td>Run all unit tests (Vitest)</td></tr>
+          <tr><td><code>pnpm lint</code></td><td>ESLint across all packages</td></tr>
+          <tr><td><code>pnpm typecheck</code></td><td>TypeScript type checking</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>electron-builder Configuration</h3>
+    <div class="info">
+      <span class="info-icon">ℹ️</span>
+      <div>Config file: <code>packages/desktop/electron-builder.yml</code> — sets appId, productName, icon, output directory, NSIS options, and extraResources (migrations folder).</div>
+    </div>
+    <pre><span class="comment"># Key settings in electron-builder.yml:</span>
+appId: <span class="string">com.tradebook.app</span>
+productName: <span class="string">TradeBook</span>
+output: <span class="string">../../release</span>
+asar: <span class="keyword">true</span>
+win:
+  target: nsis  x64
+  icon: <span class="string">../../assets/icons/icon.ico</span>
+nsis:
+  oneClick: <span class="keyword">false</span>
+  perMachine: <span class="keyword">false</span>
+  createDesktopShortcut: <span class="keyword">true</span>
+  createStartMenuShortcut: <span class="keyword">true</span></pre>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="env">
+    <h2><div class="h2-icon">🌿</div> Environment Variables</h2>
+    <p>For the <strong>web portal</strong> only. The desktop app does not use environment variables.</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Variable</th><th>Required</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>DATABASE_URL</code></td><td>✅ Yes</td><td>PostgreSQL connection string. e.g. <code>postgresql://user:pass@db:5432/tradebook</code></td></tr>
+          <tr><td><code>JWT_SECRET</code></td><td>✅ Yes</td><td>Secret key for signing JWT access tokens. Use a long random string (≥32 chars).</td></tr>
+          <tr><td><code>JWT_REFRESH_SECRET</code></td><td>✅ Yes</td><td>Secret for refresh tokens. Must be different from JWT_SECRET.</td></tr>
+          <tr><td><code>PORT</code></td><td>No</td><td>HTTP port for Hono server (default: 3000)</td></tr>
+          <tr><td><code>NODE_ENV</code></td><td>No</td><td><code>production</code> or <code>development</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="danger-box">
+      <span class="info-icon">🚨</span>
+      <div>Never commit real <code>JWT_SECRET</code> or database passwords to version control. Use a <code>.env</code> file locally and environment secrets in production (Docker secrets, CI/CD env vars, etc.).</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="database">
+    <h2><div class="h2-icon">🗃️</div> Database Reference</h2>
+
+    <h3>Desktop — SQLite Migrations</h3>
+    <p>Located at <code>packages/desktop/migrations/</code>. Applied automatically on app startup via <code>applySchemaPatches()</code> in <code>adapter.ts</code>. Never edit migration files manually.</p>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Migration</th><th>Changes</th></tr></thead>
+        <tbody>
+          <tr><td>0000_sturdy_starhawk.sql</td><td>Initial schema — all core tables</td></tr>
+          <tr><td>0001_even_penance.sql</td><td>Additional indexes and constraints</td></tr>
+          <tr><td>0002_add_cost_price_to_sale_items.sql</td><td>Adds <code>cost_price</code> column to sale items for profit tracking</td></tr>
+          <tr><td>0003_add_bank_details.sql</td><td>Adds bank account fields to settings and suppliers</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Web — PostgreSQL Migrations</h3>
+    <p>Located at <code>packages/server/migrations/</code>. Run with:</p>
+    <pre><span class="cmd">pnpm drizzle-kit migrate</span></pre>
+
+    <h3>Core Tables</h3>
+    <ul class="feature-list">
+      <li>users</li>
+      <li>sessions</li>
+      <li>branches</li>
+      <li>settings</li>
+      <li>products</li>
+      <li>categories</li>
+      <li>customers</li>
+      <li>suppliers</li>
+      <li>sales</li>
+      <li>sale_items</li>
+      <li>purchases</li>
+      <li>purchase_items</li>
+      <li>expenses</li>
+      <li>audit_logs</li>
+    </ul>
+
+    <h3>Schema Management</h3>
+    <p>Schemas are defined in <code>packages/shared/src/schema/</code> using Drizzle's TypeScript schema syntax. Both desktop (SQLite) and web (PostgreSQL) share the same schema definitions where possible — dialect-specific types are handled via Drizzle adapters.</p>
+
+    <pre><span class="comment"># Generate a new migration after schema changes:</span>
+<span class="cmd">pnpm drizzle-kit generate</span>
+
+<span class="comment"># Apply pending migrations (web/PostgreSQL):</span>
+<span class="cmd">pnpm drizzle-kit migrate</span>
+
+<span class="comment"># Open Drizzle Studio (database GUI):</span>
+<span class="cmd">pnpm drizzle-kit studio</span></pre>
+  </section>
+
+  <!-- Footer -->
+  <div style="border-top: 1px solid #1e293b; padding-top: 32px; margin-top: 40px; text-align: center;">
+    <p style="color: #334155; font-size: 0.8rem;">TradeBook v3.0.0 — Built with Electron 33, React 19, Hono, Drizzle ORM &amp; Tailwind CSS</p>
+  </div>
+
+</div><!-- /main -->
+</body>
+</html>

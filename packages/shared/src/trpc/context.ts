@@ -1,0 +1,35 @@
+import type { LibSQLDatabase } from 'drizzle-orm/libsql'
+import type * as schema from '../schema/tables'
+
+export type AppDB = LibSQLDatabase<typeof schema>
+
+export interface AuthUser {
+  id:          number
+  username:    string
+  displayName: string
+  role:        'owner' | 'admin' | 'cashier' | 'viewer'
+  branchId:    number | null
+}
+
+export interface AppContext {
+  /** Drizzle database instance (LibSQL for both desktop + server Phase 0) */
+  db:   AppDB
+  /** Currently authenticated user, null on public procedures */
+  user: AuthUser | null
+  /**
+   * Create a session for the given user and return a token.
+   * Desktop: stores UUID in in-process Map, returns UUID.
+   * Web:     signs and returns a JWT.
+   */
+  createSession:  (user: AuthUser) => string | Promise<string>
+  /**
+   * Destroy the current session (logout).
+   * Desktop: deletes the token from the in-process Map.
+   * Web:     no-op (JWT is stateless; client discards token).
+   */
+  destroySession: () => void
+  /** Absolute path to the SQLite database file (desktop only) */
+  dbPath?: string
+  /** Absolute path to the backup directory (desktop only) */
+  backupDir?: string
+}

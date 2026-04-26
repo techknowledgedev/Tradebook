@@ -1,0 +1,32 @@
+{
+  "name": "tradebook",
+  "author": "tradebook",
+  "private": true,
+  "version": "3.0.0",
+  "description": "Unified Web & Desktop Trade Management Platform",
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "dev:web": "turbo run dev --filter=@tradebook/renderer --filter=@tradebook/server",
+    "dev:desktop": "pnpm --filter @tradebook/desktop dev",
+    "build": "turbo run build",
+    "build:desktop": "pnpm --filter @tradebook/desktop build",
+    "build:installer": "pnpm --filter @tradebook/desktop run build && pnpm --filter @tradebook/desktop exec electron-builder --win --x64",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:desktop": "pnpm --filter @tradebook/desktop run db:migrate",
+    "clean": "turbo run clean && rimraf node_modules"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.29.0",
+    "rimraf": "^6.0.0",
+    "turbo": "^2.3.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1774627889904,
+      "tag": "0000_sturdy_starhawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1776000000000,
+      "tag": "0001_add_cost_price_to_sale_items",
+      "breakpoints": true
+    }
+  ]
+}

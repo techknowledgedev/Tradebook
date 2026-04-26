@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir":  "dist",
+    "paths": {
+      "@tradebook/shared":   ["../shared/src/index.ts"],
+      "@tradebook/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src"]
+}

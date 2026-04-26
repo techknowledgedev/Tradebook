@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "outDir":  "out",
+    "paths": {
+      "@tradebook/shared":   ["../shared/src/index.ts"],
+      "@tradebook/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src", "electron.vite.config.ts"]
+}

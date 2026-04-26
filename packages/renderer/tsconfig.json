@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx":     "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@/*":                  ["src/*"],
+      "@tradebook/shared":    ["../shared/src/index.ts"],
+      "@tradebook/shared/*":  ["../shared/src/*"]
+    },
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src", "index.html"],
+  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts", "src/**/*.test.tsx", "src/test/**"]
+}

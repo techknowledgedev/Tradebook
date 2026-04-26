@@ -1,0 +1,55 @@
+# ── Dependencies ──────────────────────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+
+# ── Build outputs ─────────────────────────────────────────────────────────────
+dist/
+out/
+build/
+.turbo/
+*.tsbuildinfo
+
+# ── Runtime data ──────────────────────────────────────────────────────────────
+*.db
+*.db-shm
+*.db-wal
+*.salt
+*.tradebook-backup
+
+# ── Environment ───────────────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+crash-reports/
+
+# ── Electron packaging ────────────────────────────────────────────────────────
+release/
+packages/desktop/dist/
+packages/desktop/out/
+
+# ── Sample / test print outputs ───────────────────────────────────────────────
+print/
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDEs ─────────────────────────────────────────────────────────────────────
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# ── Coverage ─────────────────────────────────────────────────────────────────
+coverage/
+
+# ── Drizzle ───────────────────────────────────────────────────────────────────
+drizzle/

@@ -1,0 +1,1 @@
+ALTER TABLE `sale_invoice_items` ADD COLUMN `cost_price` integer DEFAULT 0 NOT NULL;
