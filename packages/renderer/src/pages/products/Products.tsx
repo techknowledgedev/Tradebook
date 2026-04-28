@@ -2,10 +2,11 @@ import { useState, useCallback, useRef } from 'react'
 import { useForm }              from 'react-hook-form'
 import { zodResolver }          from '@hookform/resolvers/zod'
 import { z }                    from 'zod'
-import { Plus, Pencil, Trash2, Package, Upload, RefreshCw, X } from 'lucide-react'
+import { Plus, Pencil, Trash2, Package, Upload, Download, RefreshCw, X, FileDown } from 'lucide-react'
 import { trpc }                 from '@/trpc'
 import { useUIStore }           from '@/stores/ui.store'
 import { formatCurrency, parseAmount, formatAmount } from '@tradebook/shared'
+import { downloadCsv }          from '@/utils/csvExport'
 import Modal          from '@/components/ui/Modal'
 import ConfirmDialog  from '@/components/ui/ConfirmDialog'
 import Pagination     from '@/components/ui/Pagination'
@@ -121,6 +122,39 @@ export default function Products() {
     bulkImportMut.mutate(rows)
   }
 
+  const handleExportCsv = async () => {
+    const allData = await utils.products.list.fetch({ page: 1, perPage: 9999, search: '', sortBy: 'name', sortDir: 'asc' })
+    const catMap = new Map((cats ?? []).map((c) => [c.id, c.name]))
+    const csvRows = (allData.rows ?? []).map((p) => ({
+      sku:            p.sku,
+      barcode:        p.barcode ?? '',
+      name:           p.name,
+      category:       p.categoryId ? (catMap.get(p.categoryId) ?? '') : '',
+      unit:           p.unit,
+      costPrice:      (p.costPrice / 100).toFixed(2),
+      sellingPrice:   (p.sellingPrice / 100).toFixed(2),
+      wholesalePrice: ((p.wholesalePrice ?? 0) / 100).toFixed(2),
+      mrp:            ((p.mrp ?? 0) / 100).toFixed(2),
+      hsnCode:        (p as Record<string, unknown>).hsnCode as string ?? '',
+      taxRate:        p.taxRate != null ? (p.taxRate / 100).toFixed(2) : '',
+      minStock:       p.minStock,
+      location:       p.location ?? '',
+      quantity:       p.quantity,
+      isActive:       p.isActive ? 'yes' : 'no',
+    }))
+    downloadCsv(csvRows, `products-export-${new Date().toISOString().slice(0, 10)}.csv`)
+    addToast({ type: 'success', title: `Exported ${csvRows.length} products` })
+  }
+
+  const handleDownloadTemplate = () => {
+    const template = [{
+      sku: 'PRD-001', barcode: '', name: 'Example Product', unit: 'pcs',
+      costPrice: '100.00', sellingPrice: '150.00', wholesalePrice: '130.00',
+      mrp: '175.00', hsnCode: '', taxRate: '', minStock: '5', location: 'Shelf A-1',
+    }]
+    downloadCsv(template, 'products-import-template.csv')
+  }
+
   // ── Mutations ──
   const createMut = trpc.products.create.useMutation({
     onSuccess: () => { utils.products.list.invalidate(); closeModal(); addToast({ type: 'success', title: 'Product created' }) },
@@ -189,12 +223,25 @@ export default function Products() {
           <h2 className="text-xl font-bold text-white">Products</h2>
           <p className="text-sm text-slate-400 mt-0.5">{total} products</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <button
             onClick={() => setCatModalOpen(true)}
             className="px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
           >
             Categories
+          </button>
+          <button
+            onClick={handleDownloadTemplate}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
+            title="Download blank CSV template"
+          >
+            <FileDown size={14} /> Template
+          </button>
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
+          >
+            <Download size={14} /> Export CSV
           </button>
           <button
             onClick={() => { setCsvPreview([]); setCsvError(''); setImportOpen(true) }}
@@ -423,6 +470,9 @@ export default function Products() {
             <p className="font-medium text-slate-300">CSV Format (header row required):</p>
             <p className="font-mono">sku, name, costPrice, sellingPrice, wholesalePrice, mrp, unit, minStock, barcode, location</p>
             <p>Prices are in Rs. (e.g. 150.00). Existing SKUs will be skipped.</p>
+            <button onClick={handleDownloadTemplate} className="mt-2 flex items-center gap-1.5 text-indigo-400 hover:text-indigo-300 font-medium">
+              <FileDown size={12} /> Download blank template
+            </button>
           </div>
 
           <div className="flex items-center gap-3">

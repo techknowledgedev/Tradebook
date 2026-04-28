@@ -2,7 +2,7 @@ import { NavLink }    from 'react-router-dom'
 import {
   LayoutDashboard, ShoppingCart, PackageSearch,
   Users, Truck, Warehouse, BarChart3, Receipt,
-  Settings, ChevronLeft, ChevronRight, CreditCard, Monitor,
+  Settings, ChevronLeft, ChevronRight, CreditCard, Monitor, ClipboardList,
 } from 'lucide-react'
 import { useUIStore }  from '@/stores/ui.store'
 import { useAuthStore } from '@/stores/auth.store'
@@ -11,8 +11,9 @@ import AppLogo from '@/components/ui/AppLogo'
 const navItems = [
   { to: '/',           icon: LayoutDashboard, label: 'Dashboard',  end: true },
   { to: '/pos',        icon: Monitor,         label: 'POS' },
-  { to: '/sales',      icon: ShoppingCart,    label: 'Sales' },
-  { to: '/purchases',  icon: PackageSearch,   label: 'Purchases' },
+  { to: '/sales',       icon: ShoppingCart,   label: 'Sales' },
+  { to: '/quotations',  icon: ClipboardList,  label: 'Quotations' },
+  { to: '/purchases',   icon: PackageSearch,  label: 'Purchases' },
   { to: '/products',   icon: Warehouse,       label: 'Products' },
   { to: '/customers',  icon: Users,           label: 'Customers' },
   { to: '/suppliers',  icon: Truck,           label: 'Suppliers' },

@@ -403,6 +403,8 @@
     <div class="section-label">Using TradeBook</div>
     <a href="#dashboard"><span class="icon">📊</span> Dashboard</a>
     <a href="#sales"><span class="icon">🧾</span> Sales & POS</a>
+    <a href="#quotations"><span class="icon">📋</span> Quotations</a>
+    <a href="#delivery-challans"><span class="icon">🚚</span> Delivery Challans</a>
     <a href="#purchases"><span class="icon">🛒</span> Purchases</a>
     <a href="#inventory"><span class="icon">📦</span> Inventory</a>
     <a href="#customers"><span class="icon">👥</span> Customers</a>
@@ -431,7 +433,7 @@
 
   <!-- HERO -->
   <div class="hero">
-    <div class="badge">v3.0.0 — Stable Release</div>
+    <div class="badge">v3.1.0 — Stable Release</div>
     <h1>TradeBook<br/>Complete Guide</h1>
     <p>A unified trade management platform for small and medium businesses — available as a Windows desktop app and a self-hosted web portal.</p>
     <div class="hero-tags">
@@ -505,9 +507,13 @@
     <ul class="feature-list">
       <li>Point of Sale (POS)</li>
       <li>Sales Invoices (A4 / A5)</li>
+      <li>Quotations / Estimates</li>
+      <li>Delivery Challan Printing</li>
       <li>Purchase Orders</li>
       <li>Product Catalogue</li>
       <li>Inventory Tracking</li>
+      <li>CSV Product Export</li>
+      <li>CSV Import Template Download</li>
       <li>Low Stock Alerts</li>
       <li>Customer Management</li>
       <li>Supplier Management</li>
@@ -518,6 +524,8 @@
       <li>Top Products Report</li>
       <li>Customer Aging Report</li>
       <li>PDF Invoice Export</li>
+      <li>PDF Quotation Export</li>
+      <li>PDF Challan Export</li>
       <li>Print Invoice</li>
       <li>GSTIN on Invoice</li>
       <li>Udyam / MSME Number</li>
@@ -961,6 +969,76 @@ cp .env.example .env
     <div class="tip">
       <span class="info-icon">✅</span>
       <div>Invoices include your bank details, GSTIN, Udyam number, and business logo automatically if set in <strong>Settings → Business Profile</strong>.</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="quotations">
+    <h2><div class="h2-icon">📋</div> Quotations &amp; Estimates</h2>
+    <p>Create quotations for customers before raising a formal invoice. Track each quotation through its full lifecycle and convert accepted ones to invoices automatically.</p>
+
+    <h3>Status Flow</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Draft</strong></td><td>Created but not yet sent to customer. Still editable.</td></tr>
+          <tr><td><strong>Sent</strong></td><td>Shared with the customer. Still editable.</td></tr>
+          <tr><td><strong>Accepted</strong></td><td>Customer accepted. Ready to convert to invoice.</td></tr>
+          <tr><td><strong>Rejected</strong></td><td>Customer declined. No further action needed.</td></tr>
+          <tr><td><strong>Converted</strong></td><td>A sale invoice has been created from this quotation.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Creating a Quotation</h3>
+    <div class="steps">
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Go to Quotations</h4><p>Click <strong>Quotations</strong> in the sidebar, then <strong>New Quotation</strong>.</p></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Select Customer</h4><p>Type to search an existing customer or enter a name manually.</p></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Add Products</h4><p>Search products and add them. Set quantity, unit price, discount %, and tax % per item.</p></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Set Validity &amp; Notes</h4><p>Enter a valid-until date and any notes for the customer.</p></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Save</h4><p>Saves as <em>Draft</em>. Inventory is not affected at this stage.</p></div></div>
+    </div>
+
+    <h3>Editing a Quotation</h3>
+    <p>Quotations can be edited when their status is <strong>Draft</strong> or <strong>Sent</strong>. Open the quotation detail and click the <strong>Edit</strong> (pencil) button. From the Quotations list you can also click the pencil icon per row to jump directly to the edit modal.</p>
+    <div class="tip"><span class="info-icon">ℹ️</span><div>Accepted, Rejected, and Converted quotations are locked. Update the status before editing if needed.</div></div>
+
+    <h3>Converting to Invoice</h3>
+    <p>When a quotation is <strong>Accepted</strong>, a <strong>Convert to Invoice</strong> button appears in the detail view. Clicking it creates a sale invoice pre-filled with all quotation lines and automatically deducts inventory.</p>
+
+    <h3>PDF Export</h3>
+    <p>Click <strong>Print / PDF</strong> in the quotation detail to generate a professional PDF quotation. It includes your business header (logo, GSTIN, address), customer details, itemised table, and totals.</p>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="delivery-challans">
+    <h2><div class="h2-icon">🚚</div> Delivery Challans</h2>
+    <p>A delivery challan is a document dispatched with goods that does not include prices. Attach one to any sale invoice to get a printable PDF for the delivery person.</p>
+
+    <h3>Creating a Challan</h3>
+    <div class="steps">
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Open a Sale</h4><p>Navigate to <strong>Sales</strong> and open the invoice you want to dispatch.</p></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Create Challan</h4><p>Click <strong>Create Challan</strong>. Fill in challan date, vehicle number, driver name, and delivery address.</p></div></div>
+      <div class="step"><div class="step-num"></div><div class="step-body"><h4>Save</h4><p>The challan is saved and linked to the invoice. Status starts as <em>Pending</em>.</p></div></div>
+    </div>
+
+    <h3>Editing a Challan</h3>
+    <p>Once a challan exists, an <strong>Edit Challan</strong> button appears. Click it to update vehicle details, driver, or delivery address.</p>
+
+    <h3>Challan PDF</h3>
+    <p>Click <strong>Print Challan</strong> from the sale detail to generate the challan PDF. It shows: challan number, date, vehicle, driver, delivery address, and itemised goods list (no prices).</p>
+
+    <h3>Delivery Status</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Pending</strong></td><td>Goods dispatched but delivery not confirmed</td></tr>
+          <tr><td><strong>Delivered</strong></td><td>Customer received the goods</td></tr>
+          <tr><td><strong>Returned</strong></td><td>Goods returned to warehouse</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -1503,7 +1581,7 @@ nsis:
 
   <!-- Footer -->
   <div style="border-top: 1px solid #1e293b; padding-top: 32px; margin-top: 40px; text-align: center;">
-    <p style="color: #334155; font-size: 0.8rem;">TradeBook v3.0.0 — Built with Electron 33, React 19, Hono, Drizzle ORM &amp; Tailwind CSS</p>
+    <p style="color: #334155; font-size: 0.8rem;">TradeBook v3.1.0 — Built with Electron 33, React 19, Hono, Drizzle ORM &amp; Tailwind CSS</p>
   </div>
 
 </div><!-- /main -->

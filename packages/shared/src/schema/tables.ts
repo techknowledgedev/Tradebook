@@ -339,6 +339,64 @@ export const saleReturnItems = sqliteTable('sale_return_items', {
   lineTotal:   integer('line_total').notNull().default(0),  // paisa
 })
 
+// ── Quotations (Estimates) ────────────────────────────────────────────────────
+export const quotations = sqliteTable('quotations', {
+  id:                  integer('id').primaryKey({ autoIncrement: true }),
+  quotationNo:         text('quotation_no').notNull().unique(),
+  customerId:          integer('customer_id').references(() => customers.id),
+  branchId:            integer('branch_id').references(() => branches.id),
+  quotationDate:       text('quotation_date').notNull(),
+  validUntil:          text('valid_until'),
+  // status: draft|sent|accepted|rejected|converted
+  status:              text('status').notNull().default('draft'),
+  subtotal:            integer('subtotal').notNull().default(0),
+  discountType:        text('discount_type').notNull().default('fixed'),
+  discountValue:       integer('discount_value').notNull().default(0),
+  discountAmount:      integer('discount_amount').notNull().default(0),
+  taxAmount:           integer('tax_amount').notNull().default(0),
+  total:               integer('total').notNull().default(0),
+  notes:               text('notes').default(''),
+  convertedToInvoiceId: integer('converted_to_invoice_id').references(() => saleInvoices.id),
+  createdBy:           integer('created_by').references(() => users.id),
+  deletedAt:           text('deleted_at'),
+  version:             integer('version').notNull().default(0),
+  createdAt:           text('created_at').notNull().default(now),
+  updatedAt:           text('updated_at').notNull().default(now),
+})
+
+export const quotationItems = sqliteTable('quotation_items', {
+  id:             integer('id').primaryKey({ autoIncrement: true }),
+  quotationId:    integer('quotation_id').notNull().references(() => quotations.id),
+  productId:      integer('product_id').references(() => products.id),
+  productName:    text('product_name').notNull(),
+  sku:            text('sku').notNull().default(''),
+  unit:           text('unit').notNull().default('pcs'),
+  quantity:       real('quantity').notNull(),
+  sellingPrice:   integer('selling_price').notNull(),
+  discountAmount: integer('discount_amount').notNull().default(0),
+  taxRate:        integer('tax_rate').notNull().default(0),
+  taxAmount:      integer('tax_amount').notNull().default(0),
+  lineTotal:      integer('line_total').notNull(),
+  sortOrder:      integer('sort_order').notNull().default(0),
+})
+
+// ── Delivery Challans ─────────────────────────────────────────────────────────
+export const deliveryChallans = sqliteTable('delivery_challans', {
+  id:              integer('id').primaryKey({ autoIncrement: true }),
+  challanNo:       text('challan_no').notNull().unique(),
+  invoiceId:       integer('invoice_id').notNull().unique().references(() => saleInvoices.id),
+  challanDate:     text('challan_date').notNull(),
+  vehicleNo:       text('vehicle_no').default(''),
+  driverName:      text('driver_name').default(''),
+  deliveryAddress: text('delivery_address').default(''),
+  // status: pending|delivered|returned
+  status:          text('status').notNull().default('pending'),
+  notes:           text('notes').default(''),
+  createdBy:       integer('created_by').references(() => users.id),
+  createdAt:       text('created_at').notNull().default(now),
+  updatedAt:       text('updated_at').notNull().default(now),
+})
+
 // ── Audit Log ─────────────────────────────────────────────────────────────────
 export const auditLogs = sqliteTable('audit_logs', {
   id:        integer('id').primaryKey({ autoIncrement: true }),
@@ -365,6 +423,9 @@ export type PurchaseInvoice    = typeof purchaseInvoices.$inferSelect
 export type PurchaseInvoiceItem = typeof purchaseInvoiceItems.$inferSelect
 export type SaleInvoice        = typeof saleInvoices.$inferSelect
 export type SaleInvoiceItem    = typeof saleInvoiceItems.$inferSelect
+export type Quotation          = typeof quotations.$inferSelect
+export type QuotationItem      = typeof quotationItems.$inferSelect
+export type DeliveryChallan    = typeof deliveryChallans.$inferSelect
 export type SaleReturn         = typeof saleReturns.$inferSelect
 export type SaleReturnItem     = typeof saleReturnItems.$inferSelect
 export type Payment            = typeof payments.$inferSelect

@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt } from 'lucide-react'
+import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, fmtDate, parseAmount, todayISO } from '@tradebook/shared'
@@ -11,7 +11,7 @@ import Badge, { statusVariant } from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
-import { generateInvoicePdf } from '@/utils/pdfExport'
+import { generateInvoicePdf, generateChallanPdf } from '@/utils/pdfExport'
 
 // ── Amount-in-words (Indian number system) ────────────────────────────────────
 const _ones: string[] = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
@@ -54,6 +54,9 @@ export default function SaleDetail() {
 
   const [showPay, setShowPay] = useState(false)
   const [showCancel, setShowCancel] = useState(false)
+  const [showChallanModal, setShowChallanModal] = useState(false)
+  const [challanEditMode, setChallanEditMode]   = useState(false)
+  const [challanForm, setChallanForm] = useState({ challanDate: todayISO(), vehicleNo: '', driverName: '', deliveryAddress: '', notes: '' })
 
   const { data: invoice, isLoading } = trpc.saleInvoices.byId.useQuery(
     { id: invoiceId }, { enabled: invoiceId > 0 },
@@ -63,6 +66,16 @@ export default function SaleDetail() {
   )
   const { data: customers } = trpc.customers.list.useQuery({ page: 1, perPage: 200, search: '', sortBy: 'name', sortDir: 'asc' })
   const { data: settings  } = trpc.settings.get.useQuery()
+  const { data: existingChallan } = trpc.deliveryChallans.byInvoiceId.useQuery({ invoiceId }, { enabled: invoiceId > 0 })
+
+  const createChallanMut = trpc.deliveryChallans.create.useMutation({
+    onSuccess: () => { utils.deliveryChallans.byInvoiceId.invalidate({ invoiceId }); setShowChallanModal(false); addToast({ type: 'success', title: 'Delivery challan created' }) },
+    onError:   (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
+  })
+  const updateChallanMut = trpc.deliveryChallans.update.useMutation({
+    onSuccess: () => { utils.deliveryChallans.byInvoiceId.invalidate({ invoiceId }); setShowChallanModal(false); addToast({ type: 'success', title: 'Challan updated' }) },
+    onError:   (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
+  })
 
   const handleDownloadPdf = (size: 'a4' | 'a5' = 'a4') => {
     if (!invoice) return
@@ -214,6 +227,48 @@ export default function SaleDetail() {
         <button onClick={handleThermalPrint} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
           <Receipt size={15} /> Thermal
         </button>
+        {existingChallan ? (
+          <>
+            <button
+              onClick={() => {
+                setChallanForm({
+                  challanDate:     existingChallan.challanDate,
+                  vehicleNo:       existingChallan.vehicleNo ?? '',
+                  driverName:      existingChallan.driverName ?? '',
+                  deliveryAddress: existingChallan.deliveryAddress ?? '',
+                  notes:           existingChallan.notes ?? '',
+                })
+                setChallanEditMode(true)
+                setShowChallanModal(true)
+              }}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+            >
+              <Truck size={15} /> Edit Challan
+            </button>
+            <button
+              onClick={() => {
+                const biz = { name: settings?.businessName ?? '', address: settings?.businessAddress ?? '', phone: settings?.businessPhone ?? '' }
+                generateChallanPdf(
+                  { challanNo: existingChallan.challanNo, challanDate: existingChallan.challanDate, vehicleNo: existingChallan.vehicleNo, driverName: existingChallan.driverName, deliveryAddress: existingChallan.deliveryAddress, invoiceNo: invoice.invoiceNo, notes: existingChallan.notes },
+                  (existingChallan.items ?? []).map((i) => ({ productName: i.productName, sku: i.sku, unit: i.unit, quantity: i.quantity })),
+                  biz,
+                )
+              }}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+            >
+              <Truck size={15} /> Print Challan
+            </button>
+          </>
+        ) : (
+          invoice.status !== 'cancelled' && (
+            <button
+              onClick={() => { setChallanEditMode(false); setChallanForm({ challanDate: todayISO(), vehicleNo: '', driverName: '', deliveryAddress: '', notes: '' }); setShowChallanModal(true) }}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+            >
+              <Truck size={15} /> Create Challan
+            </button>
+          )
+        )}
         {invoice.status !== 'cancelled' && invoice.status !== 'returned' && (
           <>
             <button onClick={() => setShowPay(true)} className="flex items-center gap-2 px-3 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
@@ -370,6 +425,51 @@ export default function SaleDetail() {
         confirmLabel="Cancel Invoice"
         loading={cancelMut.isPending}
       />
+
+      {/* Challan Modal */}
+      <Modal open={showChallanModal} onClose={() => setShowChallanModal(false)} title={challanEditMode ? 'Edit Delivery Challan' : 'Create Delivery Challan'}>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Challan Date *</label>
+              <input type="date" value={challanForm.challanDate} onChange={(e) => setChallanForm((f) => ({ ...f, challanDate: e.target.value }))} className="input w-full" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Vehicle No.</label>
+              <input type="text" value={challanForm.vehicleNo} onChange={(e) => setChallanForm((f) => ({ ...f, vehicleNo: e.target.value }))} className="input w-full" placeholder="e.g. ABC-1234" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Driver Name</label>
+              <input type="text" value={challanForm.driverName} onChange={(e) => setChallanForm((f) => ({ ...f, driverName: e.target.value }))} className="input w-full" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Delivery Address</label>
+              <input type="text" value={challanForm.deliveryAddress} onChange={(e) => setChallanForm((f) => ({ ...f, deliveryAddress: e.target.value }))} className="input w-full" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">Notes</label>
+            <textarea value={challanForm.notes} onChange={(e) => setChallanForm((f) => ({ ...f, notes: e.target.value }))} rows={2} className="input w-full text-sm" />
+          </div>
+          <div className="flex justify-end gap-3">
+            <button onClick={() => setShowChallanModal(false)} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800">Cancel</button>
+            <button
+              onClick={() => {
+                if (challanEditMode && existingChallan) {
+                  updateChallanMut.mutate({ id: existingChallan.id, ...challanForm })
+                } else {
+                  createChallanMut.mutate({ invoiceId, ...challanForm })
+                }
+              }}
+              disabled={createChallanMut.isPending || updateChallanMut.isPending}
+              className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg disabled:opacity-50"
+            >
+              {(createChallanMut.isPending || updateChallanMut.isPending) && <Spinner size={14} />}
+              {challanEditMode ? 'Save Changes' : 'Create Challan'}
+            </button>
+          </div>
+        </div>
+      </Modal>
       </div>{/* end #screen-invoice */}
 
       {/* ═══════════════════════════════════════════════════════════════════

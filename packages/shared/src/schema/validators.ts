@@ -241,3 +241,37 @@ export const createSaleReturnSchema = z.object({
     unitPrice:   z.number().int().min(0),  // paisa
   })).min(1),
 })
+
+// ── Quotations ────────────────────────────────────────────────────────────
+export const quotationLineItemSchema = z.object({
+  productId:      z.number().int().positive().optional(),
+  productName:    z.string().min(1).max(200),
+  sku:            z.string().max(50).default(''),
+  unit:           z.string().min(1).max(20).default('pcs'),
+  quantity:       z.number().positive(),
+  sellingPrice:   z.number().int().min(0),   // paisa
+  discountAmount: z.number().int().min(0).default(0),
+  taxRate:        z.number().int().min(0).max(100_00).default(0),
+  sortOrder:      z.number().int().min(0).default(0),
+})
+
+export const createQuotationSchema = z.object({
+  customerId:    z.number().int().positive().optional(),
+  quotationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  validUntil:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  discountType:  z.enum(['fixed', 'percent']).default('fixed'),
+  discountValue: z.number().int().min(0).default(0),
+  notes:         z.string().max(1000).default(''),
+  items:         z.array(quotationLineItemSchema).min(1),
+})
+export const updateQuotationSchema = createQuotationSchema.partial().extend({ id: z.number().int().positive() })
+
+// ── Delivery Challans ─────────────────────────────────────────────────────
+export const createChallanSchema = z.object({
+  invoiceId:       z.number().int().positive(),
+  challanDate:     z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  vehicleNo:       z.string().max(30).default(''),
+  driverName:      z.string().max(100).default(''),
+  deliveryAddress: z.string().max(500).default(''),
+  notes:           z.string().max(500).default(''),
+})

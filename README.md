@@ -1,11 +1,11 @@
-# 📖 TradeBook v3.0
+# 📖 TradeBook v3.1
 
 **Free, open-source trade management for small businesses.**
 
 A complete business management platform — POS, invoicing, inventory, purchases, expenses, reports, and more — available as a **Windows desktop app** (offline-first) and a **self-hosted web portal**.
 
 [![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/techknowledgedev/tradebook/releases)
+[![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)](https://github.com/techknowledgedev/tradebook/releases)
 [![Electron](https://img.shields.io/badge/Electron-33-47848f.svg)](https://www.electronjs.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB.svg)](https://react.dev/)
 
@@ -20,12 +20,14 @@ A complete business management platform — POS, invoicing, inventory, purchases
 | Module | What it does |
 |---|---|
 | 🧾 **Sales & POS** | Create invoices, POS quick-checkout, credit/partial payments, sale returns, payment status tracking |
+| � **Quotations** | Create estimates/quotations, mark accepted/rejected, convert to invoice automatically |
+| 🚚 **Delivery Challans** | Generate delivery challans from invoices, track delivery status, print PDF |
 | 🛒 **Purchases** | Record purchases from suppliers, auto-update stock levels and cost prices |
-| 📦 **Inventory** | Product catalogue, categories, SKUs, stock tracking, low-stock alerts |
+| 📦 **Inventory** | Product catalogue, categories, SKUs, barcodes, CSV export, stock tracking, low-stock alerts |
 | 👥 **Customers** | Full ledger, credit limits, payment history, aging reports |
 | 🏭 **Suppliers** | Supplier ledger, bank details, outstanding balance |
 | 💸 **Expenses** | Track all business expenses by category — feeds into P&L |
-| 📊 **Reports** | P&L, sales trend chart, top products, customer aging |
+| 📊 **Reports** | P&L, sales trend chart, top products, customer aging with bucket breakdown |
 | 🏢 **Multi-Branch** | Manage multiple locations, assign users per branch |
 | 👤 **User Roles** | Owner / Admin / Cashier — 3-tier access control |
 | 🔍 **Audit Log** | Every action logged with user, timestamp, before/after |
@@ -50,7 +52,7 @@ Works **100% offline**. Data stored in a local SQLite file. No account, no subsc
 
 ### Download & Install
 1. Go to [Releases](https://github.com/techknowledgedev/tradebook/releases)
-2. Download `TradeBook-3.0.0-x64.exe`
+2. Download `TradeBook-3.1.0-x64.exe`
 3. Run the installer (Windows may show SmartScreen — click "More info → Run anyway")
 4. Launch **TradeBook** from the Start Menu or desktop shortcut
 5. Login: `admin` / `admin123` — **change password immediately in Settings → Users**
@@ -159,13 +161,13 @@ To backup: copy that single file. To restore: replace it while the app is closed
 - i18n support: English, Hindi, Urdu, Arabic
 - Windows NSIS installer + self-hosted Docker option
 
-### 🔜 v3.1 (Planned)
-- Bulk CSV product import/export
-- Barcode scanner support
-- Quotation / estimate module
-- Delivery challan printing
-- Customer aging report improvements
-- Mobile-responsive layout improvements
+### ✅ v3.1 (Released — April 2026)
+- ✅ Bulk CSV product export (+ import template download)
+- ✅ Quotation / estimate module — draft → sent → accepted → converted to invoice
+- ✅ Delivery challan printing — generate from invoice, PDF export, edit & track status
+- 🔜 Barcode scanner support (in progress)
+- 🔜 Customer aging report improvements (in progress)
+- 🔜 Mobile-responsive layout improvements (in progress)
 
 ### 💡 v4.0 (Premium Ideas)
 - WhatsApp invoice sharing

@@ -31,6 +31,8 @@ const Backup          = lazy(() => import('./pages/settings/Backup'))
 const Branches        = lazy(() => import('./pages/settings/Branches'))
 const AuditLog        = lazy(() => import('./pages/settings/AuditLog'))
 const POS             = lazy(() => import('./pages/pos/POS'))
+const Quotations      = lazy(() => import('./pages/quotations/Quotations'))
+const QuotationDetail = lazy(() => import('./pages/quotations/QuotationDetail'))
 
 const PageFallback = () => (
   <div className="flex items-center justify-center h-full text-slate-400">
@@ -57,6 +59,8 @@ function AppRoutes() {
       >
         <Route index element={<Dashboard />} />
         <Route path="pos"          element={<ErrorBoundary><Suspense fallback={<PageFallback />}><POS /></Suspense></ErrorBoundary>} />
+        <Route path="quotations"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Quotations /></Suspense></ErrorBoundary>} />
+        <Route path="quotations/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><QuotationDetail /></Suspense></ErrorBoundary>} />
         <Route path="sales"        element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Sales /></Suspense></ErrorBoundary>} />
         <Route path="sales/:id"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleDetail /></Suspense></ErrorBoundary>} />
         <Route path="sales/:id/return" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleReturn /></Suspense></ErrorBoundary>} />

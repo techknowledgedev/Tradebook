@@ -601,3 +601,305 @@ export function generateReportPdf(
 
   doc.save(`${title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`)
 }
+
+
+// ── Quotation PDF ─────────────────────────────────────────────────────────────
+export interface QuotationItem {
+  productName:    string
+  sku:            string
+  unit:           string
+  quantity:       number
+  sellingPrice:   number   // paisa
+  discountAmount: number   // paisa
+  taxAmount:      number   // paisa
+  lineTotal:      number   // paisa (after discount + tax)
+}
+
+export interface QuotationPdfData {
+  quotationNo:    string
+  quotationDate:  string
+  validUntil?:    string | null
+  customerName?:  string
+  subtotal:       number
+  discountAmount: number
+  taxAmount:      number
+  total:          number
+  notes?:         string | null
+  items:          QuotationItem[]
+}
+
+export function generateQuotationPdf(quotation: QuotationPdfData, business: BusinessInfo): void {
+  const doc    = new jsPDF('p', 'mm', 'a4')
+  const W      = 210
+  const margin = 14
+  const sym    = business.currencySymbol ?? 'Rs.'
+  const cW     = W - margin * 2
+
+  const BROWN: [number, number, number] = [139, 115, 85]
+  const BEIGE: [number, number, number] = [232, 213, 183]
+  const CREAM: [number, number, number] = [245, 240, 232]
+  const BLACK: [number, number, number] = [0, 0, 0]
+  const DARK:  [number, number, number] = [34, 34, 34]
+  const MUTED: [number, number, number] = [85, 85, 85]
+
+  doc.setDrawColor(...BROWN)
+  doc.setLineWidth(0.3)
+
+  let y = margin
+
+  // Header
+  doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
+  doc.text(business.name || 'My Business', W / 2, y + 6, { align: 'center' })
+  doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+  let hY = y + 10
+  if (business.address) { doc.text(`Address: ${business.address}`, W / 2, hY, { align: 'center' }); hY += 4 }
+  if (business.phone)   { doc.text(`Phone: ${business.phone}`,     W / 2, hY, { align: 'center' }); hY += 4 }
+  if (business.email)   { doc.text(`Email: ${business.email}`,     W / 2, hY, { align: 'center' }); hY += 4 }
+  y = hY + 2
+  doc.setDrawColor(...BROWN); doc.setLineWidth(0.6)
+  doc.line(margin, y, W - margin, y); doc.setLineWidth(0.3)
+  y += 0.6
+
+  // Title strip
+  doc.setFillColor(...CREAM); doc.rect(margin, y, cW, 7.5, 'F')
+  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, 7.5, 'S')
+  doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
+  doc.text('QUOTATION', W / 2, y + 5, { align: 'center' })
+  y += 7.5
+
+  // Meta grid
+  const midX = margin + cW / 2
+  const metaH = 24
+  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, metaH, 'S')
+  doc.line(midX, y, midX, y + metaH)
+  doc.setFontSize(7.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+  doc.text('Quotation No.:', margin + 2, y + 5)
+  doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+  doc.text(quotation.quotationNo, margin + 32, y + 5)
+  doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+  doc.text('Quotation Date:', margin + 2, y + 11)
+  doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+  doc.text(quotation.quotationDate, margin + 32, y + 11)
+  if (quotation.validUntil) {
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+    doc.text('Valid Until:', margin + 2, y + 17)
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+    doc.text(quotation.validUntil, margin + 32, y + 17)
+  }
+  doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+  doc.text('Bill To:', midX + 2, y + 5)
+  doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+  doc.text(quotation.customerName || 'Walk-in Customer', midX + 2, y + 11)
+  y += metaH
+
+  // Items table
+  autoTable(doc, {
+    startY: y,
+    head: [['#', 'Description', 'Qty', 'Unit', 'Unit Price', 'Discount', 'Tax', 'Total']],
+    body: quotation.items.map((item, i) => [
+      String(i + 1),
+      `${item.productName}\n${item.sku}`,
+      String(item.quantity),
+      item.unit,
+      fmt(item.sellingPrice, sym),
+      item.discountAmount > 0 ? fmt(item.discountAmount, sym) : '—',
+      item.taxAmount > 0 ? fmt(item.taxAmount, sym) : '—',
+      fmt(item.lineTotal, sym),
+    ]),
+    styles:     { fontSize: 8, cellPadding: 2, textColor: [34, 34, 34] },
+    headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: 7.5 },
+    columnStyles: {
+      0: { cellWidth: 8 },
+      2: { halign: 'right' },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+      6: { halign: 'right' },
+      7: { halign: 'right', fontStyle: 'bold' },
+    },
+    margin: { left: margin, right: margin },
+    tableLineColor: BROWN,
+    tableLineWidth: 0.2,
+  })
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4
+
+  // Totals
+  const totals: [string, string][] = [
+    ['Subtotal', fmt(quotation.subtotal, sym)],
+    ...(quotation.discountAmount > 0 ? [['Discount', `- ${fmt(quotation.discountAmount, sym)}`] as [string, string]] : []),
+    ...(quotation.taxAmount > 0 ? [['Tax', fmt(quotation.taxAmount, sym)] as [string, string]] : []),
+    ['Total', fmt(quotation.total, sym)],
+  ]
+  const totW = 80
+  const totX = W - margin - totW
+  doc.setDrawColor(...BROWN); doc.rect(totX, y, totW, totals.length * 6 + 4, 'S')
+  let ty = y + 5
+  for (const [label, value] of totals) {
+    doc.setFontSize(8)
+    const isTotal = label === 'Total'
+    doc.setFont('helvetica', isTotal ? 'bold' : 'normal'); doc.setTextColor(...(isTotal ? BLACK : MUTED))
+    doc.text(label, totX + 3, ty)
+    doc.setFont('helvetica', isTotal ? 'bold' : 'normal'); doc.setTextColor(...DARK)
+    doc.text(value, W - margin - 3, ty, { align: 'right' })
+    ty += 6
+  }
+  y = ty + 4
+
+  // Valid until note
+  if (quotation.validUntil) {
+    doc.setFontSize(8); doc.setFont('helvetica', 'italic'); doc.setTextColor(...MUTED)
+    doc.text(`This quotation is valid until ${quotation.validUntil}.`, margin, y)
+    y += 5
+  }
+
+  // Notes
+  if (quotation.notes) {
+    doc.setFontSize(8); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+    doc.text('Notes:', margin, y); y += 4
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+    const lines = doc.splitTextToSize(quotation.notes, cW)
+    doc.text(lines, margin, y); y += lines.length * 4 + 2
+  }
+
+  // Signature
+  doc.setDrawColor(...BROWN); doc.line(W - margin - 60, y + 10, W - margin, y + 10)
+  doc.setFontSize(7); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+  doc.text('Authorised Signatory', W - margin - 60, y + 14)
+
+  doc.save(`${quotation.quotationNo}.pdf`)
+}
+
+
+// ── Delivery Challan PDF ──────────────────────────────────────────────────────
+export interface ChallanItem {
+  productName: string
+  sku:         string
+  unit:        string
+  quantity:    number
+}
+
+export interface ChallanPdfData {
+  challanNo:       string
+  challanDate:     string
+  vehicleNo?:      string | null
+  driverName?:     string | null
+  deliveryAddress?: string | null
+  invoiceNo?:      string
+  notes?:          string | null
+}
+
+export function generateChallanPdf(challan: ChallanPdfData, items: ChallanItem[], business: BusinessInfo): void {
+  const doc    = new jsPDF('p', 'mm', 'a4')
+  const W      = 210
+  const margin = 14
+  const cW     = W - margin * 2
+  const midX   = margin + cW / 2
+
+  const BROWN: [number, number, number] = [139, 115, 85]
+  const BEIGE: [number, number, number] = [232, 213, 183]
+  const CREAM: [number, number, number] = [245, 240, 232]
+  const BLACK: [number, number, number] = [0, 0, 0]
+  const DARK:  [number, number, number] = [34, 34, 34]
+  const MUTED: [number, number, number] = [85, 85, 85]
+
+  doc.setDrawColor(...BROWN); doc.setLineWidth(0.3)
+  let y = margin
+
+  // Header
+  doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
+  doc.text(business.name || 'My Business', W / 2, y + 6, { align: 'center' })
+  doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+  let hY = y + 10
+  if (business.address) { doc.text(`Address: ${business.address}`, W / 2, hY, { align: 'center' }); hY += 4 }
+  if (business.phone)   { doc.text(`Phone: ${business.phone}`,     W / 2, hY, { align: 'center' }); hY += 4 }
+  y = hY + 2
+  doc.setDrawColor(...BROWN); doc.setLineWidth(0.6)
+  doc.line(margin, y, W - margin, y); doc.setLineWidth(0.3); y += 0.6
+
+  // Title
+  doc.setFillColor(...CREAM); doc.rect(margin, y, cW, 7.5, 'F')
+  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, 7.5, 'S')
+  doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
+  doc.text('DELIVERY CHALLAN', W / 2, y + 5, { align: 'center' })
+  y += 7.5
+
+  // Meta
+  const metaH = 28
+  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, metaH, 'S')
+  doc.line(midX, y, midX, y + metaH)
+  const leftMeta: [string, string][] = [
+    ['Challan No.:', challan.challanNo],
+    ['Challan Date:', challan.challanDate],
+    ...(challan.invoiceNo ? [['Invoice No.:', challan.invoiceNo] as [string, string]] : []),
+  ]
+  const rightMeta: [string, string][] = [
+    ...(challan.vehicleNo   ? [['Vehicle No.:', challan.vehicleNo]   as [string, string]] : []),
+    ...(challan.driverName  ? [['Driver Name:', challan.driverName]  as [string, string]] : []),
+    ...(challan.deliveryAddress ? [['Delivery To:', challan.deliveryAddress] as [string, string]] : []),
+  ]
+  doc.setFontSize(7.5)
+  let my = y + 5
+  for (const [label, value] of leftMeta) {
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED); doc.text(label, margin + 2, my)
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK); doc.text(value, margin + 28, my)
+    my += 5
+  }
+  my = y + 5
+  for (const [label, value] of rightMeta) {
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED); doc.text(label, midX + 2, my)
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+    const wrapped = doc.splitTextToSize(value, cW / 2 - 30)
+    doc.text(wrapped[0] ?? '', midX + 26, my)
+    my += 5
+  }
+  y += metaH
+
+  // Items table (no prices — delivery only)
+  autoTable(doc, {
+    startY: y,
+    head: [['S.No.', 'Product Description', 'SKU', 'Unit', 'Quantity']],
+    body: items.map((item, i) => [
+      String(i + 1),
+      item.productName,
+      item.sku,
+      item.unit,
+      String(item.quantity),
+    ]),
+    styles:     { fontSize: 9, cellPadding: 3, textColor: [34, 34, 34] },
+    headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: 8 },
+    columnStyles: {
+      0: { cellWidth: 12 },
+      3: { halign: 'center', cellWidth: 20 },
+      4: { halign: 'right',  cellWidth: 24 },
+    },
+    margin: { left: margin, right: margin },
+    tableLineColor: BROWN,
+    tableLineWidth: 0.2,
+  })
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8
+
+  // Notes
+  if (challan.notes) {
+    doc.setFontSize(8); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+    doc.text('Notes:', margin, y); y += 4
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+    const lines = doc.splitTextToSize(challan.notes, cW)
+    doc.text(lines, margin, y); y += lines.length * 4 + 4
+  }
+
+  // Signature block
+  const sigH = 28
+  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, sigH, 'S'); doc.line(midX, y, midX, y + sigH)
+  doc.setFontSize(8); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+  doc.text('Sender\'s Signature', margin + 2, y + 5)
+  doc.text('Receiver\'s Signature', midX + 2, y + 5)
+  doc.setDrawColor(...BROWN); doc.setLineWidth(0.3)
+  doc.line(margin + 2, y + sigH - 6, midX - 2, y + sigH - 6)
+  doc.line(midX + 2, y + sigH - 6, W - margin - 2, y + sigH - 6)
+  doc.setFontSize(7); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+  doc.text('Name & Stamp', margin + 2, y + sigH - 2)
+  doc.text('Received in good condition · Name & Stamp', midX + 2, y + sigH - 2)
+
+  doc.save(`${challan.challanNo}.pdf`)
+}
