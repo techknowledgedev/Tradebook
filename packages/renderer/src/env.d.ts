@@ -11,6 +11,10 @@ interface LicensePayload {
   machineId:  string | null
   issuedAt:   string
   iss:        string
+  /** True when the license was activated offline and not yet server-verified. */
+  gracePeriod?:   boolean
+  /** Days remaining in the offline grace period (0 = expired). */
+  graceDaysLeft?: number | null
 }
 
 interface Window {
@@ -34,8 +38,20 @@ interface Window {
     getPrinters: () => Promise<{ name: string; isDefault: boolean; status: number }[]>
     printInvoice: (printerName?: string) => Promise<{ success: boolean; error?: string }>
     printThermal: (printerName?: string) => Promise<{ success: boolean; error?: string }>
-    activateLicense: (key: string) => Promise<{ valid: boolean; payload?: LicensePayload; error?: string }>
+    activateLicense: (key: string) => Promise<{ valid: boolean; payload?: LicensePayload; error?: string; gracePeriod?: boolean; graceDaysLeft?: number }>
     getLicenseStatus: () => Promise<LicensePayload | null>
     clearLicense: () => Promise<void>
+    onLicenseRevoked:      (cb: () => void) => () => void
+    onLicenseGraceExpired: (cb: () => void) => () => void
+    onLicenseVerified:     (cb: () => void) => () => void
+    shareWhatsApp: (phone: string, message: string) => Promise<void>
+    sendSms: (payload: { apiKey: string; senderId: string; phone: string; message: string }) => Promise<{ ok: boolean; error?: string }>
+    // Google Drive Cloud Backup
+    gdriveIsConnected: () => Promise<boolean>
+    gdriveAuth:        (clientId: string) => Promise<{ ok: boolean }>
+    gdriveDisconnect:  () => Promise<void>
+    gdriveUpload:      (clientId: string) => Promise<{ id: string; name: string; createdTime: string }>
+    gdriveList:        (clientId: string) => Promise<Array<{ id: string; name: string; createdTime: string; size?: string }>>
+    gdriveRestore:     (clientId: string, fileId: string) => Promise<void>
   }
 }

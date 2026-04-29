@@ -6,6 +6,7 @@ import { z }          from 'zod'
 import { Plus, Trash2, ShoppingCart, X, Eye } from 'lucide-react'
 import { trpc }       from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 import { formatCurrency, fmtDate, parseAmount, formatAmount, todayISO } from '@tradebook/shared'
 import Modal         from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -32,6 +33,8 @@ const invoiceSchema = z.object({
   notes:         z.string().max(1000).default(''),
   cashReceived:  z.string().default('0'),
   paymentMethod: z.string().default('cash'),
+  currency:      z.string().length(3).default('INR'),
+  exchangeRate:  z.string().default('1'),
   items:         z.array(lineSchema).min(1, 'Add at least one item'),
 })
 type InvoiceForm = z.infer<typeof invoiceSchema>
@@ -219,6 +222,7 @@ function SaleLineRow({ index, register, control, setValue, remove }: {
 export default function Sales() {
   const addToast = useUIStore((s) => s.addToast)
   const utils    = trpc.useUtils()
+  const { payload: licensePay } = useLicense()
 
   const [page, setPage]     = useState(1)
   const [search, setSearch] = useState('')
@@ -246,7 +250,7 @@ export default function Sales() {
 
   const { register, handleSubmit, control, reset, setValue, watch, formState: { errors, isSubmitting } } = useForm<InvoiceForm>({
     resolver: zodResolver(invoiceSchema),
-    defaultValues: { invoiceDate: todayISO(), items: [], paymentMethod: 'cash', cashReceived: '0' },
+    defaultValues: { invoiceDate: todayISO(), items: [], paymentMethod: 'cash', cashReceived: '0', currency: 'INR', exchangeRate: '1' },
   })
   const { fields, append, remove } = useFieldArray({ control, name: 'items' })
 
@@ -286,6 +290,8 @@ export default function Sales() {
       notes:         d.notes,
       cashReceived:  parseAmount(d.cashReceived),
       paymentMethod: d.paymentMethod,
+      currency:      d.currency,
+      exchangeRate:  parseFloat(d.exchangeRate) || 1,
       items: d.items.map((item) => ({
         productId:      item.productId,
         productName:    item.productName,
@@ -304,7 +310,7 @@ export default function Sales() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div><h2 className="text-xl font-bold text-white">Sales</h2><p className="text-sm text-slate-400 mt-0.5">{total} invoices</p></div>
-        <button onClick={() => { reset({ invoiceDate: todayISO(), items: [], paymentMethod: 'cash', cashReceived: '0' }); setFormOpen(true) }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+        <button onClick={() => { reset({ invoiceDate: todayISO(), items: [], paymentMethod: 'cash', cashReceived: '0', currency: 'INR', exchangeRate: '1' }); setFormOpen(true) }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
           <Plus size={16} /> New Sale
         </button>
       </div>
@@ -394,6 +400,24 @@ export default function Sales() {
               {errors.invoiceDate && <p className="text-red-400 text-xs mt-1">{errors.invoiceDate.message}</p>}
             </div>
           </div>
+
+          {/* Multi-Currency (premium) */}
+          {hasFeature(licensePay, 'multi-currency') && (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Currency <span className="text-indigo-400 text-[10px]">★ Premium</span></label>
+                <select {...register('currency')} className="input w-full">
+                  {['INR','USD','EUR','GBP','AED','SGD','CAD','AUD','JPY','CNY'].map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Exchange Rate <span className="text-slate-500 text-[10px]">(1 {watch('currency')} = ? INR)</span></label>
+                <input {...register('exchangeRate')} type="number" step="0.0001" min="0.0001" className="input w-full" disabled={watch('currency') === 'INR'} />
+              </div>
+            </div>
+          )}
 
           {/* Line items */}
           <div>

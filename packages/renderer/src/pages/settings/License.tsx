@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Key, CheckCircle2, XCircle, AlertCircle, Trash2, Loader2 } from 'lucide-react'
+import { Key, CheckCircle2, XCircle, AlertCircle, Trash2, Loader2, Clock } from 'lucide-react'
 import { useLicenseStore } from '@/stores/license.store'
 import { useUIStore }      from '@/stores/ui.store'
 
@@ -110,6 +110,20 @@ export default function LicensePanel() {
                 : 'Lifetime License'}
             </span>
           </div>
+
+          {/* Grace period warning — shown when activated offline, not yet server-verified */}
+          {payload.gracePeriod && (
+            <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3.5 py-3">
+              <Clock size={16} className="text-amber-400 mt-0.5 shrink-0" />
+              <div className="text-xs text-amber-300 space-y-0.5">
+                <p className="font-semibold">Verification pending — {payload.graceDaysLeft} day{payload.graceDaysLeft !== 1 ? 's' : ''} remaining</p>
+                <p className="text-amber-400/80">
+                  This license was activated offline. Connect to the internet within {payload.graceDaysLeft} day{payload.graceDaysLeft !== 1 ? 's' : ''} so
+                  TradeBook can verify your seat. Premium features will be locked after the grace period expires.
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>

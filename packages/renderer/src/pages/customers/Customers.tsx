@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useForm }  from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z }        from 'zod'
-import { Plus, Pencil, Trash2, Users, BookOpen } from 'lucide-react'
+import { Plus, Pencil, Trash2, Users, BookOpen, Upload } from 'lucide-react'
 import { trpc }     from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency } from '@tradebook/shared'
@@ -14,6 +14,7 @@ import Badge         from '@/components/ui/Badge'
 import EmptyState    from '@/components/ui/EmptyState'
 import Spinner       from '@/components/ui/Spinner'
 import SearchInput   from '@/components/ui/SearchInput'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 const customerSchema = z.object({
   name:         z.string().min(1, 'Name is required').max(200),
@@ -32,12 +33,16 @@ export default function Customers() {
   const navigate = useNavigate()
   const addToast = useUIStore((s) => s.addToast)
   const utils    = trpc.useUtils()
+  const { payload: licensePay } = useLicense()
 
   const [page,   setPage]   = useState(1)
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<{ id: number } & CustomerForm | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+  const [importPreview, setImportPreview] = useState<CustomerForm[] | null>(null)
+  const [importError,   setImportError]   = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const { data, isLoading } = trpc.customers.list.useQuery({ page, perPage: 20, search, sortBy: 'name', sortDir: 'asc' })
   const rows  = data?.rows ?? []
@@ -65,6 +70,60 @@ export default function Customers() {
     onError: (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
   })
 
+  const importMut = trpc.customers.bulkImport.useMutation({
+    onSuccess: (r) => {
+      utils.customers.list.invalidate()
+      setImportPreview(null)
+      addToast({ type: 'success', title: 'Import complete', message: `${r.created} added, ${r.skipped} skipped` })
+    },
+    onError: (e) => addToast({ type: 'error', title: 'Import failed', message: e.message }),
+  })
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImportError(null)
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      try {
+        const text  = ev.target?.result as string
+        const lines = text.split(/\r?\n/).filter((l) => l.trim())
+        if (lines.length < 2) throw new Error('CSV has no data rows')
+        const headers = lines[0]!.split(',').map((h) => h.trim().toLowerCase())
+        const rows: CustomerForm[] = lines.slice(1).map((line) => {
+          const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''))
+          const get  = (key: string) => cols[headers.indexOf(key)] ?? ''
+          return {
+            name:         get('name') || 'Unknown',
+            phone:        get('phone'),
+            email:        get('email'),
+            address:      get('address'),
+            city:         get('city'),
+            customerType: (['retail','wholesale','vip'].includes(get('customertype')) ? get('customertype') : 'retail') as CustomerForm['customerType'],
+            notes:        get('notes'),
+          }
+        }).filter((r) => r.name && r.name !== 'Unknown')
+        if (rows.length === 0) throw new Error('No valid rows found')
+        setImportPreview(rows)
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : 'Failed to parse CSV')
+      }
+    }
+    reader.readAsText(file)
+    e.target.value = ''
+  }
+
+  const downloadTemplate = () => {
+    const header = 'name,phone,email,address,city,customerType,notes'
+    const example = 'Rahul Sharma,9876543210,rahul@example.com,123 MG Road,Mumbai,retail,VIP customer'
+    const blob = new Blob([`${header}\n${example}\n`], { type: 'text/csv' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = 'customers-template.csv'
+    document.body.appendChild(a); a.click(); document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 200)
+  }
+
   const onSubmit = (d: CustomerForm) => {
     if (editing) updateMut.mutate({ id: editing.id, ...d })
     else createMut.mutate(d)
@@ -78,9 +137,22 @@ export default function Customers() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div><h2 className="text-xl font-bold text-white">Customers</h2><p className="text-sm text-slate-400 mt-0.5">{total} customers</p></div>
-        <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
-          <Plus size={16} /> Add Customer
-        </button>
+        <div className="flex items-center gap-2">
+          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleFileChange} />
+          <button
+            onClick={() => {
+              if (hasFeature(licensePay, 'csv-import')) fileRef.current?.click()
+              else addToast({ type: 'error', title: 'Premium Feature', message: 'CSV import requires a premium license.' })
+            }}
+            className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors ${hasFeature(licensePay, 'csv-import') ? 'text-slate-300 hover:text-white border-slate-700 hover:border-slate-600 bg-slate-800 hover:bg-slate-700' : 'text-slate-500 border-slate-700/50 bg-slate-800/50 cursor-not-allowed'}`}
+            title={hasFeature(licensePay, 'csv-import') ? 'Import customers from CSV' : 'CSV import requires a premium license'}
+          >
+            <Upload size={14} /> Import CSV
+          </button>
+          <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+            <Plus size={16} /> Add Customer
+          </button>
+        </div>
       </div>
 
       <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Search customers…" className="w-64" />
@@ -178,6 +250,64 @@ export default function Customers() {
         title="Delete Customer?"
         message="This action cannot be undone."
       />
+
+      {/* CSV Import preview modal */}
+      <Modal
+        open={importPreview !== null || importError !== null}
+        onClose={() => { setImportPreview(null); setImportError(null) }}
+        title="Import Customers from CSV"
+        size="md"
+      >
+        <div className="space-y-4">
+          {importError ? (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3 text-sm text-red-300">{importError}</div>
+          ) : importPreview && (
+            <>
+              <p className="text-sm text-slate-400">{importPreview.length} customers ready to import. Rows with duplicate phone numbers will be skipped.</p>
+              <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-800 text-sm">
+                <table className="w-full">
+                  <thead className="bg-slate-900 sticky top-0">
+                    <tr>
+                      <th className="text-left px-3 py-2 text-slate-400 font-medium">Name</th>
+                      <th className="text-left px-3 py-2 text-slate-400 font-medium">Phone</th>
+                      <th className="text-left px-3 py-2 text-slate-400 font-medium">City</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {importPreview.map((r, i) => (
+                      <tr key={i}>
+                        <td className="px-3 py-2 text-white">{r.name}</td>
+                        <td className="px-3 py-2 text-slate-300">{r.phone || '—'}</td>
+                        <td className="px-3 py-2 text-slate-300">{r.city || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <button onClick={downloadTemplate} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">Download template CSV</button>
+                <div className="flex gap-3">
+                  <button onClick={() => setImportPreview(null)} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors">Cancel</button>
+                  <button
+                    onClick={() => importMut.mutate(importPreview)}
+                    disabled={importMut.isPending}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg disabled:opacity-50 transition-colors"
+                  >
+                    {importMut.isPending && <Spinner size={14} />}
+                    Import {importPreview.length} Customers
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          {importError && (
+            <div className="flex justify-end gap-3">
+              <button onClick={downloadTemplate} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">Download template CSV</button>
+              <button onClick={() => setImportError(null)} className="px-4 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">Close</button>
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   )
 }

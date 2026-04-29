@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { and, gte, lte, desc, sql, eq, isNull, ne, lt } from 'drizzle-orm'
-import { router, protectedProcedure } from '../init'
+import { router, protectedProcedure, requireFeature } from '../init'
 import {
   saleInvoices, purchaseInvoices, expenses,
   saleInvoiceItems, purchaseInvoiceItems,
@@ -11,6 +11,7 @@ import { reportDateRangeSchema } from '../../schema/validators'
 export const reportsRouter = router({
   /** Dashboard KPIs for a date range */
   dashboard: protectedProcedure
+    .use(requireFeature('analytics'))
     .input(reportDateRangeSchema)
     .query(async ({ ctx, input }) => {
       const { from, to } = input
@@ -74,6 +75,7 @@ export const reportsRouter = router({
 
   /** Top selling products for a date range */
   topProducts: protectedProcedure
+    .use(requireFeature('analytics'))
     .input(reportDateRangeSchema.extend({ limit: z.number().int().min(1).max(50).default(10) }))
     .query(async ({ ctx, input }) => {
       const { from, to, limit } = input
@@ -99,6 +101,7 @@ export const reportsRouter = router({
 
   /** Daily sales trend for charts */
   salesTrend: protectedProcedure
+    .use(requireFeature('analytics'))
     .input(reportDateRangeSchema)
     .query(async ({ ctx, input }) => {
       return ctx.db
@@ -253,6 +256,7 @@ export const reportsRouter = router({
 
   /** Inventory valuation — current stock × cost price, by category */
   inventoryValuation: protectedProcedure
+    .use(requireFeature('gst-filing'))
     .query(async ({ ctx }) => {
       const rows = await ctx.db
         .select({
@@ -308,6 +312,7 @@ export const reportsRouter = router({
 
   /** Tax collected on sales — line-item tax by period */
   taxCollected: protectedProcedure
+    .use(requireFeature('gst-filing'))
     .input(reportDateRangeSchema)
     .query(async ({ ctx, input }) => {
       const { from, to } = input
@@ -468,5 +473,202 @@ export const reportsRouter = router({
         },
         equity,
       }
+    }),
+
+  /**
+   * GSTR-1 export data — structured for GST portal import (B2B, B2C, HSN summary).
+   * Requires the 'gst-filing' premium feature.
+   */
+  gstr1Export: protectedProcedure
+    .use(requireFeature('gst-filing'))    .input(reportDateRangeSchema)
+    .query(async ({ ctx, input }) => {
+      const { from, to } = input
+
+      // Fetch all confirmed / partial sale invoices in the range with customer info
+      const invoices = await ctx.db
+        .select({
+          invoiceNo:    saleInvoices.invoiceNo,
+          invoiceDate:  saleInvoices.invoiceDate,
+          customerId:   saleInvoices.customerId,
+          customerName: customers.name,
+          customerGstin: customers.taxId,
+          total:        saleInvoices.total,
+          taxAmount:    saleInvoices.taxAmount,
+          discountAmount: saleInvoices.discountAmount,
+        })
+        .from(saleInvoices)
+        .leftJoin(customers, eq(saleInvoices.customerId, customers.id))
+        .where(and(
+          isNull(saleInvoices.deletedAt),
+          ne(saleInvoices.status, 'cancelled'),
+          gte(saleInvoices.invoiceDate, from),
+          lte(saleInvoices.invoiceDate, to),
+        ))
+        .orderBy(saleInvoices.invoiceDate)
+
+      // B2B: invoices to registered businesses (have GSTIN)
+      const b2b = invoices
+        .filter((i) => i.customerGstin && i.customerGstin.length >= 15)
+        .map((i) => ({
+          invoiceNo:    i.invoiceNo,
+          invoiceDate:  i.invoiceDate,
+          customerName: i.customerName ?? 'Unknown',
+          gstin:        i.customerGstin ?? '',
+          taxableValue: i.total - i.taxAmount,
+          taxAmount:    i.taxAmount,
+          invoiceValue: i.total,
+        }))
+
+      // B2C: invoices to unregistered customers
+      const b2c = invoices
+        .filter((i) => !i.customerGstin || i.customerGstin.length < 15)
+        .map((i) => ({
+          invoiceNo:    i.invoiceNo,
+          invoiceDate:  i.invoiceDate,
+          customerName: i.customerName ?? 'Walk-in',
+          taxableValue: i.total - i.taxAmount,
+          taxAmount:    i.taxAmount,
+          invoiceValue: i.total,
+        }))
+
+      // HSN Summary: grouped by HSN code + tax rate
+      const hsnRows = await ctx.db
+        .select({
+          hsnCode:   saleInvoiceItems.hsnCode,
+          taxRate:   saleInvoiceItems.taxRate,
+          totalQty:  sql<number>`sum(${saleInvoiceItems.quantity})`,
+          taxable:   sql<number>`sum(${saleInvoiceItems.lineTotal} - ${saleInvoiceItems.taxAmount})`,
+          taxAmt:    sql<number>`sum(${saleInvoiceItems.taxAmount})`,
+          lineTotal: sql<number>`sum(${saleInvoiceItems.lineTotal})`,
+        })
+        .from(saleInvoiceItems)
+        .innerJoin(saleInvoices, eq(saleInvoiceItems.invoiceId, saleInvoices.id))
+        .where(and(
+          isNull(saleInvoices.deletedAt),
+          ne(saleInvoices.status, 'cancelled'),
+          gte(saleInvoices.invoiceDate, from),
+          lte(saleInvoices.invoiceDate, to),
+        ))
+        .groupBy(saleInvoiceItems.hsnCode, saleInvoiceItems.taxRate)
+        .orderBy(saleInvoiceItems.hsnCode)
+
+      const hsnSummary = hsnRows.map((r) => ({
+        hsnCode:      r.hsnCode || 'N/A',
+        taxRate:      r.taxRate,
+        totalQty:     r.totalQty,
+        taxableValue: r.taxable,
+        cgst:         Math.round(r.taxAmt / 2),
+        sgst:         Math.round(r.taxAmt / 2),
+        totalTax:     r.taxAmt,
+        totalValue:   r.lineTotal,
+      }))
+
+      const totalTaxable = invoices.reduce((s, i) => s + i.total - i.taxAmount, 0)
+      const totalTax     = invoices.reduce((s, i) => s + i.taxAmount, 0)
+      const totalValue   = invoices.reduce((s, i) => s + i.total, 0)
+
+      return {
+        period: { from, to },
+        summary: { invoiceCount: invoices.length, totalTaxable, totalTax, totalValue },
+        b2b,
+        b2c,
+        hsnSummary,
+      }
+    }),
+
+  /** Top customers by revenue (premium: analytics feature required) */
+  customerRevenue: protectedProcedure
+    .use(requireFeature('analytics'))
+    .input(reportDateRangeSchema.extend({ limit: z.number().int().min(1).max(50).default(10) }))
+    .query(async ({ ctx, input }) => {
+      const { from, to, limit } = input
+      const rows = await ctx.db
+        .select({
+          customerId:   saleInvoices.customerId,
+          customerName: customers.name,
+          totalRevenue: sql<number>`sum(${saleInvoices.total})`,
+          invoiceCount: sql<number>`count(*)`,
+          totalPaid:    sql<number>`sum(${saleInvoices.amountPaid})`,
+        })
+        .from(saleInvoices)
+        .leftJoin(customers, eq(saleInvoices.customerId, customers.id))
+        .where(and(
+          isNull(saleInvoices.deletedAt),
+          ne(saleInvoices.status, 'cancelled'),
+          gte(saleInvoices.invoiceDate, from),
+          lte(saleInvoices.invoiceDate, to),
+        ))
+        .groupBy(saleInvoices.customerId, customers.name)
+        .orderBy(desc(sql`sum(${saleInvoices.total})`))
+        .limit(limit)
+      return rows.map((r) => ({
+        customerId:   r.customerId,
+        customerName: r.customerName ?? 'Walk-in',
+        totalRevenue: r.totalRevenue,
+        invoiceCount: r.invoiceCount,
+        outstanding:  r.totalRevenue - r.totalPaid,
+      }))
+    }),
+
+  /** Profit margin by product category (premium: analytics feature required) */
+  profitMargins: protectedProcedure
+    .use(requireFeature('analytics'))
+    .input(reportDateRangeSchema)
+    .query(async ({ ctx, input }) => {
+      const { from, to } = input
+      const rows = await ctx.db
+        .select({
+          categoryName: categories.name,
+          revenue:      sql<number>`sum(${saleInvoiceItems.lineTotal})`,
+          cogs:         sql<number>`sum(${saleInvoiceItems.quantity} * ${saleInvoiceItems.costPrice})`,
+          qty:          sql<number>`sum(${saleInvoiceItems.quantity})`,
+        })
+        .from(saleInvoiceItems)
+        .innerJoin(saleInvoices, and(
+          eq(saleInvoiceItems.invoiceId, saleInvoices.id),
+          isNull(saleInvoices.deletedAt),
+          ne(saleInvoices.status, 'cancelled'),
+          gte(saleInvoices.invoiceDate, from),
+          lte(saleInvoices.invoiceDate, to),
+        ))
+        .leftJoin(products, eq(saleInvoiceItems.productId, products.id))
+        .leftJoin(categories, eq(products.categoryId, categories.id))
+        .groupBy(categories.name)
+        .orderBy(desc(sql`sum(${saleInvoiceItems.lineTotal})`))
+      return rows.map((r) => {
+        const margin = r.revenue > 0 ? Math.round(((r.revenue - r.cogs) / r.revenue) * 100) : 0
+        return {
+          categoryName: r.categoryName ?? 'Uncategorized',
+          revenue:      r.revenue,
+          cogs:         r.cogs,
+          grossProfit:  r.revenue - r.cogs,
+          marginPct:    margin,
+          qty:          r.qty,
+        }
+      })
+    }),
+
+  /** Revenue breakdown by payment method (premium: analytics feature required) */
+  paymentMethodTrend: protectedProcedure
+    .use(requireFeature('analytics'))
+    .input(reportDateRangeSchema)
+    .query(async ({ ctx, input }) => {
+      const { from, to } = input
+      const rows = await ctx.db
+        .select({
+          method:  saleInvoices.paymentMethod,
+          total:   sql<number>`sum(${saleInvoices.total})`,
+          count:   sql<number>`count(*)`,
+        })
+        .from(saleInvoices)
+        .where(and(
+          isNull(saleInvoices.deletedAt),
+          ne(saleInvoices.status, 'cancelled'),
+          gte(saleInvoices.invoiceDate, from),
+          lte(saleInvoices.invoiceDate, to),
+        ))
+        .groupBy(saleInvoices.paymentMethod)
+        .orderBy(desc(sql`sum(${saleInvoices.total})`))
+      return rows
     }),
 })

@@ -68,6 +68,16 @@ export const settings = sqliteTable('settings', {
   bankBranch:         text('bank_branch').default(''),
   // Udyam / MSME registration number (shown on invoices)
   udyamNumber:        text('udyam_number').default(''),
+  // SMS gateway configuration (Fast2SMS / MSG91)
+  smsApiKey:          text('sms_api_key').default(''),
+  smsSenderId:        text('sms_sender_id').default('TRDBOK'),
+  smsTemplate:        text('sms_template').default('Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}. Thank you!'),
+  // Invoice template customisation
+  invoiceTemplate:    text('invoice_template').notNull().default('classic'), // classic|modern|minimal
+  invoiceAccentColor: text('invoice_accent_color').notNull().default('#8B7355'), // hex color
+  invoiceFont:        text('invoice_font').notNull().default('helvetica'),       // helvetica|courier|times
+  // Google Drive cloud backup (client ID only — refresh token stored in safeStorage)
+  googleClientId:     text('google_client_id').default(''),
   updatedAt:          text('updated_at').notNull().default(now),
 })
 
@@ -189,6 +199,9 @@ export const purchaseInvoices = sqliteTable('purchase_invoices', {
   createdBy:      integer('created_by').references(() => users.id),
   deletedAt:      text('deleted_at'),
   version:        integer('version').notNull().default(0),
+  // Multi-currency display fields (amounts stored in INR paise)
+  currency:       text('currency').notNull().default('INR'),
+  exchangeRate:   real('exchange_rate').notNull().default(1),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
 })
@@ -237,6 +250,9 @@ export const saleInvoices = sqliteTable('sale_invoices', {
   createdBy:      integer('created_by').references(() => users.id),
   deletedAt:      text('deleted_at'),
   version:        integer('version').notNull().default(0),
+  // Multi-currency display fields (amounts stored in INR paise)
+  currency:       text('currency').notNull().default('INR'),
+  exchangeRate:   real('exchange_rate').notNull().default(1),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
 })
@@ -411,6 +427,24 @@ export const auditLogs = sqliteTable('audit_logs', {
   createdAt: text('created_at').notNull().default(now),
 })
 
+// ── Recurring Invoices (Premium: 'recurring' feature) ────────────────────────
+// Each row defines a schedule; the scheduler creates real sale invoices on nextDueDate.
+export const recurringInvoices = sqliteTable('recurring_invoices', {
+  id:              integer('id').primaryKey({ autoIncrement: true }),
+  customerId:      integer('customer_id').references(() => customers.id),
+  // frequency: daily|weekly|monthly|quarterly|yearly
+  frequency:       text('frequency').notNull().default('monthly'),
+  // templateData: JSON snapshot of invoice items + pricing
+  templateData:    text('template_data').notNull(),  // JSON
+  nextDueDate:     text('next_due_date').notNull(),   // YYYY-MM-DD
+  endDate:         text('end_date'),                  // YYYY-MM-DD, null = no end
+  isActive:        integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  lastGeneratedAt: text('last_generated_at'),
+  createdBy:       integer('created_by').references(() => users.id),
+  createdAt:       text('created_at').notNull().default(now),
+  updatedAt:       text('updated_at').notNull().default(now),
+})
+
 // ── Type exports ──────────────────────────────────────────────────────────────
 export type Branch             = typeof branches.$inferSelect
 export type User               = typeof users.$inferSelect
@@ -432,3 +466,4 @@ export type Payment            = typeof payments.$inferSelect
 export type InventoryTransaction = typeof inventoryTransactions.$inferSelect
 export type Expense            = typeof expenses.$inferSelect
 export type AuditLog           = typeof auditLogs.$inferSelect
+export type RecurringInvoice   = typeof recurringInvoices.$inferSelect

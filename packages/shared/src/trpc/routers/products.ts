@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { eq, and, isNull, like, desc, asc, sql } from 'drizzle-orm'
-import { router, protectedProcedure, adminProcedure } from '../init'
+import { router, protectedProcedure, adminProcedure, requireFeature } from '../init'
 import { products, categories, inventoryTransactions } from '../../schema/tables'
 import { createProductSchema, updateProductSchema, paginationSchema, inventoryAdjustmentSchema } from '../../schema/validators'
 
@@ -95,8 +95,22 @@ export const productsRouter = router({
       return `${input.prefix}-${String(next).padStart(3, '0')}`
     }),
 
+  /** Find a product by its barcode string (premium: barcode feature required) */
+  findByBarcode: protectedProcedure
+    .use(requireFeature('barcode'))
+    .input(z.string().min(1))
+    .query(async ({ ctx, input }) => {
+      const [row] = await ctx.db
+        .select()
+        .from(products)
+        .where(and(isNull(products.deletedAt), eq(products.barcode, input)))
+        .limit(1)
+      return row ?? null
+    }),
+
   /** Bulk import products from parsed CSV rows; skips existing SKUs */
   bulkImport: adminProcedure
+    .use(requireFeature('csv-import'))
     .input(z.array(createProductSchema))
     .mutation(async ({ ctx, input }) => {
       let created = 0

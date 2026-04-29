@@ -131,27 +131,41 @@ export default function Products() {
   }
 
   const handleExportCsv = async () => {
-    const allData = await utils.products.list.fetch({ page: 1, perPage: 9999, search: '', sortBy: 'name', sortDir: 'asc' })
-    const catMap = new Map((cats ?? []).map((c) => [c.id, c.name]))
-    const csvRows = (allData.rows ?? []).map((p) => ({
-      sku:            p.sku,
-      barcode:        p.barcode ?? '',
-      name:           p.name,
-      category:       p.categoryId ? (catMap.get(p.categoryId) ?? '') : '',
-      unit:           p.unit,
-      costPrice:      (p.costPrice / 100).toFixed(2),
-      sellingPrice:   (p.sellingPrice / 100).toFixed(2),
-      wholesalePrice: ((p.wholesalePrice ?? 0) / 100).toFixed(2),
-      mrp:            ((p.mrp ?? 0) / 100).toFixed(2),
-      hsnCode:        (p as Record<string, unknown>).hsnCode as string ?? '',
-      taxRate:        p.taxRate != null ? (p.taxRate / 100).toFixed(2) : '',
-      minStock:       p.minStock,
-      location:       p.location ?? '',
-      quantity:       p.quantity,
-      isActive:       p.isActive ? 'yes' : 'no',
-    }))
-    downloadCsv(csvRows, `products-export-${new Date().toISOString().slice(0, 10)}.csv`)
-    addToast({ type: 'success', title: `Exported ${csvRows.length} products` })
+    try {
+      // perPage is capped at 500 by the shared schema — page through all results
+      const first = await utils.products.list.fetch({ page: 1, perPage: 500, search: '', sortBy: 'name', sortDir: 'asc' })
+      const allRows = [...first.rows]
+      const total   = first.total
+      let page = 2
+      while (allRows.length < total) {
+        const chunk = await utils.products.list.fetch({ page, perPage: 500, search: '', sortBy: 'name', sortDir: 'asc' })
+        allRows.push(...chunk.rows)
+        page++
+      }
+      const allData = { rows: allRows }
+      const catMap = new Map((cats ?? []).map((c) => [c.id, c.name]))
+      const csvRows = (allData.rows ?? []).map((p) => ({
+        sku:            p.sku,
+        barcode:        p.barcode ?? '',
+        name:           p.name,
+        category:       p.categoryId ? (catMap.get(p.categoryId) ?? '') : '',
+        unit:           p.unit,
+        costPrice:      (p.costPrice / 100).toFixed(2),
+        sellingPrice:   (p.sellingPrice / 100).toFixed(2),
+        wholesalePrice: ((p.wholesalePrice ?? 0) / 100).toFixed(2),
+        mrp:            ((p.mrp ?? 0) / 100).toFixed(2),
+        hsnCode:        (p as Record<string, unknown>).hsnCode as string ?? '',
+        taxRate:        p.taxRate != null ? (p.taxRate / 100).toFixed(2) : '',
+        minStock:       p.minStock,
+        location:       p.location ?? '',
+        quantity:       p.quantity,
+        isActive:       p.isActive ? 'yes' : 'no',
+      }))
+      downloadCsv(csvRows, `products-export-${new Date().toISOString().slice(0, 10)}.csv`)
+      addToast({ type: 'success', title: `Exported ${csvRows.length} products` })
+    } catch (err) {
+      addToast({ type: 'error', title: 'Export failed', message: err instanceof Error ? err.message : 'Could not export products.' })
+    }
   }
 
   const handleDownloadTemplate = () => {
@@ -246,14 +260,30 @@ export default function Products() {
             <FileDown size={14} /> Template
           </button>
           <button
-            onClick={handleExportCsv}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
+            onClick={() => {
+              if (hasFeature(licensePay, 'data-export')) handleExportCsv()
+              else addToast({ type: 'error', title: 'Premium Feature', message: 'Data export requires a premium license.' })
+            }}
+            className={`flex items-center gap-2 px-3 py-2 text-sm font-medium border rounded-lg transition-colors ${
+              hasFeature(licensePay, 'data-export')
+                ? 'text-slate-300 border-slate-700 hover:bg-slate-800'
+                : 'text-slate-500 border-slate-700/50 bg-slate-800/50 cursor-not-allowed'
+            }`}
+            title={hasFeature(licensePay, 'data-export') ? 'Export products to CSV' : 'Data export requires a premium license'}
           >
             <Download size={14} /> Export CSV
           </button>
           <button
-            onClick={() => { setCsvPreview([]); setCsvError(''); setImportOpen(true) }}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
+            onClick={() => {
+              if (hasFeature(licensePay, 'csv-import')) { setCsvPreview([]); setCsvError(''); setImportOpen(true) }
+              else addToast({ type: 'error', title: 'Premium Feature', message: 'CSV import requires a premium license.' })
+            }}
+            className={`flex items-center gap-2 px-3 py-2 text-sm font-medium border rounded-lg transition-colors ${
+              hasFeature(licensePay, 'csv-import')
+                ? 'text-slate-300 border-slate-700 hover:bg-slate-800'
+                : 'text-slate-500 border-slate-700/50 bg-slate-800/50 cursor-not-allowed'
+            }`}
+            title={hasFeature(licensePay, 'csv-import') ? 'Import products from CSV' : 'CSV import requires a premium license'}
           >
             <Upload size={14} /> Import CSV
           </button>

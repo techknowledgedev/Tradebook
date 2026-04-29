@@ -34,6 +34,8 @@ const AuditLog        = lazy(() => import('./pages/settings/AuditLog'))
 const POS             = lazy(() => import('./pages/pos/POS'))
 const Quotations      = lazy(() => import('./pages/quotations/Quotations'))
 const QuotationDetail = lazy(() => import('./pages/quotations/QuotationDetail'))
+const Analytics       = lazy(() => import('./pages/analytics/Analytics'))
+const RecurringInvoices = lazy(() => import('./pages/sales/RecurringInvoices'))
 
 const PageFallback = () => (
   <div className="flex items-center justify-center h-full text-slate-400">
@@ -65,6 +67,7 @@ function AppRoutes() {
         <Route path="sales"        element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Sales /></Suspense></ErrorBoundary>} />
         <Route path="sales/:id"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleDetail /></Suspense></ErrorBoundary>} />
         <Route path="sales/:id/return" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleReturn /></Suspense></ErrorBoundary>} />
+        <Route path="recurring"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><RecurringInvoices /></Suspense></ErrorBoundary>} />
         <Route path="purchases"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Purchases /></Suspense></ErrorBoundary>} />
         <Route path="purchases/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PurchaseDetail /></Suspense></ErrorBoundary>} />
         <Route path="products/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Products /></Suspense></ErrorBoundary>} />
@@ -75,6 +78,7 @@ function AppRoutes() {
         <Route path="inventory"          element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Inventory /></Suspense></ErrorBoundary>} />
         <Route path="inventory/:productId" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><InventoryDetail /></Suspense></ErrorBoundary>} />
         <Route path="reports/*"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Reports /></Suspense></ErrorBoundary>} />
+        <Route path="analytics"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Analytics /></Suspense></ErrorBoundary>} />
         <Route path="expenses/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Expenses /></Suspense></ErrorBoundary>} />
         <Route path="settings"     element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Settings /></Suspense></ErrorBoundary>} />
         <Route path="settings/users"      element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Users /></Suspense></ErrorBoundary>} />
@@ -100,6 +104,7 @@ export default function App() {
   const [showPalette,   setShowPalette]   = useState(false)
 
   // Load license status from main process on startup
+  const addToast    = useUIStore((s) => s.addToast)
   const setLicense  = useLicenseStore((s) => s.setLicense)
   const clearLicense = useLicenseStore((s) => s.clearLicense)
   useEffect(() => {
@@ -108,6 +113,35 @@ export default function App() {
       if (payload) setLicense(payload)
       else clearLicense()
     }).catch(() => clearLicense())
+  }, [])
+
+  // Listen for server-pushed license events (revocation, grace expiry, verification)
+  useEffect(() => {
+    if (!window.__ELECTRON__ || !window.api) return
+
+    const unsubRevoked = window.api.onLicenseRevoked?.(() => {
+      clearLicense()
+      addToast({ type: 'error', title: 'License revoked', message: 'Your license key has been revoked. Premium features are now disabled.' })
+    })
+
+    const unsubGrace = window.api.onLicenseGraceExpired?.(() => {
+      clearLicense()
+      addToast({ type: 'error', title: 'Grace period expired', message: 'License was not verified within 30 days. Premium features are now disabled.' })
+    })
+
+    const unsubVerified = window.api.onLicenseVerified?.(() => {
+      // Reload to get updated payload (gracePeriod: false)
+      window.api!.getLicenseStatus().then((payload) => {
+        if (payload) setLicense(payload)
+      }).catch(() => {})
+      addToast({ type: 'success', title: 'License verified', message: 'Your license has been verified by the server.' })
+    })
+
+    return () => {
+      unsubRevoked?.()
+      unsubGrace?.()
+      unsubVerified?.()
+    }
   }, [])
 
   useEffect(() => {

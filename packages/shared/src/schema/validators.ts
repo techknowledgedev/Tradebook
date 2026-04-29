@@ -53,6 +53,16 @@ export const updateSettingsSchema = z.object({
   bankBranch:          z.string().max(100).optional(),
   // Udyam / MSME registration number
   udyamNumber:         z.string().max(50).optional(),
+  // SMS gateway configuration
+  smsApiKey:           z.string().max(200).optional(),
+  smsSenderId:         z.string().max(20).optional(),
+  smsTemplate:         z.string().max(500).optional(),
+  // Invoice template customisation
+  invoiceTemplate:     z.enum(['classic', 'modern', 'minimal']).optional(),
+  invoiceAccentColor:  z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  invoiceFont:         z.enum(['helvetica', 'courier', 'times']).optional(),
+  // Google Drive cloud backup
+  googleClientId:      z.string().max(300).optional(),
 })
 
 // ── Categories ────────────────────────────────────────────────────────────
@@ -154,6 +164,9 @@ export const createPurchaseInvoiceSchema = z.object({
   items:          z.array(invoiceLineItemSchema).min(1),
   amountPaid:     z.number().int().min(0).default(0),
   paymentMethod:  z.string().default('cash'),
+  // Multi-currency (amounts stored in base INR paise; currency/rate for display)
+  currency:       z.string().length(3).default('INR'),
+  exchangeRate:   z.number().positive().default(1),
 })
 export const updatePurchaseInvoiceSchema = createPurchaseInvoiceSchema.partial().extend({ id: z.number().int().positive() })
 
@@ -172,6 +185,9 @@ export const createSaleInvoiceSchema = z.object({
   paymentMethod:  z.string().default('cash'),
   cashReceived:   z.number().int().min(0).default(0),
   salesPersonId:  z.number().int().positive().optional(),
+  // Multi-currency (amounts stored in base INR paise; currency/rate for display)
+  currency:       z.string().length(3).default('INR'),
+  exchangeRate:   z.number().positive().default(1),
 })
 export const updateSaleInvoiceSchema = createSaleInvoiceSchema.partial().extend({ id: z.number().int().positive() })
 

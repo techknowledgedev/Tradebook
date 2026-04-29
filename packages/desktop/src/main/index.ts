@@ -9,7 +9,7 @@ import { initDb }            from '../db/adapter'
 import { registerTrpcHandler } from '../trpc/handler'
 import { createMenu }         from './menu'
 import { verifyLicenseKey }  from './license'
-import { saveLicense, loadLicense, clearLicense } from './license-store'
+import { saveLicenseState, loadLicenseState, clearLicenseState, migrateLegacyLicense } from './license-store'
 import { getMachineFingerprint } from './machine'
 
 // Error logging for packaged app debugging
@@ -128,6 +128,22 @@ async function bootstrap(): Promise<void> {
     })
   })
 
+  // ── Pending DB restore (from Google Drive restore) ─────────────────────────
+  {
+    const { existsSync, renameSync } = await import('node:fs')
+    const { join: pjoin }            = await import('node:path')
+    const pendingRestore = pjoin(app.getPath('userData'), 'tradebook.restore.db')
+    const dbPath         = pjoin(app.getPath('userData'), 'tradebook.db')
+    if (existsSync(pendingRestore)) {
+      try {
+        renameSync(pendingRestore, dbPath)
+        logError('DB Restore', 'Pending restore applied successfully')
+      } catch (e) {
+        logError('DB Restore Failed', e)
+      }
+    }
+  }
+
   // ── Init database ──────────────────────────────────────────────────────────
   try {
     await initDb()
@@ -202,78 +218,389 @@ async function bootstrap(): Promise<void> {
   })
 
   // ── License: activate a key ────────────────────────────────────────────────
+  //
+  //  Rules:
+  //  1. If no license exists (first-time): offline is allowed with a 30-day grace period.
+  //  2. If a server-verified license exists and user enters a NEW key: internet required.
+  //  3. Once online and server confirms the seat, license is marked serverVerified=true.
+  //  4. All subsequent feature checks are purely offline (JWT + embedded public key).
+  //
   ipcMain.handle('license:activate', async (_event, key: string) => {
     const payload = await verifyLicenseKey(key)
     if (!payload) return { valid: false, error: 'Invalid or expired license key.' }
-    saveLicense(key)
 
-    // Soft seat-enforcement: register with local admin server (non-blocking)
+    const existing  = loadLicenseState()
+    const sameKey   = existing?.key.trim() === key.trim()
+    // Switching to a NEW key while a server-verified license exists → internet is mandatory.
+    const requiresInternet = existing !== null && existing.serverVerified && !sameKey
+
     const fingerprint = getMachineFingerprint()
+    let serverOk      = false
+    let rejectError: string | null = null
+
     try {
       const res = await fetch('http://localhost:4000/register', {
-        method: 'POST',
+        method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ licenseKey: key, machineFingerprint: fingerprint }),
-        signal: AbortSignal.timeout(5000),
+        body:    JSON.stringify({ licenseKey: key, machineFingerprint: fingerprint }),
+        signal:  AbortSignal.timeout(8000),
       })
-      if (!res.ok) {
+      if (res.ok) {
+        serverOk = true
+      } else {
         const data = await res.json().catch(() => ({})) as { reason?: string }
-        const reason = data?.reason
-        if (reason === 'seat_limit_reached') {
-          clearLicense()
-          return { valid: false, error: 'Seat limit reached for this license key. Contact support.' }
-        }
-        if (reason === 'key_revoked') {
-          clearLicense()
-          return { valid: false, error: 'This license key has been revoked. Contact support.' }
+        if (data.reason === 'seat_limit_reached') {
+          rejectError = 'Seat limit reached for this license key. Contact support to add more seats.'
+        } else if (data.reason === 'key_revoked') {
+          rejectError = 'This license key has been revoked. Contact support.'
+        } else {
+          rejectError = 'Activation server rejected this key. Please try again.'
         }
       }
     } catch {
-      // Admin server offline — allow activation anyway (offline grace)
+      // Server unreachable — proceed to offline-grace logic below.
     }
 
-    return { valid: true, payload }
+    // Hard reject from server (seat limit, revoked, etc.)
+    if (rejectError) return { valid: false, error: rejectError }
+
+    if (!serverOk) {
+      // Offline — switching to a new key requires internet.
+      if (requiresInternet) {
+        return {
+          valid:  false,
+          error:  'Internet connection required to activate a new license key. Your existing license remains active.',
+        }
+      }
+      // First-time or same-key retry → grant / continue offline grace period.
+      const gracePeriodStart = (sameKey && existing?.gracePeriodStart)
+        ? existing.gracePeriodStart
+        : new Date().toISOString()
+      saveLicenseState({ key: key.trim(), serverVerified: false, gracePeriodStart })
+      const daysElapsed  = Math.floor((Date.now() - new Date(gracePeriodStart).getTime()) / (1000 * 60 * 60 * 24))
+      const graceDaysLeft = Math.max(0, 30 - daysElapsed)
+      return { valid: true, payload: { ...payload, gracePeriod: true, graceDaysLeft }, gracePeriod: true, graceDaysLeft }
+    }
+
+    // Server confirmed the seat — persist as fully verified.
+    saveLicenseState({ key: key.trim(), serverVerified: true, gracePeriodStart: null })
+    return { valid: true, payload: { ...payload, gracePeriod: false, graceDaysLeft: null } }
   })
 
-  // ── License: return current status (load + verify key from disk) ──────────
+  // ── License: return current status ─────────────────────────────────────────
+  // Also enforces grace-period expiry: if 30 days elapsed without server
+  // verification, the license is cleared and null is returned.
   ipcMain.handle('license:status', async () => {
-    const key = loadLicense()
-    if (!key) return null
-    return await verifyLicenseKey(key)
+    const state = loadLicenseState()
+    if (!state) return null
+    const payload = await verifyLicenseKey(state.key)
+    if (!payload) { clearLicenseState(); return null }
+
+    if (!state.serverVerified && state.gracePeriodStart) {
+      const daysElapsed  = Math.floor((Date.now() - new Date(state.gracePeriodStart).getTime()) / (1000 * 60 * 60 * 24))
+      const graceDaysLeft = Math.max(0, 30 - daysElapsed)
+      if (graceDaysLeft === 0) {
+        clearLicenseState()
+        return null  // grace expired — premium features disabled
+      }
+      return { ...payload, gracePeriod: true, graceDaysLeft }
+    }
+
+    return { ...payload, gracePeriod: false, graceDaysLeft: null }
   })
 
   // ── License: remove stored key ────────────────────────────────────────────
   ipcMain.handle('license:clear', () => {
-    clearLicense()
+    clearLicenseState()
   })
 
-  // ── License: periodic background verify (every 30 days) ──────────────────
-  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
+  // ── WhatsApp share ────────────────────────────────────────────────────────
+  ipcMain.handle('share:whatsapp', (_event, phone: string, message: string) => {
+    const encoded = encodeURIComponent(message)
+    const clean   = (phone ?? '').replace(/\D/g, '')
+    const url     = clean
+      ? `https://wa.me/${clean}?text=${encoded}`
+      : `https://wa.me/?text=${encoded}`
+    shell.openExternal(url)
+  })
+
+  // ── SMS: send via Fast2SMS REST API ───────────────────────────────────────
+  //  Sends message from main process to avoid CORS issues in the renderer.
+  //  payload: { apiKey, senderId, phone, message }
+  //  Returns: { ok: boolean; error?: string }
+  ipcMain.handle('sms:send', async (_event, payload: {
+    apiKey:   string
+    senderId: string
+    phone:    string
+    message:  string
+  }) => {
+    const { apiKey, senderId, phone, message } = payload
+    const clean = (phone ?? '').replace(/\D/g, '').replace(/^0+/, '')
+    if (!clean || !apiKey) return { ok: false, error: 'Missing phone or API key' }
+    try {
+      const resp = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: { authorization: apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          route:    'dlt',
+          sender_id: senderId || 'TRDBOK',
+          message,
+          language: 'english',
+          flash:    0,
+          numbers:  clean,
+        }),
+        signal: AbortSignal.timeout(12_000),
+      })
+      const json = await resp.json() as { return: boolean; message?: string[] }
+      if (json.return) return { ok: true }
+      return { ok: false, error: (json.message ?? []).join('; ') }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return { ok: false, error: msg }
+    }
+  })
+
+  // ── Google Drive Cloud Backup ──────────────────────────────────────────────
+  //  Uses OAuth 2.0 Authorization Code + PKCE (no client secret required).
+  //  Refresh token is encrypted via safeStorage and stored in userData folder.
+  //  IPC surface:
+  //    backup:gdrive:isConnected  → boolean
+  //    backup:gdrive:auth         → { ok: true } | throws
+  //    backup:gdrive:disconnect   → void
+  //    backup:gdrive:upload       → { id, name, createdTime }
+  //    backup:gdrive:list         → [{ id, name, createdTime, size }]
+  //    backup:gdrive:restore      → void (downloads, schedules DB swap on restart)
+  //  clientId is supplied by the renderer (from Settings.googleClientId).
+  {
+    const { safeStorage }    = await import('electron')
+    const { createHash, randomBytes } = await import('node:crypto')
+    const http               = await import('node:http')
+    const { existsSync, readFileSync, writeFileSync, unlinkSync } = await import('node:fs')
+    const { join: pjoin }    = await import('node:path')
+
+    const TOKEN_PATH = pjoin(app.getPath('userData'), 'gdrive_token.bin')
+    let cachedRefreshToken: string | null = null
+
+    function loadToken(): string | null {
+      if (cachedRefreshToken) return cachedRefreshToken
+      try {
+        if (existsSync(TOKEN_PATH)) {
+          const buf = readFileSync(TOKEN_PATH)
+          cachedRefreshToken = safeStorage.decryptString(buf)
+          return cachedRefreshToken
+        }
+      } catch { /* decrypt failure = ignore */ }
+      return null
+    }
+    function saveToken(token: string): void {
+      cachedRefreshToken = token
+      writeFileSync(TOKEN_PATH, safeStorage.encryptString(token))
+    }
+    function clearToken(): void {
+      cachedRefreshToken = null
+      try { if (existsSync(TOKEN_PATH)) unlinkSync(TOKEN_PATH) } catch { /* ignore */ }
+    }
+
+    async function getAccessToken(clientId: string): Promise<string> {
+      const refresh = loadToken()
+      if (!refresh) throw new Error('Not connected to Google Drive. Please authorise first.')
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id:     clientId,
+          grant_type:    'refresh_token',
+          refresh_token: refresh,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      })
+      const data = await res.json() as { access_token?: string; error?: string }
+      if (!data.access_token) throw new Error(data.error ?? 'Failed to refresh token')
+      return data.access_token
+    }
+
+    function findFreePort(): Promise<number> {
+      return new Promise((resolve, reject) => {
+        const srv = http.createServer()
+        srv.listen(0, '127.0.0.1', () => {
+          const addr = srv.address()
+          srv.close(() => resolve(typeof addr === 'object' && addr ? addr.port : 0))
+        })
+        srv.on('error', reject)
+      })
+    }
+
+    ipcMain.handle('backup:gdrive:isConnected', () => !!loadToken())
+
+    ipcMain.handle('backup:gdrive:disconnect', () => { clearToken() })
+
+    ipcMain.handle('backup:gdrive:auth', async (_ev, clientId: string) => {
+      if (!clientId?.trim()) throw new Error('Google Client ID is required. Enter it in Settings → Backup.')
+      const verifier   = randomBytes(32).toString('base64url')
+      const challenge  = createHash('sha256').update(verifier).digest('base64url')
+      const port       = await findFreePort()
+      const redirectUri = `http://127.0.0.1:${port}/callback`
+
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+      authUrl.searchParams.set('client_id',             clientId)
+      authUrl.searchParams.set('redirect_uri',          redirectUri)
+      authUrl.searchParams.set('response_type',         'code')
+      authUrl.searchParams.set('scope',                 'https://www.googleapis.com/auth/drive.file')
+      authUrl.searchParams.set('code_challenge',        challenge)
+      authUrl.searchParams.set('code_challenge_method', 'S256')
+      authUrl.searchParams.set('access_type',           'offline')
+      authUrl.searchParams.set('prompt',                'consent')
+      shell.openExternal(authUrl.toString())
+
+      // Receive auth code via temporary localhost server
+      const code = await new Promise<string>((resolve, reject) => {
+        const server = http.createServer((req, res) => {
+          try {
+            const url    = new URL(req.url ?? '/', `http://127.0.0.1:${port}`)
+            const code   = url.searchParams.get('code')
+            const errMsg = url.searchParams.get('error')
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+            res.end('<html><body style="font-family:sans-serif;padding:40px"><h2>✅ Authorization complete!</h2><p>You can close this tab and return to TradeBook.</p></body></html>')
+            server.close()
+            if (code) resolve(code); else reject(new Error(errMsg ?? 'No code received'))
+          } catch (e) { reject(e) }
+        })
+        server.listen(port, '127.0.0.1')
+        setTimeout(() => { server.close(); reject(new Error('Authorization timed out (2 min)')) }, 120_000)
+      })
+
+      // Exchange code for tokens
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id:     clientId,
+          redirect_uri:  redirectUri,
+          grant_type:    'authorization_code',
+          code_verifier: verifier,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      })
+      const tokens = await tokenRes.json() as { refresh_token?: string; access_token?: string; error?: string }
+      if (!tokens.refresh_token) throw new Error(tokens.error ?? 'Google did not return a refresh token. Ensure "access_type=offline" and "prompt=consent" are set.')
+      saveToken(tokens.refresh_token)
+      return { ok: true }
+    })
+
+    ipcMain.handle('backup:gdrive:upload', async (_ev, clientId: string) => {
+      const accessToken = await getAccessToken(clientId)
+      // Get the SQLite DB path from adapter
+      const dbPath = pjoin(app.getPath('userData'), 'tradebook.db')
+      if (!existsSync(dbPath)) throw new Error('Database file not found at ' + dbPath)
+      const dbBytes  = readFileSync(dbPath)
+      const fileName = `tradebook-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.db`
+
+      // Multipart upload to Drive
+      const boundary = '-------TradeBookBackupBoundary'
+      const metadata  = JSON.stringify({ name: fileName, mimeType: 'application/octet-stream', parents: ['root'] })
+      const metaPart  = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n`
+      const dataPart  = `--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`
+      const endPart   = `\r\n--${boundary}--`
+      const body      = Buffer.concat([
+        Buffer.from(metaPart),
+        Buffer.from(dataPart),
+        dbBytes,
+        Buffer.from(endPart),
+      ])
+
+      const uploadRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
+        method:  'POST',
+        headers: {
+          Authorization:  `Bearer ${accessToken}`,
+          'Content-Type': `multipart/related; boundary=${boundary}`,
+        },
+        body,
+        signal: AbortSignal.timeout(120_000),
+      })
+      if (!uploadRes.ok) {
+        const txt = await uploadRes.text()
+        throw new Error(`Drive upload failed (${uploadRes.status}): ${txt}`)
+      }
+      return await uploadRes.json()
+    })
+
+    ipcMain.handle('backup:gdrive:list', async (_ev, clientId: string) => {
+      const accessToken = await getAccessToken(clientId)
+      const q = encodeURIComponent("name contains 'tradebook-backup' and mimeType = 'application/octet-stream' and trashed = false")
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,createdTime,size)&orderBy=createdTime desc&pageSize=20`,
+        { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) }
+      )
+      if (!res.ok) throw new Error(`Drive list failed (${res.status})`)
+      const data = await res.json() as { files: Array<{ id: string; name: string; createdTime: string; size?: string }> }
+      return data.files ?? []
+    })
+
+    ipcMain.handle('backup:gdrive:restore', async (_ev, clientId: string, fileId: string) => {
+      const accessToken = await getAccessToken(clientId)
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal:  AbortSignal.timeout(120_000),
+      })
+      if (!res.ok) throw new Error(`Drive download failed (${res.status})`)
+      const buf = Buffer.from(await res.arrayBuffer())
+      // Write to a "pending restore" path — actual swap happens on next app start
+      const pendingPath = pjoin(app.getPath('userData'), 'tradebook.restore.db')
+      writeFileSync(pendingPath, buf)
+      // Schedule app restart
+      app.relaunch({ args: ['--restore-db'] })
+      app.quit()
+    })
+  }
+
+  // ── License: daily background verification ────────────────────────────────
+  //
+  //  • If license is unverified (grace period): try to reach server each day.
+  //    Success → marks serverVerified=true, sends 'license:verified' to renderer.
+  //    Failure after 30 days → clears license, sends 'license:grace_expired'.
+  //  • If license is server-verified: periodic revocation check.
+  //    Key revoked → clears license, sends 'license:revoked'.
+  //
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000
   setInterval(async () => {
-    const key = loadLicense()
-    if (!key) return
+    const state = loadLicenseState()
+    if (!state) return
     const fingerprint = getMachineFingerprint()
     try {
       const res = await fetch('http://localhost:4000/register/verify', {
-        method: 'POST',
+        method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ licenseKey: key, machineFingerprint: fingerprint }),
-        signal: AbortSignal.timeout(10000),
+        body:    JSON.stringify({ licenseKey: state.key, machineFingerprint: fingerprint }),
+        signal:  AbortSignal.timeout(10000),
       })
       if (res.ok) {
         const data = await res.json() as { valid: boolean; reason?: string }
-        if (!data.valid && (data.reason === 'key_revoked')) {
-          clearLicense()
-          // Notify renderer that license was revoked
-          BrowserWindow.getAllWindows().forEach((w) => {
-            w.webContents.send('license:revoked')
-          })
+        if (data.valid) {
+          if (!state.serverVerified) {
+            // Grace period resolved — license confirmed by server.
+            saveLicenseState({ ...state, serverVerified: true, gracePeriodStart: null })
+            BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('license:verified'))
+          }
+        } else if (data.reason === 'key_revoked') {
+          clearLicenseState()
+          BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('license:revoked'))
         }
       }
     } catch {
-      // Server offline — do nothing (offline grace period)
+      // Server offline — check if grace period has elapsed.
+      if (!state.serverVerified && state.gracePeriodStart) {
+        const daysElapsed = Math.floor((Date.now() - new Date(state.gracePeriodStart).getTime()) / (1000 * 60 * 60 * 24))
+        if (daysElapsed >= 30) {
+          clearLicenseState()
+          BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('license:grace_expired'))
+        }
+      }
     }
-  }, THIRTY_DAYS_MS)
+  }, ONE_DAY_MS)
+
+  // Migrate old plain-text .key file to JSON state (one-time, safe no-op if already done).
+  migrateLegacyLicense()
 
   createWindow()
 }

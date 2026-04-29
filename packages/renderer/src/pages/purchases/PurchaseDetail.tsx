@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, FileDown, Printer, Trash2, Plus } from 'lucide-react'
+import { ArrowLeft, FileDown, Printer, Trash2, Plus, Lock } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, fmtDate, parseAmount, todayISO } from '@tradebook/shared'
@@ -12,6 +12,7 @@ import Modal from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
 import { generateInvoicePdf } from '@/utils/pdfExport'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 const paymentSchema = z.object({
   amount:    z.string().min(1, 'Required'),
@@ -26,6 +27,7 @@ export default function PurchaseDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate  = useNavigate()
   const addToast  = useUIStore((s) => s.addToast)
+  const { payload: licensePay } = useLicense()
   const invoiceId = parseInt(id ?? '0', 10)
   const utils     = trpc.useUtils()
 
@@ -57,6 +59,8 @@ export default function PurchaseDetail() {
         amountPaid:     invoice.amountPaid,
         status:         balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'confirmed',
         notes:          invoice.notes ?? undefined,
+        currency:       (invoice as Record<string, unknown>).currency as string | undefined ?? 'INR',
+        exchangeRate:   (invoice as Record<string, unknown>).exchangeRate as number | undefined ?? 1,
         items:          invoice.items.map((item) => ({
           productName:    item.productName,
           sku:            item.sku,
@@ -77,6 +81,9 @@ export default function PurchaseDetail() {
         currencySymbol: settings?.currencySymbol  ?? 'Rs.',
         invoiceTerms:   settings?.invoiceTerms    ?? '',
         logo:           (settings as { businessLogoBase64?: string })?.businessLogoBase64 ?? undefined,
+        invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate    as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
+        invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
+        invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont         as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
       },
     )
   }
@@ -140,9 +147,15 @@ export default function PurchaseDetail() {
           <p className="text-sm text-slate-400">{fmtDate(invoice.invoiceDate)}</p>
         </div>
         <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
-        <button onClick={handleDownloadPdf} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-          <FileDown size={15} /> Download PDF
-        </button>
+        {hasFeature(licensePay, 'data-export') ? (
+          <button onClick={handleDownloadPdf} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
+            <FileDown size={15} /> Download PDF
+          </button>
+        ) : (
+          <button disabled className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="PDF export requires a premium license">
+            <Lock size={15} /> Download PDF
+          </button>
+        )}
         <button onClick={() => window.print()} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
           <Printer size={15} /> Print
         </button>

@@ -3,6 +3,7 @@ import {
   LayoutDashboard, ShoppingCart, PackageSearch,
   Users, Truck, Warehouse, BarChart3, Receipt,
   Settings, ChevronLeft, ChevronRight, CreditCard, Monitor, ClipboardList,
+  TrendingUp, RotateCcw,
 } from 'lucide-react'
 import { useUIStore }  from '@/stores/ui.store'
 import { useAuthStore } from '@/stores/auth.store'
@@ -12,6 +13,7 @@ const navItems = [
   { to: '/',           icon: LayoutDashboard, label: 'Dashboard',  end: true },
   { to: '/pos',        icon: Monitor,         label: 'POS' },
   { to: '/sales',       icon: ShoppingCart,   label: 'Sales' },
+  { to: '/recurring',   icon: RotateCcw,      label: 'Recurring' },
   { to: '/quotations',  icon: ClipboardList,  label: 'Quotations' },
   { to: '/purchases',   icon: PackageSearch,  label: 'Purchases' },
   { to: '/products',   icon: Warehouse,       label: 'Products' },
@@ -20,6 +22,7 @@ const navItems = [
   { to: '/inventory',  icon: Warehouse,       label: 'Inventory' },
   { to: '/expenses',   icon: CreditCard,      label: 'Expenses' },
   { to: '/reports',    icon: BarChart3,       label: 'Reports' },
+  { to: '/analytics',  icon: TrendingUp,      label: 'Analytics' },
 ]
 
 export default function Sidebar() {

@@ -133,6 +133,23 @@ async function applySchemaPatches(client: ReturnType<typeof createClient>): Prom
     `ALTER TABLE settings           ADD COLUMN udyam_number TEXT DEFAULT ''`,
     `ALTER TABLE products           ADD COLUMN hsn_code TEXT DEFAULT ''`,
     `ALTER TABLE sale_invoice_items ADD COLUMN hsn_code TEXT DEFAULT ''`,
+    // SMS gateway configuration — added for premium SMS feature
+    `ALTER TABLE settings ADD COLUMN sms_api_key    TEXT DEFAULT ''`,
+    `ALTER TABLE settings ADD COLUMN sms_sender_id  TEXT DEFAULT 'TRDBOK'`,
+    `ALTER TABLE settings ADD COLUMN sms_template   TEXT DEFAULT 'Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}. Thank you!'`,
+    // Recurring invoices — added for premium recurring feature
+    `CREATE TABLE IF NOT EXISTS recurring_invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER REFERENCES customers(id), frequency TEXT NOT NULL DEFAULT 'monthly', template_data TEXT NOT NULL DEFAULT '{}', next_due_date TEXT NOT NULL, end_date TEXT, is_active INTEGER NOT NULL DEFAULT 1, last_generated_at TEXT, created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+    // Invoice template customisation — added for C1 premium templates feature
+    `ALTER TABLE settings ADD COLUMN invoice_template     TEXT NOT NULL DEFAULT 'classic'`,
+    `ALTER TABLE settings ADD COLUMN invoice_accent_color TEXT NOT NULL DEFAULT '#8B7355'`,
+    `ALTER TABLE settings ADD COLUMN invoice_font         TEXT NOT NULL DEFAULT 'helvetica'`,
+    // Google Drive cloud backup — added for C2 cloud backup feature
+    `ALTER TABLE settings ADD COLUMN google_client_id     TEXT DEFAULT ''`,
+    // Multi-currency display — added for C3 multi-currency feature
+    `ALTER TABLE sale_invoices     ADD COLUMN currency      TEXT NOT NULL DEFAULT 'INR'`,
+    `ALTER TABLE sale_invoices     ADD COLUMN exchange_rate REAL NOT NULL DEFAULT 1.0`,
+    `ALTER TABLE purchase_invoices ADD COLUMN currency      TEXT NOT NULL DEFAULT 'INR'`,
+    `ALTER TABLE purchase_invoices ADD COLUMN exchange_rate REAL NOT NULL DEFAULT 1.0`,
     // Quotations and Delivery Challans — added in migration 0005
     `CREATE TABLE IF NOT EXISTS quotations (id INTEGER PRIMARY KEY AUTOINCREMENT, quotation_no TEXT NOT NULL UNIQUE, customer_id INTEGER REFERENCES customers(id), branch_id INTEGER REFERENCES branches(id), quotation_date TEXT NOT NULL, valid_until TEXT, status TEXT NOT NULL DEFAULT 'draft', subtotal INTEGER NOT NULL DEFAULT 0, discount_type TEXT NOT NULL DEFAULT 'fixed', discount_value INTEGER NOT NULL DEFAULT 0, discount_amount INTEGER NOT NULL DEFAULT 0, tax_amount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, notes TEXT DEFAULT '', converted_to_invoice_id INTEGER REFERENCES sale_invoices(id), created_by INTEGER REFERENCES users(id), deleted_at TEXT, version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
     `CREATE TABLE IF NOT EXISTS quotation_items (id INTEGER PRIMARY KEY AUTOINCREMENT, quotation_id INTEGER NOT NULL REFERENCES quotations(id), product_id INTEGER REFERENCES products(id), product_name TEXT NOT NULL, sku TEXT NOT NULL DEFAULT '', unit TEXT NOT NULL DEFAULT 'pcs', quantity REAL NOT NULL, selling_price INTEGER NOT NULL, discount_amount INTEGER NOT NULL DEFAULT 0, tax_rate INTEGER NOT NULL DEFAULT 0, tax_amount INTEGER NOT NULL DEFAULT 0, line_total INTEGER NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0)`,

@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck } from 'lucide-react'
+import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck, MessageCircle, BellRing, Lock } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, fmtDate, parseAmount, todayISO } from '@tradebook/shared'
@@ -12,6 +12,7 @@ import Modal from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
 import { generateInvoicePdf, generateChallanPdf } from '@/utils/pdfExport'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 // ── Amount-in-words (Indian number system) ────────────────────────────────────
 const _ones: string[] = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
@@ -51,6 +52,7 @@ export default function SaleDetail() {
   const addToast  = useUIStore((s) => s.addToast)
   const invoiceId = parseInt(id ?? '0', 10)
   const utils     = trpc.useUtils()
+  const { payload: licensePay } = useLicense()
 
   const [showPay, setShowPay] = useState(false)
   const [showCancel, setShowCancel] = useState(false)
@@ -98,6 +100,8 @@ export default function SaleDetail() {
         amountPaid:     invoice.amountPaid,
         status:         balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'confirmed',
         notes:          invoice.notes ?? undefined,
+        currency:       (invoice as Record<string, unknown>).currency as string | undefined ?? 'INR',
+        exchangeRate:   (invoice as Record<string, unknown>).exchangeRate as number | undefined ?? 1,
         items:          invoice.items.map((item) => ({
           productName:    item.productName,
           sku:            item.sku,
@@ -124,6 +128,9 @@ export default function SaleDetail() {
         bankAccountNumber:  (settings as Record<string, unknown>)?.bankAccountNumber as string | undefined || undefined,
         bankIfscCode:       (settings as Record<string, unknown>)?.bankIfscCode      as string | undefined || undefined,
         bankBranch:         (settings as Record<string, unknown>)?.bankBranch        as string | undefined || undefined,
+        invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
+        invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
+        invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
       },
       size,
     )
@@ -151,6 +158,48 @@ export default function SaleDetail() {
       })
     } else {
       window.print()
+    }
+  }
+
+  const handleShareWhatsApp = (inv: NonNullable<typeof invoice>, cust: { phone?: string | null; name?: string | null } | undefined) => {
+    const phone   = cust?.phone ?? ''
+    const bal = Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid)
+    const currSym = settings?.currencySymbol ?? 'Rs.'
+    const status  = bal <= 0 ? 'fully paid' : inv.amountPaid > 0 ? `partial (balance ${currSym} ${(bal / 100).toFixed(2)})` : 'unpaid'
+    const biz     = settings?.businessName ? `\n${settings.businessName}` : ''
+    const total   = (inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount) / 100
+    const msg     = `Dear ${cust?.name ?? 'Customer'},\n\nYour invoice *${inv.invoiceNo}* dated ${fmtDate(inv.invoiceDate)} for *${currSym} ${total.toFixed(2)}* is *${status}*.\n\nThank you for your business!${biz}`
+    window.api?.shareWhatsApp(phone, msg)
+  }
+
+  const handleSendSmsReminder = async (inv: NonNullable<typeof invoice>, cust: { phone?: string | null; name?: string | null } | undefined) => {
+    if (!window.api?.sendSms) {
+      addToast({ type: 'error', title: 'SMS not available', message: 'SMS is only available in the desktop app.' })
+      return
+    }
+    const smsApiKey  = (settings as Record<string, unknown>)?.smsApiKey  as string | undefined || ''
+    const smsSenderId = (settings as Record<string, unknown>)?.smsSenderId as string | undefined || 'TRDBOK'
+    const tpl        = (settings as Record<string, unknown>)?.smsTemplate  as string | undefined || 'Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}.'
+    if (!smsApiKey) {
+      addToast({ type: 'error', title: 'SMS not configured', message: 'Add your Fast2SMS API key in Settings → SMS Gateway.' })
+      return
+    }
+    const phone    = cust?.phone ?? ''
+    const bal      = Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid)
+    const currSym  = settings?.currencySymbol ?? 'Rs.'
+    const totalPaisa = inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount
+    const status   = bal <= 0 ? 'paid' : inv.amountPaid > 0 ? 'partially paid' : 'unpaid'
+    const msg      = tpl
+      .replace(/\{\{name\}\}/g,    cust?.name ?? 'Customer')
+      .replace(/\{\{invoice\}\}/g, inv.invoiceNo)
+      .replace(/\{\{amount\}\}/g,  `${currSym} ${(totalPaisa / 100).toFixed(2)}`)
+      .replace(/\{\{status\}\}/g,  status)
+      .replace(/\{\{balance\}\}/g, `${currSym} ${(bal / 100).toFixed(2)}`)
+    const result = await window.api.sendSms({ apiKey: smsApiKey, senderId: smsSenderId, phone, message: msg })
+    if (result.ok) {
+      addToast({ type: 'success', title: 'SMS sent', message: `Reminder sent to ${phone}` })
+    } else {
+      addToast({ type: 'error', title: 'SMS failed', message: result.error ?? 'Unknown error' })
     }
   }
 
@@ -215,18 +264,64 @@ export default function SaleDetail() {
           <p className="text-sm text-slate-400">{fmtDate(invoice.invoiceDate)}</p>
         </div>
         <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
-        <button onClick={() => handleDownloadPdf('a4')} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-          <FileDown size={15} /> A4 PDF
-        </button>
-        <button onClick={() => handleDownloadPdf('a5')} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-          <FileDown size={15} /> A5 PDF
-        </button>
+        {hasFeature(licensePay, 'data-export') ? (
+          <button onClick={() => handleDownloadPdf('a4')} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
+            <FileDown size={15} /> A4 PDF
+          </button>
+        ) : (
+          <button disabled className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="PDF export requires a premium license">
+            <Lock size={15} /> A4 PDF
+          </button>
+        )}
+        {hasFeature(licensePay, 'data-export') ? (
+          <button onClick={() => handleDownloadPdf('a5')} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
+            <FileDown size={15} /> A5 PDF
+          </button>
+        ) : (
+          <button disabled className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="PDF export requires a premium license">
+            <Lock size={15} /> A5 PDF
+          </button>
+        )}
         <button onClick={handleInvoicePrint} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
           <Printer size={15} /> Print
         </button>
         <button onClick={handleThermalPrint} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
           <Receipt size={15} /> Thermal
         </button>
+        {hasFeature(licensePay, 'whatsapp') ? (
+          <button
+            onClick={() => handleShareWhatsApp(invoice, customer)}
+            className="flex items-center gap-2 px-3 py-2 text-sm text-emerald-400 hover:text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/40 rounded-lg border border-emerald-800/50 transition-colors"
+            title="Share invoice via WhatsApp"
+          >
+            <MessageCircle size={15} /> WhatsApp
+          </button>
+        ) : (
+          <button
+            disabled
+            className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg border border-slate-700/50 cursor-not-allowed"
+            title="WhatsApp sharing requires a premium license"
+          >
+            <MessageCircle size={15} /> WhatsApp
+          </button>
+        )}
+        {hasFeature(licensePay, 'sms') ? (
+          <button
+            onClick={() => handleSendSmsReminder(invoice, customer)}
+            className="flex items-center gap-2 px-3 py-2 text-sm text-violet-400 hover:text-violet-300 bg-violet-950/40 hover:bg-violet-900/40 rounded-lg border border-violet-800/50 transition-colors"
+            title="Send SMS payment reminder"
+          >
+            <BellRing size={15} /> SMS
+          </button>
+        ) : (
+          <button
+            disabled
+            className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg border border-slate-700/50 cursor-not-allowed"
+            title="SMS reminders require a premium license"
+          >
+            <BellRing size={15} /> SMS
+          </button>
+        )}
         {existingChallan ? (
           <>
             <button

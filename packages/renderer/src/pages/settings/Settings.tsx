@@ -7,9 +7,10 @@ import {
   FileText, Settings2, CreditCard, Printer, HelpCircle, Info,
   Mail, ExternalLink, BookOpen, Zap, Package, ShoppingCart,
   BarChart3, Receipt, Keyboard, ChevronDown, ChevronRight as ChevronRightIcon,
-  Key,
+  Key, Lock, MessageSquare, Palette, Cloud,
 } from 'lucide-react'
 import { trpc }     from '@/trpc'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 import { useUIStore } from '@/stores/ui.store'
 import Spinner from '@/components/ui/Spinner'
 import i18n from '@/i18n'
@@ -18,6 +19,7 @@ import UsersPanel     from './Users'
 import AuditLogPanel  from './AuditLog'
 import BackupPanel    from './Backup'
 import LicensePanel   from './License'
+import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import AppLogo from '@/components/ui/AppLogo'
 
 const settingsSchema = z.object({
@@ -47,16 +49,32 @@ const settingsSchema = z.object({
   autoBackupInterval: z.number().int().min(1).max(365).default(7),
   theme:              z.enum(['light', 'dark', 'system']).default('dark'),
   language:           z.enum(['en', 'hi', 'ur', 'ar']).default('en'),
+  // SMS gateway
+  smsApiKey:          z.string().max(200).default(''),
+  smsSenderId:        z.string().max(20).default(''),
+  smsTemplate:        z.string().max(500).default(''),
+  // Invoice template customisation
+  invoiceTemplate:    z.enum(['classic', 'modern', 'minimal']).default('classic'),
+  invoiceAccentColor: z.string().regex(/^#[0-9a-f]{6}$/i).default('#8B7355'),
+  invoiceFont:        z.enum(['helvetica', 'courier', 'times']).default('helvetica'),
+  // Google Drive cloud backup
+  googleClientId:     z.string().max(300).default(''),
 })
 type SettingsForm = z.infer<typeof settingsSchema>
 
-type Section = 'business' | 'invoicing' | 'preferences' | 'printers' | 'branches' | 'users' | 'audit-log' | 'backup' | 'help' | 'about' | 'license'
+type Section = 'business' | 'invoicing' | 'preferences' | 'printers' | 'sms' | 'templates' | 'cloud-backup' | 'branches' | 'users' | 'audit-log' | 'backup' | 'help' | 'about' | 'license'
 
 const NAV_SETTINGS = [
-  { id: 'business'    as Section, icon: Building2,  label: 'Business Profile'  },
-  { id: 'invoicing'   as Section, icon: FileText,    label: 'Invoice Settings'  },
-  { id: 'preferences' as Section, icon: Settings2,   label: 'Preferences'       },
-  { id: 'printers'    as Section, icon: Printer,     label: 'Printers'          },
+  { id: 'business'    as Section, icon: Building2,    label: 'Business Profile'  },
+  { id: 'invoicing'   as Section, icon: FileText,     label: 'Invoice Settings'  },
+  { id: 'preferences' as Section, icon: Settings2,    label: 'Preferences'       },
+  { id: 'printers'    as Section, icon: Printer,      label: 'Printers'          },
+]
+
+const NAV_PREMIUM: { id: Section; icon: React.ElementType; label: string; featureId: string }[] = [
+  { id: 'sms'          as Section, icon: MessageSquare, label: 'SMS Gateway',       featureId: 'sms'          },
+  { id: 'templates'    as Section, icon: Palette,       label: 'Invoice Templates', featureId: 'templates'    },
+  { id: 'cloud-backup' as Section, icon: Cloud,         label: 'Cloud Backup',      featureId: 'cloud-backup' },
 ]
 
 const NAV_MANAGEMENT = [
@@ -72,12 +90,13 @@ const NAV_SUPPORT = [
   { id: 'license' as Section, icon: Key,        label: 'License'       },
 ]
 
-const FORM_SECTIONS: Section[] = ['business', 'invoicing', 'preferences']
+const FORM_SECTIONS: Section[] = ['business', 'invoicing', 'preferences', 'sms', 'templates', 'cloud-backup']
 
 export default function Settings() {
   const addToast       = useUIStore((s) => s.addToast)
   const setTheme       = useUIStore((s) => s.setTheme)
   const currentTheme   = useUIStore((s) => s.theme)
+  const { payload: licensePay } = useLicense()
   const [section, setSection]         = useState<Section>('business')
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -126,7 +145,16 @@ export default function Settings() {
         businessPhone:      data.businessPhone      ?? '',
         businessEmail:      data.businessEmail      ?? '',
         businessTaxId:      data.businessTaxId      ?? '',
-        businessLogoBase64: data.businessLogoBase64 ?? undefined,        udyamNumber:        (data as Record<string, unknown>).udyamNumber as string ?? '',        bankName:           (data as Record<string, unknown>).bankName           as string ?? '',
+        businessLogoBase64: data.businessLogoBase64 ?? undefined,
+        udyamNumber:        (data as Record<string, unknown>).udyamNumber as string ?? '',
+        smsApiKey:          (data as Record<string, unknown>).smsApiKey          as string ?? '',
+        smsSenderId:        (data as Record<string, unknown>).smsSenderId        as string ?? '',
+        smsTemplate:        (data as Record<string, unknown>).smsTemplate        as string ?? '',
+        invoiceTemplate:    ((data as Record<string, unknown>).invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined) ?? 'classic',
+        invoiceAccentColor: ((data as Record<string, unknown>).invoiceAccentColor as string | undefined) ?? '#8B7355',
+        invoiceFont:        ((data as Record<string, unknown>).invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined) ?? 'helvetica',
+        googleClientId:     ((data as Record<string, unknown>).googleClientId     as string | undefined) ?? '',
+        bankName:           (data as Record<string, unknown>).bankName           as string ?? '',
         bankAccountNumber:  (data as Record<string, unknown>).bankAccountNumber  as string ?? '',
         bankIfscCode:       (data as Record<string, unknown>).bankIfscCode       as string ?? '',
         bankBranch:         (data as Record<string, unknown>).bankBranch         as string ?? '',
@@ -189,6 +217,29 @@ export default function Settings() {
             {label}
           </button>
         ))}
+
+        <div className="my-2 mx-4 border-t border-slate-800" />
+        <p className="px-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-500 uppercase flex items-center gap-1.5">
+          <Zap size={9} className="text-amber-400" /> Premium
+        </p>
+        {NAV_PREMIUM.map(({ id, icon: Icon, label, featureId }) => {
+          const isFeatureLicensed = hasFeature(licensePay, featureId)
+          return (
+            <button
+              key={id}
+              onClick={() => setSection(id)}
+              className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
+                section === id
+                  ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <Icon size={15} />
+              <span className="flex-1 text-left">{label}</span>
+              {!isFeatureLicensed && <Lock size={10} className="text-amber-500 shrink-0" />}
+            </button>
+          )
+        })}
 
         <div className="my-2 mx-4 border-t border-slate-800" />
         <p className="px-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-500 uppercase">Management</p>
@@ -457,6 +508,124 @@ export default function Settings() {
               </div>
             )}
 
+            {/* ── SMS Gateway ──────────────────────────────────────────── */}
+            {section === 'sms' && (
+              <div className="space-y-5">
+                <SectionHeader title="SMS Gateway" subtitle="Configure Fast2SMS to send payment reminders directly from TradeBook." />
+                {!hasFeature(licensePay, 'sms') ? (
+                  <PremiumGatePanel featureName="SMS Reminders" featureId="sms" price="₹499" onActivate={() => setSection('license')} />
+                ) : (<>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Fast2SMS Credentials</p>
+                  <Field label="API Key (Fast2SMS Dev Auth Key)">
+                    <input {...register('smsApiKey')} type="password" autoComplete="off" className="input w-full font-mono text-sm" placeholder="Paste your Fast2SMS authorization key" />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label="Sender ID">
+                      <input {...register('smsSenderId')} className="input w-full" placeholder="TRDBOK" maxLength={6} />
+                    </Field>
+                    <div className="text-xs text-slate-500 pt-5">DLT-registered 6-char sender ID</div>
+                  </div>
+                  <Field label="Message Template">
+                    <textarea {...register('smsTemplate')} rows={3} className="input w-full resize-none text-sm font-mono" placeholder="Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}." />
+                    <p className="text-[11px] text-slate-500 mt-1">Placeholders: {'{{name}}'}, {'{{invoice}}'}, {'{{amount}}'}, {'{{status}}'}, {'{{balance}}'}</p>
+                  </Field>
+                </div>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 text-xs text-slate-400 space-y-1">
+                  <p className="font-semibold text-slate-300">How to get your Fast2SMS API key:</p>
+                  <ol className="list-decimal list-inside space-y-1 text-slate-500">
+                    <li>Sign up at fast2sms.com</li>
+                    <li>Go to Dev API → API Documentation</li>
+                    <li>Copy your authorization key</li>
+                    <li>Register a DLT template with your telecom provider</li>
+                    <li>Enter the key and sender ID above, then Save Changes</li>
+                  </ol>
+                </div>
+                </>)}
+              </div>
+            )}
+
+            {/* ── Invoice Templates ──────────────────────────────────────── */}
+            {section === 'templates' && (
+              <div className="space-y-5">
+                <SectionHeader title="Invoice Templates" subtitle="Choose the look and feel of your printed and PDF invoices." />
+                {!hasFeature(licensePay, 'templates') ? (
+                  <PremiumGatePanel featureName="Custom Invoice Templates" featureId="templates" price="₹699" onActivate={() => setSection('license')} />
+                ) : (<>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Template Style</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {([
+                      { id: 'classic', label: 'Classic', desc: 'Warm brown borders, traditional layout', preview: 'bg-amber-900/20 border-amber-700' },
+                      { id: 'modern',  label: 'Modern',  desc: 'Blue accent, clean professional style',  preview: 'bg-blue-900/20 border-blue-700' },
+                      { id: 'minimal', label: 'Minimal', desc: 'Grey lines, distraction-free layout',    preview: 'bg-slate-800 border-slate-600' },
+                    ] as const).map((t) => (
+                      <label key={t.id} className={`relative cursor-pointer rounded-xl border-2 p-4 transition-all ${watch('invoiceTemplate') === t.id ? 'border-indigo-500 bg-indigo-900/20' : 'border-slate-700 hover:border-slate-600'}`}>
+                        <input {...register('invoiceTemplate')} type="radio" value={t.id} className="sr-only" />
+                        <div className={`h-20 rounded-lg border-2 ${t.preview} mb-3 flex flex-col gap-1.5 p-2`}>
+                          <div className="h-2 w-1/2 rounded bg-current opacity-40" />
+                          <div className="h-1 w-3/4 rounded bg-current opacity-20" />
+                          <div className="h-1 w-2/3 rounded bg-current opacity-20" />
+                          <div className="mt-auto h-1.5 w-full rounded bg-current opacity-30" />
+                        </div>
+                        <p className="text-sm font-semibold text-white">{t.label}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">{t.desc}</p>
+                        {watch('invoiceTemplate') === t.id && (
+                          <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-indigo-500 flex items-center justify-center">
+                            <svg className="w-2.5 h-2.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" /></svg>
+                          </div>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Accent Color &amp; Font</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label="Accent Color">
+                      <div className="flex items-center gap-2">
+                        <input {...register('invoiceAccentColor')} type="color" className="w-10 h-10 rounded cursor-pointer border border-slate-700 bg-transparent" />
+                        <input {...register('invoiceAccentColor')} type="text" className="input flex-1 font-mono text-sm" placeholder="#8B7355" maxLength={7} />
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">Used for borders and header strips (Classic template)</p>
+                    </Field>
+                    <Field label="Font Family">
+                      <select {...register('invoiceFont')} className="input w-full">
+                        <option value="helvetica">Helvetica (Sans-serif) — Default</option>
+                        <option value="times">Times (Serif)</option>
+                        <option value="courier">Courier (Monospace)</option>
+                      </select>
+                    </Field>
+                  </div>
+                </div>
+                </>)}
+              </div>
+            )}
+
+            {/* ── Cloud Backup ───────────────────────────────────────────── */}
+            {section === 'cloud-backup' && (
+              <div className="space-y-5">
+                <SectionHeader title="Cloud Backup (Google Drive)" subtitle="Automatically back up your database to Google Drive. Requires your own Google Cloud OAuth client." />
+                {!hasFeature(licensePay, 'cloud-backup') ? (
+                  <PremiumGatePanel featureName="Cloud Backup" featureId="cloud-backup" price="₹799" onActivate={() => setSection('license')} />
+                ) : (<>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Google OAuth Client</p>
+                  <Field label="Google Client ID">
+                    <input {...register('googleClientId')} className="input w-full font-mono text-sm" placeholder="123456789-abc.apps.googleusercontent.com" />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Create an OAuth 2.0 Client ID in{' '}
+                      <a href="#" onClick={(e) => { e.preventDefault(); window.api?.shareWhatsApp('', '') }} className="text-indigo-400 hover:underline">Google Cloud Console</a>{' '}
+                      → APIs &amp; Services → Credentials → Create Credentials → OAuth client ID → Desktop app.
+                      Add <code className="font-mono bg-slate-700 px-1 rounded">http://127.0.0.1</code> to authorized redirect URIs.
+                    </p>
+                  </Field>
+                </div>
+                <p className="text-xs text-slate-500">Save your Client ID above before connecting. The refresh token is encrypted and stored locally — never sent to TradeBook servers.</p>
+                </>)}
+              </div>
+            )}
+
             {/* ── Preferences ───────────────────────────────────────────── */}
             {section === 'preferences' && (
               <div className="space-y-5">
@@ -525,6 +694,30 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle: string })
     <div>
       <h3 className="text-base font-semibold text-white">{title}</h3>
       <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+    </div>
+  )
+}
+
+function PremiumGatePanel({ featureName, featureId, price, onActivate }: {
+  featureName: string; featureId: string; price: string; onActivate: () => void
+}) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-8 px-6 rounded-xl border border-amber-500/25 bg-amber-500/5 text-center">
+      <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/25 flex items-center justify-center">
+        <Lock size={22} className="text-amber-400" />
+      </div>
+      <div className="space-y-1">
+        <p className="font-semibold text-white">{featureName}</p>
+        <p className="text-sm text-slate-400">This feature requires a premium license ({price} one-time, no subscription).</p>
+        <p className="text-xs text-slate-500 font-mono">feature: {featureId}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onActivate}
+        className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-amber-300 border border-amber-500/30 rounded-lg hover:bg-amber-500/10 transition-colors"
+      >
+        <Key size={14} /> Activate License
+      </button>
     </div>
   )
 }
@@ -610,6 +803,23 @@ const HELP_TOPICS = [
       'Enable automatic backups in Preferences (daily/weekly).',
       'Manage user roles and permissions under Settings → Users.',
       'All actions are logged in Settings → Audit Log.',
+    ],
+  },
+  {
+    icon: Zap,
+    title: 'Premium Features & License',
+    color: 'text-amber-400',
+    bg: 'bg-amber-500/10 border-amber-500/20',
+    items: [
+      'Go to Settings → License to activate a premium license key.',
+      'Premium features are grouped under the ⚡ Premium section in Settings.',
+      'SMS Reminders: Configure Fast2SMS under Settings → Premium → SMS Gateway.',
+      'Invoice Templates: Customise invoice layout, colours, and font under Premium → Invoice Templates.',
+      'Cloud Backup: Connect your own Google Drive for encrypted backups under Premium → Cloud Backup.',
+      'Multi-currency: Select a foreign currency when creating a sale or purchase invoice.',
+      'Analytics: Unlock the full Reports → Overview dashboard with charts and KPIs.',
+      'GST Filing: Inventory Valuation and Tax report tabs require the gst-filing license.',
+      'A feature lock icon (🔒) on a sidebar item means the feature is not yet activated.',
     ],
   },
 ]

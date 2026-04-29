@@ -17,6 +17,10 @@ export function downloadCsv(data: Record<string, unknown>[], filename: string): 
   const a    = document.createElement('a')
   a.href     = url
   a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`
+  // Must be in the DOM for Chromium/Electron to trigger the download.
+  document.body.appendChild(a)
   a.click()
-  URL.revokeObjectURL(url)
+  document.body.removeChild(a)
+  // Revoke after a tick so the browser has time to start the download.
+  setTimeout(() => URL.revokeObjectURL(url), 200)
 }

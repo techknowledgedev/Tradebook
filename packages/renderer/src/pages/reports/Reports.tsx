@@ -4,27 +4,31 @@ import {
   CartesianGrid, Tooltip, ResponsiveContainer, Legend,
   PieChart, Pie, Cell,
 } from 'recharts'
-import { Download, FileDown, ArrowUpDown } from 'lucide-react'
+import { Download, FileDown, ArrowUpDown, Lock } from 'lucide-react'
 import { trpc }     from '@/trpc'
 import { formatCurrency, todayISO, firstDayOfMonth, fmtDate } from '@tradebook/shared'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
+import { useUIStore } from '@/stores/ui.store'
 import Spinner from '@/components/ui/Spinner'
+import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import Badge, { statusVariant } from '@/components/ui/Badge'
 import { downloadCsv } from '@/utils/csvExport'
 import { generateReportPdf } from '@/utils/pdfExport'
 
-type Tab = 'overview' | 'pl' | 'sales' | 'purchases' | 'aging' | 'inventory' | 'tax' | 'expenses' | 'cash' | 'balance'
+type Tab = 'overview' | 'pl' | 'sales' | 'purchases' | 'aging' | 'inventory' | 'tax' | 'expenses' | 'cash' | 'balance' | 'gst-filing'
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'overview',   label: 'Overview'       },
-  { id: 'pl',         label: 'P & L'          },
-  { id: 'sales',      label: 'Sales'          },
-  { id: 'purchases',  label: 'Purchases'      },
-  { id: 'aging',      label: 'Aging'          },
-  { id: 'inventory',  label: 'Inventory'      },
-  { id: 'tax',        label: 'Tax'            },
-  { id: 'expenses',   label: 'Expenses'       },
-  { id: 'cash',       label: 'Daily Cash'     },
-  { id: 'balance',    label: 'Balance Sheet'  },
+  { id: 'overview',    label: 'Overview'       },
+  { id: 'pl',          label: 'P & L'          },
+  { id: 'sales',       label: 'Sales'          },
+  { id: 'purchases',   label: 'Purchases'      },
+  { id: 'aging',       label: 'Aging'          },
+  { id: 'inventory',   label: 'Inventory'      },
+  { id: 'tax',         label: 'Tax'            },
+  { id: 'gst-filing',  label: 'GST Filing'     },
+  { id: 'expenses',    label: 'Expenses'       },
+  { id: 'cash',        label: 'Daily Cash'     },
+  { id: 'balance',     label: 'Balance Sheet'  },
 ]
 
 function KpiCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -50,12 +54,15 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
 }
 
 function OverviewTab() {
+  const { payload: licensePay } = useLicense()
+  const isUnlocked = hasFeature(licensePay, 'analytics')
   const [dateFrom] = useState(firstDayOfMonth())
   const [dateTo]   = useState(todayISO())
-  const { data: dash, isLoading: loadingDash }       = trpc.reports.dashboard.useQuery({ from: dateFrom, to: dateTo })
-  const { data: trend, isLoading: loadingTrend }     = trpc.reports.salesTrend.useQuery({ from: dateFrom, to: dateTo })
-  const { data: topProds, isLoading: loadingTop }    = trpc.reports.topProducts.useQuery({ from: dateFrom, to: dateTo, limit: 8 })
+  const { data: dash, isLoading: loadingDash }    = trpc.reports.dashboard.useQuery({ from: dateFrom, to: dateTo }, { enabled: isUnlocked })
+  const { data: trend, isLoading: loadingTrend }  = trpc.reports.salesTrend.useQuery({ from: dateFrom, to: dateTo }, { enabled: isUnlocked })
+  const { data: topProds, isLoading: loadingTop } = trpc.reports.topProducts.useQuery({ from: dateFrom, to: dateTo, limit: 8 }, { enabled: isUnlocked })
 
+  if (!isUnlocked) return <UpgradePrompt featureName="Advanced Analytics" featureId="analytics" price="₹999" variant="card" />
   if (loadingDash) return <div className="flex justify-center py-12"><Spinner /></div>
 
   return (
@@ -111,6 +118,8 @@ function OverviewTab() {
 }
 
 function SalesTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
   const { data, isLoading } = trpc.saleInvoices.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'invoiceDate', sortDir: 'desc' })
@@ -177,11 +186,11 @@ function SalesTab() {
             Revenue: <span className="text-white font-medium">{formatCurrency(totalRevenue, 'Rs.')}</span>
             {totalBalance > 0 && <span className="ml-3 text-amber-400">Outstanding: {formatCurrency(totalBalance, 'Rs.')}</span>}
           </span>
-          <button onClick={handleCsvExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40">
-            <Download className="w-3 h-3" /> CSV
+          <button onClick={hasFeature(licensePay,'data-export') ? handleCsvExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
-          <button onClick={handlePdfExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-            <FileDown className="w-3 h-3" /> PDF
+          <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
           </button>
         </div>
       </div>
@@ -257,6 +266,8 @@ function SalesTab() {
 }
 
 function PurchasesTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
   const { data, isLoading } = trpc.purchaseInvoices.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'invoiceDate', sortDir: 'desc' })
@@ -314,11 +325,11 @@ function PurchasesTab() {
             Total: <span className="text-white font-medium">{formatCurrency(totalCost, 'Rs.')}</span>
             {totalBalance > 0 && <span className="ml-3 text-amber-400">Payable: {formatCurrency(totalBalance, 'Rs.')}</span>}
           </span>
-          <button onClick={handleCsvExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40">
-            <Download className="w-3 h-3" /> CSV
+          <button onClick={hasFeature(licensePay,'data-export') ? handleCsvExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
-          <button onClick={handlePdfExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-            <FileDown className="w-3 h-3" /> PDF
+          <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
           </button>
         </div>
       </div>
@@ -360,6 +371,8 @@ function PurchasesTab() {
 }
 
 function ExpensesTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
   const { data: cats = [] } = trpc.expenses.categories.list.useQuery()
@@ -402,11 +415,11 @@ function ExpensesTab() {
         <DateFilter from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
         <div className="ml-auto flex items-center gap-3">
           <span className="text-sm text-slate-400">Total: <span className="text-white font-medium">{formatCurrency(total, 'Rs.')}</span></span>
-          <button onClick={handleExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40">
-            <Download className="w-3 h-3" /> CSV
+          <button onClick={hasFeature(licensePay,'data-export') ? handleExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
-          <button onClick={handlePdfExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-            <FileDown className="w-3 h-3" /> PDF
+          <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
           </button>
         </div>
       </div>
@@ -467,6 +480,8 @@ function ExpensesTab() {
 }
 
 function PLTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
   const { data, isLoading } = trpc.reports.profitAndLoss.useQuery({ from: dateFrom, to: dateTo })
@@ -517,11 +532,11 @@ function PLTab() {
         {data && <span className="text-xs text-slate-500 ml-auto">{data.invoiceCount} invoices</span>}
         {data && (
           <>
-            <button onClick={() => downloadCsv([{ revenue: data.revenue / 100, cogs: data.cogs / 100, grossProfit: data.grossProfit / 100, totalExpenses: data.totalExpenses / 100, netProfit: data.netProfit / 100 }], `pl-${dateFrom}-${dateTo}`)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
-              <Download className="w-3 h-3" /> CSV
+            <button onClick={hasFeature(licensePay,'data-export') ? () => downloadCsv([{ revenue: data.revenue / 100, cogs: data.cogs / 100, grossProfit: data.grossProfit / 100, totalExpenses: data.totalExpenses / 100, netProfit: data.netProfit / 100 }], `pl-${dateFrom}-${dateTo}`) : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+              {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
             </button>
-            <button onClick={handlePdfExport} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white">
-              <FileDown className="w-3 h-3" /> PDF
+            <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+              {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
             </button>
           </>
         )}
@@ -671,7 +686,10 @@ function AgingTab() {
 
 // ─── Inventory Tab ────────────────────────────────────────────────────────────
 function InventoryTab() {
-  const { data = [], isLoading } = trpc.reports.inventoryValuation.useQuery()
+  const { payload: licensePay } = useLicense()
+  const isUnlocked = hasFeature(licensePay, 'gst-filing')
+  const addToast = useUIStore((s) => s.addToast)
+  const { data = [], isLoading } = trpc.reports.inventoryValuation.useQuery(undefined, { enabled: isUnlocked })
   const { data: bizSettings } = trpc.settings.get.useQuery()
   const [filter, setFilter] = useState<'all' | 'lowstock'>('all')
   const [sortCol, setSortCol] = useState<'productName' | 'quantity' | 'costPrice' | 'stockValue' | 'retailValue'>('productName')
@@ -733,6 +751,8 @@ function InventoryTab() {
     catMap.set(k, { cost: curr.cost + r.stockValue, retail: curr.retail + r.retailValue, items: curr.items + 1 })
   }
 
+  if (!isUnlocked) return <UpgradePrompt featureName="Inventory Valuation" featureId="gst-filing" price="₹999" variant="card" />
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3">
@@ -746,11 +766,11 @@ function InventoryTab() {
         <div className="ml-auto flex items-center gap-4">
           <span className="text-sm text-slate-400">Cost Value: <span className="text-white font-bold tabular-nums">{formatCurrency(totalCost, 'Rs.')}</span></span>
           <span className="text-sm text-slate-400">Retail Value: <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(totalRetail, 'Rs.')}</span></span>
-          <button onClick={() => downloadCsv(data.map((r) => ({ sku: r.sku, name: r.productName, qty: r.quantity, unit: r.unit, costPrice: r.costPrice / 100, stockValue: r.stockValue / 100, retailValue: r.retailValue / 100, lowStock: r.isLowStock })), 'inventory-valuation')} disabled={data.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40">
-            <Download className="w-3 h-3" /> CSV
+          <button onClick={hasFeature(licensePay,'data-export') ? () => downloadCsv(data.map((r) => ({ sku: r.sku, name: r.productName, qty: r.quantity, unit: r.unit, costPrice: r.costPrice / 100, stockValue: r.stockValue / 100, retailValue: r.retailValue / 100, lowStock: r.isLowStock })), 'inventory-valuation') : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={data.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
-          <button onClick={handlePdfExport} disabled={rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-            <FileDown className="w-3 h-3" /> PDF
+          <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
           </button>
         </div>
       </div>
@@ -807,9 +827,12 @@ function InventoryTab() {
 
 // ─── Tax Tab ──────────────────────────────────────────────────────────────────
 function TaxTab() {
+  const { payload: licensePay } = useLicense()
+  const isUnlocked = hasFeature(licensePay, 'gst-filing')
+  const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
-  const { data, isLoading } = trpc.reports.taxCollected.useQuery({ from: dateFrom, to: dateTo })
+  const { data, isLoading } = trpc.reports.taxCollected.useQuery({ from: dateFrom, to: dateTo }, { enabled: isUnlocked })
   const { data: bizSettings } = trpc.settings.get.useQuery()
   const sym = bizSettings?.currencySymbol ?? 'Rs.'
 
@@ -843,6 +866,8 @@ function TaxTab() {
     )
   }
 
+  if (!isUnlocked) return <UpgradePrompt featureName="Tax Report" featureId="gst-filing" price="₹999" variant="card" />
+
   return (
     <div className="space-y-5">
       <div className="flex gap-3 items-center">
@@ -851,11 +876,11 @@ function TaxTab() {
           <div className="ml-auto flex items-center gap-4">
             <span className="text-sm text-slate-400">Taxable Sales: <span className="text-white font-bold tabular-nums">{formatCurrency(data.totalSales, 'Rs.')}</span></span>
             <span className="text-sm text-slate-400">Tax Collected: <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(data.totalTax, 'Rs.')}</span></span>
-            <button onClick={() => downloadCsv(data.rows.map((r) => ({ product: r.productName, sku: r.sku, taxRate: (r.taxRate / 100).toFixed(1) + '%', qty: r.qty, sales: r.lineTotal / 100, tax: r.taxAmount / 100 })), `tax-${dateFrom}-${dateTo}`)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
-              <Download className="w-3 h-3" /> CSV
+            <button onClick={hasFeature(licensePay,'data-export') ? () => downloadCsv(data.rows.map((r) => ({ product: r.productName, sku: r.sku, taxRate: (r.taxRate / 100).toFixed(1) + '%', qty: r.qty, sales: r.lineTotal / 100, tax: r.taxAmount / 100 })), `tax-${dateFrom}-${dateTo}`) : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+              {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
             </button>
-            <button onClick={handlePdfExport} disabled={data.rows.length === 0} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-              <FileDown className="w-3 h-3" /> PDF
+            <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={data.rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+              {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
             </button>
           </div>
         )}
@@ -905,6 +930,8 @@ function TaxTab() {
 
 // ─── Daily Cash Tab ──────────────────────────────────────────────────────────
 function DailyCashTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
   const [date, setDate] = useState(todayISO())
   const { data, isLoading } = trpc.reports.dailyCash.useQuery({ date })
   const { data: bizSettings } = trpc.settings.get.useQuery()
@@ -975,11 +1002,11 @@ function DailyCashTab() {
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input text-xs" />
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <button onClick={handleExport} disabled={!data} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40">
-            <Download className="w-3 h-3" /> CSV
+          <button onClick={hasFeature(licensePay,'data-export') ? handleExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
-          <button onClick={handlePdfExport} disabled={!data} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-            <FileDown className="w-3 h-3" /> PDF
+          <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
           </button>
         </div>
       </div>
@@ -1071,6 +1098,8 @@ function DailyCashTab() {
 
 // ─── Balance Sheet Tab ────────────────────────────────────────────────────────
 function BalanceSheetTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
   const { data, isLoading } = trpc.reports.balanceSheet.useQuery()
   const { data: bizSettings } = trpc.settings.get.useQuery()
   const sym = bizSettings?.currencySymbol ?? 'Rs.'
@@ -1124,11 +1153,11 @@ function BalanceSheetTab() {
       <div className="flex items-center">
         <h3 className="text-sm font-semibold text-slate-300">Balance Sheet (Current Snapshot)</h3>
         <div className="ml-auto flex items-center gap-2">
-          <button onClick={handleExport} disabled={!data} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40">
-            <Download className="w-3 h-3" /> CSV
+          <button onClick={hasFeature(licensePay,'data-export') ? handleExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
-          <button onClick={handlePdfExport} disabled={!data} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40">
-            <FileDown className="w-3 h-3" /> PDF
+          <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown className="w-3 h-3" /> : <Lock className="w-3 h-3" />} PDF
           </button>
         </div>
       </div>
@@ -1248,6 +1277,187 @@ function SimpleInvoiceTable({ rows, loading }: { rows: InvoiceRow[]; loading: bo
 }
 
 // --- Main component ---
+// ── GST Filing Tab ──────────────────────────────────────────────────────────
+
+function GstFilingTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
+  const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
+  const [dateTo,   setDateTo]   = useState(todayISO())
+
+  const { data, isLoading, error } = trpc.reports.gstr1Export.useQuery({ from: dateFrom, to: dateTo })
+
+  const downloadJson = () => {
+    if (!data) return
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = `GSTR1_${dateFrom}_${dateTo}.json`
+    document.body.appendChild(a); a.click(); document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 200)
+  }
+
+  const downloadB2bCsv = () => {
+    if (!data) return
+    downloadCsv(
+      data.b2b.map((r) => ({
+        'Invoice No':     r.invoiceNo,
+        'Invoice Date':   r.invoiceDate,
+        'Customer Name':  r.customerName,
+        'GSTIN':          r.gstin,
+        'Taxable Value':  (r.taxableValue / 100).toFixed(2),
+        'Tax Amount':     (r.taxAmount / 100).toFixed(2),
+        'Invoice Value':  (r.invoiceValue / 100).toFixed(2),
+      })),
+      `GSTR1_B2B_${dateFrom}_${dateTo}`,
+    )
+  }
+
+  const downloadHsnCsv = () => {
+    if (!data) return
+    downloadCsv(
+      data.hsnSummary.map((r) => ({
+        'HSN Code':       r.hsnCode,
+        'Tax Rate (%)':   (r.taxRate / 100).toFixed(0),
+        'Total Qty':      r.totalQty.toFixed(2),
+        'Taxable Value':  (r.taxableValue / 100).toFixed(2),
+        'CGST':           (r.cgst / 100).toFixed(2),
+        'SGST':           (r.sgst / 100).toFixed(2),
+        'Total Tax':      (r.totalTax / 100).toFixed(2),
+        'Invoice Value':  (r.totalValue / 100).toFixed(2),
+      })),
+      `GSTR1_HSN_${dateFrom}_${dateTo}`,
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Date range + export controls */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">From</label>
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input" />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">To</label>
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input" />
+        </div>
+        <div className="flex gap-2 ml-auto">
+          <button onClick={hasFeature(licensePay,'data-export') ? downloadB2bCsv : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data || data.b2b.length === 0} className={`flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg disabled:opacity-40 transition-colors border border-slate-700 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download size={14} /> : <Lock size={14} />} B2B CSV
+          </button>
+          <button onClick={hasFeature(licensePay,'data-export') ? downloadHsnCsv : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data || data.hsnSummary.length === 0} className={`flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg disabled:opacity-40 transition-colors border border-slate-700 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <Download size={14} /> : <Lock size={14} />} HSN CSV
+          </button>
+          <button onClick={hasFeature(licensePay,'data-export') ? downloadJson : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={!data} className={`flex items-center gap-2 px-3 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg disabled:opacity-40 transition-colors ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            {hasFeature(licensePay,'data-export') ? <FileDown size={14} /> : <Lock size={14} />} Export JSON
+          </button>
+        </div>
+      </div>
+
+      {isLoading && <div className="flex justify-center py-16"><Spinner /></div>}
+      {error && <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg px-4 py-3 text-sm text-amber-300">{error.message}</div>}
+
+      {data && !isLoading && (
+        <div className="space-y-6">
+          {/* Summary */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <KpiCard label="Total Invoices"   value={String(data.summary.invoiceCount)} />
+            <KpiCard label="Taxable Value"    value={formatCurrency(data.summary.totalTaxable, 'Rs.')} />
+            <KpiCard label="Total GST"        value={formatCurrency(data.summary.totalTax, 'Rs.')} />
+            <KpiCard label="Invoice Value"    value={formatCurrency(data.summary.totalValue, 'Rs.')} />
+          </div>
+
+          {/* B2B Invoices */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-300">B2B Invoices ({data.b2b.length})</h3>
+              <p className="text-xs text-slate-500">Customers with GSTIN</p>
+            </div>
+            {data.b2b.length === 0 ? (
+              <div className="text-center py-8 text-sm text-slate-500">No B2B invoices in this period</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-slate-800">
+                    <tr>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Invoice No</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Date</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Customer</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">GSTIN</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Tax</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {data.b2b.map((r) => (
+                      <tr key={r.invoiceNo} className="hover:bg-slate-800/50">
+                        <td className="px-4 py-2 text-white font-medium">{r.invoiceNo}</td>
+                        <td className="px-4 py-2 text-slate-300">{fmtDate(r.invoiceDate)}</td>
+                        <td className="px-4 py-2 text-slate-300">{r.customerName}</td>
+                        <td className="px-4 py-2 text-slate-400 font-mono text-xs">{r.gstin}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.taxAmount, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(r.invoiceValue, 'Rs.')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* HSN Summary */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-800">
+              <h3 className="text-sm font-semibold text-slate-300">HSN Summary</h3>
+            </div>
+            {data.hsnSummary.length === 0 ? (
+              <div className="text-center py-8 text-sm text-slate-500">No HSN data in this period</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-slate-800">
+                    <tr>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">HSN Code</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Tax Rate</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Qty</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">CGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">SGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Total Tax</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {data.hsnSummary.map((r) => (
+                      <tr key={`${r.hsnCode}-${r.taxRate}`} className="hover:bg-slate-800/50">
+                        <td className="px-4 py-2 text-white font-mono">{r.hsnCode}</td>
+                        <td className="px-4 py-2 text-right text-slate-300">{(r.taxRate / 100).toFixed(0)}%</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{r.totalQty.toFixed(2)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.cgst, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.sgst, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(r.totalTax, 'Rs.')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* B2C summary */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl px-5 py-4">
+            <h3 className="text-sm font-semibold text-slate-300 mb-1">B2C Summary</h3>
+            <p className="text-xs text-slate-500">{data.b2c.length} invoices to unregistered customers &nbsp;·&nbsp; Taxable: {formatCurrency(data.b2c.reduce((s, r) => s + r.taxableValue, 0), 'Rs.')} &nbsp;·&nbsp; Tax: {formatCurrency(data.b2c.reduce((s, r) => s + r.taxAmount, 0), 'Rs.')}</p>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Reports() {
   const [tab, setTab] = useState<Tab>('overview')
 
@@ -1268,16 +1478,17 @@ export default function Reports() {
         </div>
       </div>
 
-      {tab === 'overview'   && <OverviewTab />}
-      {tab === 'pl'         && <PLTab />}
-      {tab === 'sales'      && <SalesTab />}
-      {tab === 'purchases'  && <PurchasesTab />}
-      {tab === 'aging'      && <AgingTab />}
-      {tab === 'inventory'  && <InventoryTab />}
-      {tab === 'tax'        && <TaxTab />}
-      {tab === 'expenses'   && <ExpensesTab />}
-      {tab === 'cash'       && <DailyCashTab />}
-      {tab === 'balance'    && <BalanceSheetTab />}
+      {tab === 'overview'    && <OverviewTab />}
+      {tab === 'pl'          && <PLTab />}
+      {tab === 'sales'       && <SalesTab />}
+      {tab === 'purchases'   && <PurchasesTab />}
+      {tab === 'aging'       && <AgingTab />}
+      {tab === 'inventory'   && <InventoryTab />}
+      {tab === 'tax'         && <TaxTab />}
+      {tab === 'gst-filing'  && <GstFilingTab />}
+      {tab === 'expenses'    && <ExpensesTab />}
+      {tab === 'cash'        && <DailyCashTab />}
+      {tab === 'balance'     && <BalanceSheetTab />}
     </div>
   )
 }

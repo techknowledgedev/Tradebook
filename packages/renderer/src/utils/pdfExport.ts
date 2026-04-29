@@ -60,6 +60,9 @@ export interface InvoicePdfData {
   status:          string
   notes?:          string
   items:           InvoiceLineItem[]
+  // Multi-currency: if currency is not INR, total is shown in that currency too
+  currency?:       string   // 'INR' | 'USD' | ...
+  exchangeRate?:   number   // 1 foreign unit = exchangeRate INR
 }
 
 export interface BusinessInfo {
@@ -76,6 +79,10 @@ export interface BusinessInfo {
   bankAccountNumber?: string
   bankIfscCode?:      string
   bankBranch?:        string
+  // Template customisation
+  invoiceTemplate?:   'classic' | 'modern' | 'minimal'  // default: classic
+  invoiceAccentColor?: string  // hex e.g. '#8B7355'
+  invoiceFont?:       'helvetica' | 'courier' | 'times'  // default: helvetica
 }
 
 /**
@@ -91,16 +98,29 @@ export interface BusinessInfo {
  *   - Terms & Conditions row
  */
 export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessInfo, size: 'a4' | 'a5' = 'a4'): void {
-  const isA5   = size === 'a5'
-  const doc    = new jsPDF('p', 'mm', size)
+  const isA5     = size === 'a5'
+  const fontFace = business.invoiceFont ?? 'helvetica'
+  const doc      = new jsPDF('p', 'mm', size)
+  // Apply the selected font face to all subsequent setFont calls
+  const _origSF  = doc.setFont.bind(doc)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ;(doc as any).setFont = (name: string, style?: string) => _origSF(fontFace, style)
   const W      = isA5 ? 148 : 210
   const margin = isA5 ? 10 : 14
   const sym    = business.currencySymbol ?? 'Rs.'
 
-  // ── Color palette (printer-friendly warm tones matching the GST print invoice) ──
-  const BROWN: [number, number, number] = [139, 115, 85]   // #8B7355 — borders
-  const BEIGE: [number, number, number] = [232, 213, 183]  // #e8d5b7 — table header
-  const CREAM: [number, number, number] = [245, 240, 232]  // #f5f0e8 — alternates / strips
+  // ── Template palette (based on template + accentColor setting) ──────────────
+  const tpl         = business.invoiceTemplate ?? 'classic'
+  const accentHex   = business.invoiceAccentColor ?? '#8B7355'
+  const hexToRgb    = (h: string): [number, number, number] => {
+    const v = h.replace('#', '')
+    return [parseInt(v.slice(0,2),16), parseInt(v.slice(2,4),16), parseInt(v.slice(4,6),16)]
+  }
+  const accent      = hexToRgb(accentHex)
+  // Modern: blue tones; Minimal: gray tones; Classic: warm tones
+  const BROWN: [number, number, number] = tpl === 'modern' ? [30, 58, 138] : tpl === 'minimal' ? [55, 65, 81] : accent
+  const BEIGE: [number, number, number] = tpl === 'modern' ? [219, 234, 254] : tpl === 'minimal' ? [249, 250, 251] : [232, 213, 183]
+  const CREAM: [number, number, number] = tpl === 'modern' ? [239, 246, 255] : tpl === 'minimal' ? [255, 255, 255] : [245, 240, 232]
   const BLACK: [number, number, number] = [0, 0, 0]
   const DARK:  [number, number, number] = [34, 34, 34]
   const MUTED: [number, number, number] = [85, 85, 85]
@@ -308,11 +328,22 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   const cgst = Math.floor(invoice.taxAmount / 2)
   const sgst = invoice.taxAmount - cgst
 
+  // Multi-currency: show foreign currency equivalent if applicable
+  const foreignCurrency = invoice.currency && invoice.currency !== 'INR' ? invoice.currency : null
+  const fxRate = invoice.exchangeRate && invoice.exchangeRate > 0 ? invoice.exchangeRate : 1
+  const fmtForeign = (paisa: number): string => {
+    const foreignAmt = paisa / 100 / fxRate
+    return `${foreignCurrency} ${foreignAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  }
+
   const taxRows: [string, string, boolean][] = [
     ['Total Amount before Tax', fmt(taxableSubtotal, sym), false],
     ['Add: CGST', fmt(cgst, sym), false],
     ['Add: SGST', fmt(sgst, sym), false],
     ['Grand Total', fmt(invoice.total, sym), true],
+    ...(foreignCurrency ? [
+      [`Grand Total (${foreignCurrency} @ ${fxRate})`, fmtForeign(invoice.total), false] as [string, string, boolean],
+    ] : []),
   ]
 
   const sRowH  = isA5 ? 4.5 : 5.2

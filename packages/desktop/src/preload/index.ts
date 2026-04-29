@@ -45,7 +45,7 @@ const api = {
   },
 
   /** Validate and activate a license key. Returns the payload on success. */
-  activateLicense: (key: string): Promise<{ valid: boolean; payload?: LicensePayload; error?: string }> =>
+  activateLicense: (key: string): Promise<{ valid: boolean; payload?: LicensePayload; error?: string; gracePeriod?: boolean; graceDaysLeft?: number }> =>
     ipcRenderer.invoke('license:activate', key),
 
   /** Return the current license payload from disk, or null if no valid key stored. */
@@ -55,6 +55,67 @@ const api = {
   /** Remove the stored license key. */
   clearLicense: (): Promise<void> =>
     ipcRenderer.invoke('license:clear'),
+
+  /** Fires when the server revokes the active license. */
+  onLicenseRevoked: (cb: () => void): (() => void) => {
+    const listener = () => cb()
+    ipcRenderer.on('license:revoked', listener)
+    return () => ipcRenderer.removeListener('license:revoked', listener)
+  },
+
+  /** Fires when the 30-day offline grace period expires without server verification. */
+  onLicenseGraceExpired: (cb: () => void): (() => void) => {
+    const listener = () => cb()
+    ipcRenderer.on('license:grace_expired', listener)
+    return () => ipcRenderer.removeListener('license:grace_expired', listener)
+  },
+
+  /** Fires when the server successfully verifies a previously offline-activated license. */
+  onLicenseVerified: (cb: () => void): (() => void) => {
+    const listener = () => cb()
+    ipcRenderer.on('license:verified', listener)
+    return () => ipcRenderer.removeListener('license:verified', listener)
+  },
+
+  /**
+   * Open WhatsApp with a pre-filled message via the wa.me URL scheme.
+   * Opens the user's default browser — no API key required.
+   */
+  shareWhatsApp: (phone: string, message: string): Promise<void> =>
+    ipcRenderer.invoke('share:whatsapp', phone, message),
+
+  /**
+   * Send an SMS via Fast2SMS REST API (called from main process to avoid CORS).
+   */
+  sendSms: (payload: {
+    apiKey: string; senderId: string; phone: string; message: string
+  }): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('sms:send', payload),
+
+  // ── Google Drive Cloud Backup ──────────────────────────────────────────────
+  /** Returns true if a Google Drive refresh token is stored. */
+  gdriveIsConnected: (): Promise<boolean> =>
+    ipcRenderer.invoke('backup:gdrive:isConnected'),
+
+  /** Opens Google OAuth flow (PKCE). clientId from settings. Resolves when done. */
+  gdriveAuth: (clientId: string): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('backup:gdrive:auth', clientId),
+
+  /** Clears the stored refresh token, disconnecting Drive. */
+  gdriveDisconnect: (): Promise<void> =>
+    ipcRenderer.invoke('backup:gdrive:disconnect'),
+
+  /** Uploads the current DB to Google Drive. Returns Drive file metadata. */
+  gdriveUpload: (clientId: string): Promise<{ id: string; name: string; createdTime: string }> =>
+    ipcRenderer.invoke('backup:gdrive:upload', clientId),
+
+  /** Lists recent tradebook backup files on Google Drive. */
+  gdriveList: (clientId: string): Promise<Array<{ id: string; name: string; createdTime: string; size?: string }>> =>
+    ipcRenderer.invoke('backup:gdrive:list', clientId),
+
+  /** Downloads a Drive file and restarts the app to apply the restored DB. */
+  gdriveRestore: (clientId: string, fileId: string): Promise<void> =>
+    ipcRenderer.invoke('backup:gdrive:restore', clientId, fileId),
 }
 
 contextBridge.exposeInMainWorld('api', api)

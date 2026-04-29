@@ -5,12 +5,57 @@
 
 ---
 
+## Session 7: License Gating Hardening + Settings Sidebar Restructure (April 29, 2026)
+**Status:** ✅ Complete
+
+### Problem
+Premium features were partially gated — the Settings form showed template/SMS/cloud-backup fields
+to all users without a license check. Reports Overview, Inventory, and Tax tabs made tRPC calls
+without `enabled` guards, falling through to FORBIDDEN error states instead of showing proper
+premium unlock prompts.
+
+### Changes Made
+
+#### `packages/renderer/src/pages/reports/Reports.tsx`
+- **OverviewTab**: Added `useLicense()` + `hasFeature('analytics')` gate. Queries now have `{ enabled: isUnlocked }`. Shows `UpgradePrompt variant="card"` when not licensed.
+- **InventoryTab**: Added `hasFeature('gst-filing')` gate + `{ enabled: isUnlocked }` on `inventoryValuation` query + early return with `UpgradePrompt`.
+- **TaxTab**: Same treatment for `taxCollected` query gated on `'gst-filing'`.
+- Added `import UpgradePrompt from '@/components/ui/UpgradePrompt'`.
+
+#### `packages/renderer/src/pages/settings/Settings.tsx`
+- **Sidebar restructure**: Removed `sms`, `templates`, `cloud-backup` from `NAV_SETTINGS`. Created `NAV_PREMIUM` array with `featureId` per item. Added new **⚡ Premium** sidebar section between Settings and Management. Each Premium item shows an amber lock icon (🔒) when the feature is not licensed by the current key.
+- **SMS section**: Replaced static amber notice banner with `PremiumGatePanel` when `!hasFeature(licensePay, 'sms')`. Form fields only render when licensed.
+- **Templates section**: Same gate on `'templates'`. Template picker + color/font controls hidden when not licensed.
+- **Cloud Backup section**: Same gate on `'cloud-backup'`. Google Client ID field hidden when not licensed.
+- Added `PremiumGatePanel` local helper component (same amber card style as `UpgradePrompt`, but "Activate License" button navigates to the License section in-sidebar via `setSection('license')`).
+- Added `Lock` to lucide imports; added `import { useLicense, hasFeature }` and `import UpgradePrompt`.
+- **Help panel**: Added "Premium Features & License" topic to `HELP_TOPICS` accordion.
+
+### Feature Gate Summary (post-fix)
+
+| Feature | Client Gate | Server Gate | Notes |
+|---------|------------|------------|-------|
+| `analytics` (Overview) | ✅ `hasFeature` + `enabled` | ✅ `requireFeature` | Fully gated |
+| `gst-filing` (Inventory/Tax tabs) | ✅ `hasFeature` + `enabled` | ✅ `requireFeature` | Fully gated |
+| `gst-filing` (GST Filing tab) | ✅ Shows error from server | ✅ `requireFeature` | Server error shown in tab |
+| `templates` (Settings) | ✅ `PremiumGatePanel` hides form | ⚠️ No server gate | Electron desktop; acceptable |
+| `sms` (Settings) | ✅ `PremiumGatePanel` hides form | ⚠️ IPC unprotected | Desktop-only; acceptable |
+| `cloud-backup` (Settings) | ✅ `PremiumGatePanel` hides form | ⚠️ IPC unprotected | Desktop-only; acceptable |
+| `barcode` | ✅ `hasFeature` | ✅ `requireFeature` | Fully gated |
+| `csv-import` | ✅ `hasFeature` | ✅ `requireFeature` | Fully gated |
+| `data-export` | ✅ `hasFeature` (all export buttons) | ⚠️ No server gate | PDF is client-side |
+| `recurring` | ✅ `hasFeature` | ✅ `requireFeature` | Fully gated |
+| `multi-currency` | ✅ `hasFeature` (hides selector) | ⚠️ No server gate | Desktop; acceptable |
+| `whatsapp` | ✅ `hasFeature` (hides button) | ⚠️ `shell.openExternal` | Desktop; acceptable |
+
+---
+
 ## Legend
 | Symbol | Meaning |
 |--------|---------|
 | ✅ | Complete — acceptance criteria met |
 | 🔧 | In progress |
-| ⏳ | Queued — not started |http://localhost:5173
+| ⏳ | Queued — not started |
 | ❌ | Blocked |
 
 ---

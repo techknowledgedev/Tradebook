@@ -1,10 +1,12 @@
 import { useState, useCallback } from 'react'
-import { Search, ShoppingCart, Plus, Minus, Trash2, X, Receipt, Percent, Printer } from 'lucide-react'
+import { Search, ShoppingCart, Plus, Minus, Trash2, X, Receipt, Percent, Printer, ScanLine } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, parseAmount, formatAmount, todayISO } from '@tradebook/shared'
 import Spinner from '@/components/ui/Spinner'
 import Modal from '@/components/ui/Modal'
+import BarcodeScanner from '@/components/ui/BarcodeScanner'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 type CartItem = {
   productId:    number
@@ -20,16 +22,18 @@ type CartItem = {
 export default function POS() {
   const addToast = useUIStore((s) => s.addToast)
   const utils    = trpc.useUtils()
+  const { payload: licensePay } = useLicense()
 
   const { data: settings } = trpc.settings.get.useQuery()
 
-  const [search, setSearch] = useState('')
-  const [cart, setCart]     = useState<CartItem[]>([])
-  const [cashStr, setCash]  = useState('0')
+  const [search, setSearch]             = useState('')
+  const [cart, setCart]                 = useState<CartItem[]>([])
+  const [cashStr, setCash]              = useState('0')
   const [showCheckout, setShowCheckout] = useState(false)
   const [showReceipt, setShowReceipt]   = useState(false)
   const [lastInvoiceNo, setLastInvoiceNo] = useState<string | null>(null)
   const [saleComplete, setSaleComplete]  = useState(false)
+  const [scannerOpen, setScannerOpen]    = useState(false)
 
   const handlePosThermalPrint = () => {
     const printer = localStorage.getItem('thermalPrinter') ?? undefined
@@ -94,6 +98,21 @@ export default function POS() {
     })
   }, [])
 
+  const handleBarcodeScan = useCallback(async (code: string) => {
+    setScannerOpen(false)
+    try {
+      const found = await utils.products.findByBarcode.fetch(code)
+      if (!found) {
+        addToast({ type: 'error', title: 'Product not found', message: `No product with barcode "${code}"` })
+        return
+      }
+      addToCart(found)
+      addToast({ type: 'success', title: 'Added to cart', message: found.name })
+    } catch (e) {
+      addToast({ type: 'error', title: 'Scan error', message: e instanceof Error ? e.message : String(e) })
+    }
+  }, [utils, addToCart, addToast])
+
   const updateQty = (productId: number, delta: number) => {
     setCart((prev) => prev.flatMap((c) => {
       if (c.productId !== productId) return [c]
@@ -149,14 +168,26 @@ export default function POS() {
       <div className="flex-1 flex flex-col min-w-0">
         <div className="pb-4">
           <h2 className="text-xl font-bold text-white mb-3">Point of Sale</h2>
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search products…"
-              className="input w-full pl-9"
-            />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search products…"
+                className="input w-full pl-9"
+              />
+            </div>
+            <button
+              onClick={() => {
+                if (hasFeature(licensePay, 'barcode')) setScannerOpen(true)
+                else addToast({ type: 'error', title: 'Premium Feature', message: 'Barcode scanning requires a premium license.' })
+              }}
+              className={`flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border transition-colors ${hasFeature(licensePay, 'barcode') ? 'text-indigo-300 bg-indigo-950/50 border-indigo-700/50 hover:bg-indigo-900/50' : 'text-slate-500 bg-slate-800/50 border-slate-700/50 cursor-not-allowed'}`}
+              title={hasFeature(licensePay, 'barcode') ? 'Scan barcode' : 'Barcode scan requires premium license'}
+            >
+              <ScanLine size={15} />
+            </button>
           </div>
         </div>
 
@@ -438,6 +469,14 @@ export default function POS() {
         <p className="th-footer">Thank you for your business!</p>
         <p className="th-footer-sm">Powered by TradeBook</p>
       </div>
+
+      {/* Barcode scanner modal (premium — barcode feature required) */}
+      {scannerOpen && (
+        <BarcodeScanner
+          onScan={handleBarcodeScan}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
     </div>
   )
 }

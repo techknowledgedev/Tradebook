@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { eq, isNull, like, desc, asc, sql } from 'drizzle-orm'
-import { router, protectedProcedure, adminProcedure } from '../init'
+import { router, protectedProcedure, adminProcedure, requireFeature } from '../init'
 import { customers } from '../../schema/tables'
 import { createCustomerSchema, updateCustomerSchema, paginationSchema } from '../../schema/validators'
 
@@ -48,5 +48,27 @@ export const customersRouter = router({
     .mutation(async ({ ctx, input }) => {
       await ctx.db.update(customers).set({ deletedAt: new Date().toISOString() }).where(eq(customers.id, input.id))
       return { success: true }
+    }),
+
+  /** Bulk import customers from parsed CSV rows; skips rows with a duplicate phone number */
+  bulkImport: adminProcedure
+    .use(requireFeature('csv-import'))
+    .input(z.array(createCustomerSchema))
+    .mutation(async ({ ctx, input }) => {
+      let created = 0
+      let skipped = 0
+      for (const item of input) {
+        if (item.phone) {
+          const [existing] = await ctx.db
+            .select({ id: customers.id })
+            .from(customers)
+            .where(eq(customers.phone, item.phone))
+            .limit(1)
+          if (existing) { skipped++; continue }
+        }
+        await ctx.db.insert(customers).values(item)
+        created++
+      }
+      return { created, skipped, total: input.length }
     }),
 })

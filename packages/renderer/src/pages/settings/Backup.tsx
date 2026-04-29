@@ -1,15 +1,43 @@
-import { useState } from 'react'
-import { HardDrive, RefreshCw, AlertTriangle, FolderOpen } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { HardDrive, RefreshCw, AlertTriangle, FolderOpen, Cloud, CloudOff, CloudUpload, Trash2, RotateCcw } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
+import Spinner from '@/components/ui/Spinner'
 
 const isElectron = !!window.__ELECTRON__
 
 export default function Backup() {
   const addToast = useUIStore((s) => s.addToast)
   const [restorePath, setRestorePath] = useState('')
+  const { payload: licensePay } = useLicense()
 
   const { data: backups = [], isLoading, refetch } = trpc.backup.list.useQuery()
+  const { data: settingsData } = trpc.settings.get.useQuery()
+  const googleClientId = (settingsData as Record<string, unknown> | undefined)?.googleClientId as string | undefined ?? ''
+
+  // Google Drive state
+  const [gdriveConnected, setGdriveConnected] = useState(false)
+  const [gdriveFiles, setGdriveFiles] = useState<Array<{ id: string; name: string; createdTime: string; size?: string }>>([])
+  const [gdriveLoading, setGdriveLoading] = useState(false)
+  const [gdriveAuthBusy, setGdriveAuthBusy] = useState(false)
+  const [gdriveUploadBusy, setGdriveUploadBusy] = useState(false)
+
+  const checkConnection = useCallback(async () => {
+    if (!isElectron || !window.api) return
+    const connected = await window.api.gdriveIsConnected()
+    setGdriveConnected(connected)
+    if (connected && googleClientId) {
+      setGdriveLoading(true)
+      try {
+        const files = await window.api.gdriveList(googleClientId)
+        setGdriveFiles(files)
+      } catch { /* ignore */ }
+      setGdriveLoading(false)
+    }
+  }, [googleClientId])
+
+  useEffect(() => { checkConnection() }, [checkConnection])
 
   const createMut = trpc.backup.create.useMutation({
     onSuccess: () => {
@@ -124,6 +152,132 @@ export default function Backup() {
           </ul>
         )}
       </div>
+
+      {/* ── Google Drive Cloud Backup ─────────────────────────────────────── */}
+      {isElectron && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${gdriveConnected ? 'bg-green-500/10' : 'bg-slate-700/50'}`}>
+              {gdriveConnected ? <Cloud size={18} className="text-green-400" /> : <CloudOff size={18} className="text-slate-400" />}
+            </div>
+            <div className="flex-1">
+              <h3 className="font-semibold text-white">Google Drive Cloud Backup</h3>
+              <p className="text-xs text-slate-400">{gdriveConnected ? 'Connected — your DB backups will be stored in your Drive' : 'Not connected — configure your Client ID in Settings → Cloud Backup'}</p>
+            </div>
+            <div className={`text-xs px-2.5 py-1 rounded-full font-medium ${gdriveConnected ? 'bg-green-500/20 text-green-400' : 'bg-slate-700 text-slate-400'}`}>
+              {gdriveConnected ? 'Connected' : 'Disconnected'}
+            </div>
+          </div>
+
+          {!hasFeature(licensePay, 'cloud-backup') && (
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-xs text-amber-300">
+              Cloud backup requires a premium license with the <strong>cloud-backup</strong> feature.
+            </div>
+          )}
+
+          {hasFeature(licensePay, 'cloud-backup') && !googleClientId && (
+            <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 text-xs text-blue-300">
+              Add your Google Client ID in <strong>Settings → Cloud Backup</strong> to get started.
+            </div>
+          )}
+
+          {hasFeature(licensePay, 'cloud-backup') && googleClientId && (
+            <div className="flex gap-2 flex-wrap">
+              {!gdriveConnected ? (
+                <button
+                  onClick={async () => {
+                    setGdriveAuthBusy(true)
+                    try {
+                      await window.api!.gdriveAuth(googleClientId)
+                      addToast({ type: 'success', title: 'Google Drive connected!' })
+                      await checkConnection()
+                    } catch (e) {
+                      addToast({ type: 'error', title: 'Drive auth failed', message: (e as Error).message })
+                    }
+                    setGdriveAuthBusy(false)
+                  }}
+                  disabled={gdriveAuthBusy}
+                  className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg disabled:opacity-50 transition-colors"
+                >
+                  {gdriveAuthBusy ? <Spinner size={14} /> : <Cloud size={14} />}
+                  {gdriveAuthBusy ? 'Authorizing…' : 'Connect Google Drive'}
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={async () => {
+                      setGdriveUploadBusy(true)
+                      try {
+                        const file = await window.api!.gdriveUpload(googleClientId)
+                        addToast({ type: 'success', title: 'Backup uploaded', message: file.name })
+                        await checkConnection()
+                      } catch (e) {
+                        addToast({ type: 'error', title: 'Upload failed', message: (e as Error).message })
+                      }
+                      setGdriveUploadBusy(false)
+                    }}
+                    disabled={gdriveUploadBusy}
+                    className="flex items-center gap-2 px-4 py-2 text-sm bg-green-700 hover:bg-green-600 text-white rounded-lg disabled:opacity-50 transition-colors"
+                  >
+                    {gdriveUploadBusy ? <Spinner size={14} /> : <CloudUpload size={14} />}
+                    {gdriveUploadBusy ? 'Uploading…' : 'Backup to Drive Now'}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      await window.api!.gdriveDisconnect()
+                      setGdriveConnected(false)
+                      setGdriveFiles([])
+                      addToast({ type: 'success', title: 'Disconnected from Google Drive' })
+                    }}
+                    className="flex items-center gap-2 px-3 py-2 text-sm bg-slate-800 hover:bg-slate-700 text-rose-400 border border-slate-700 rounded-lg transition-colors"
+                  >
+                    <Trash2 size={14} /> Disconnect
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {gdriveConnected && googleClientId && hasFeature(licensePay, 'cloud-backup') && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Recent Drive Backups</p>
+                <button onClick={checkConnection} className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1"><RefreshCw size={11} /> Refresh</button>
+              </div>
+              {gdriveLoading ? (
+                <div className="flex items-center gap-2 text-sm text-slate-500 py-2"><Spinner size={14} /> Loading…</div>
+              ) : gdriveFiles.length === 0 ? (
+                <p className="text-sm text-slate-500">No backups on Drive yet. Click &quot;Backup to Drive Now&quot; to create one.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {gdriveFiles.map((f) => (
+                    <li key={f.id} className="flex items-center justify-between px-3 py-2 bg-slate-800 rounded-lg text-sm">
+                      <div>
+                        <span className="text-slate-200 font-mono text-xs">{f.name}</span>
+                        <span className="text-slate-500 text-xs ml-3">{new Date(f.createdTime).toLocaleString()}</span>
+                        {f.size && <span className="text-slate-600 text-xs ml-2">{(parseInt(f.size) / 1024).toFixed(0)} KB</span>}
+                      </div>
+                      <button
+                        onClick={async () => {
+                          if (!confirm(`Restore from "${f.name}"? The app will restart to apply the backup.`)) return
+                          try {
+                            await window.api!.gdriveRestore(googleClientId, f.id)
+                          } catch (e) {
+                            addToast({ type: 'error', title: 'Restore failed', message: (e as Error).message })
+                          }
+                        }}
+                        className="flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
+                      >
+                        <RotateCcw size={12} /> Restore
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
