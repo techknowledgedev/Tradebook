@@ -32,4 +32,10 @@ export interface AppContext {
   dbPath?: string
   /** Absolute path to the backup directory (desktop only) */
   backupDir?: string
+  /**
+   * Feature IDs unlocked by the current license key (desktop only).
+   * Empty array = free tier. ['all'] = All-Inclusive bundle.
+   * Optional to keep AppContext compatible with the web server package.
+   */
+  licenseFeatures?: string[]
 }

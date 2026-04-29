@@ -5,9 +5,12 @@ import {
 import { join }       from 'path'
 import { writeFileSync, appendFileSync } from 'fs'
 import { optimizer }  from '@electron-toolkit/utils'
-import { initDb }     from '../db/adapter'
+import { initDb }            from '../db/adapter'
 import { registerTrpcHandler } from '../trpc/handler'
-import { createMenu } from './menu'
+import { createMenu }         from './menu'
+import { verifyLicenseKey }  from './license'
+import { saveLicense, loadLicense, clearLicense } from './license-store'
+import { getMachineFingerprint } from './machine'
 
 // Error logging for packaged app debugging
 const logFile = join(app.getPath('userData'), 'error.log')
@@ -197,6 +200,80 @@ async function bootstrap(): Promise<void> {
       )
     })
   })
+
+  // ── License: activate a key ────────────────────────────────────────────────
+  ipcMain.handle('license:activate', async (_event, key: string) => {
+    const payload = await verifyLicenseKey(key)
+    if (!payload) return { valid: false, error: 'Invalid or expired license key.' }
+    saveLicense(key)
+
+    // Soft seat-enforcement: register with local admin server (non-blocking)
+    const fingerprint = getMachineFingerprint()
+    try {
+      const res = await fetch('http://localhost:4000/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ licenseKey: key, machineFingerprint: fingerprint }),
+        signal: AbortSignal.timeout(5000),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { reason?: string }
+        const reason = data?.reason
+        if (reason === 'seat_limit_reached') {
+          clearLicense()
+          return { valid: false, error: 'Seat limit reached for this license key. Contact support.' }
+        }
+        if (reason === 'key_revoked') {
+          clearLicense()
+          return { valid: false, error: 'This license key has been revoked. Contact support.' }
+        }
+      }
+    } catch {
+      // Admin server offline — allow activation anyway (offline grace)
+    }
+
+    return { valid: true, payload }
+  })
+
+  // ── License: return current status (load + verify key from disk) ──────────
+  ipcMain.handle('license:status', async () => {
+    const key = loadLicense()
+    if (!key) return null
+    return await verifyLicenseKey(key)
+  })
+
+  // ── License: remove stored key ────────────────────────────────────────────
+  ipcMain.handle('license:clear', () => {
+    clearLicense()
+  })
+
+  // ── License: periodic background verify (every 30 days) ──────────────────
+  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
+  setInterval(async () => {
+    const key = loadLicense()
+    if (!key) return
+    const fingerprint = getMachineFingerprint()
+    try {
+      const res = await fetch('http://localhost:4000/register/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ licenseKey: key, machineFingerprint: fingerprint }),
+        signal: AbortSignal.timeout(10000),
+      })
+      if (res.ok) {
+        const data = await res.json() as { valid: boolean; reason?: string }
+        if (!data.valid && (data.reason === 'key_revoked')) {
+          clearLicense()
+          // Notify renderer that license was revoked
+          BrowserWindow.getAllWindows().forEach((w) => {
+            w.webContents.send('license:revoked')
+          })
+        }
+      }
+    } catch {
+      // Server offline — do nothing (offline grace period)
+    }
+  }, THIRTY_DAYS_MS)
 
   createWindow()
 }

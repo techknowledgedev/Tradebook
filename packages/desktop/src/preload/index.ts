@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { LicensePayload }         from '../main/license'
 
 /** Type-safe API exposed to the renderer via contextBridge */
 const api = {
@@ -42,6 +43,18 @@ const api = {
     ipcRenderer.on('menu-navigate', listener)
     return () => ipcRenderer.removeListener('menu-navigate', listener)
   },
+
+  /** Validate and activate a license key. Returns the payload on success. */
+  activateLicense: (key: string): Promise<{ valid: boolean; payload?: LicensePayload; error?: string }> =>
+    ipcRenderer.invoke('license:activate', key),
+
+  /** Return the current license payload from disk, or null if no valid key stored. */
+  getLicenseStatus: (): Promise<LicensePayload | null> =>
+    ipcRenderer.invoke('license:status'),
+
+  /** Remove the stored license key. */
+  clearLicense: (): Promise<void> =>
+    ipcRenderer.invoke('license:clear'),
 }
 
 contextBridge.exposeInMainWorld('api', api)

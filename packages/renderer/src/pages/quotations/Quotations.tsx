@@ -17,7 +17,7 @@ import Spinner       from '@/components/ui/Spinner'
 import SearchInput   from '@/components/ui/SearchInput'
 
 // ── Status badge variant ──────────────────────────────────────────────────────
-function qtStatus(s: string): 'green' | 'yellow' | 'blue' | 'red' | 'gray' | 'purple' {
+function qtStatus(s: string): 'green' | 'yellow' | 'blue' | 'red' | 'gray' {
   if (s === 'accepted' || s === 'converted') return 'green'
   if (s === 'sent')     return 'blue'
   if (s === 'rejected') return 'red'

@@ -2,6 +2,7 @@ import { useEffect, useState }       from 'react'
 import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore }    from './stores/auth.store'
 import { useUIStore }      from './stores/ui.store'
+import { useLicenseStore } from './stores/license.store'
 import AppShell            from './components/layout/AppShell'
 import Login               from './pages/auth/Login'
 import Dashboard           from './pages/Dashboard'
@@ -97,6 +98,17 @@ export default function App() {
   const { theme, setTheme } = useUIStore()
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showPalette,   setShowPalette]   = useState(false)
+
+  // Load license status from main process on startup
+  const setLicense  = useLicenseStore((s) => s.setLicense)
+  const clearLicense = useLicenseStore((s) => s.clearLicense)
+  useEffect(() => {
+    if (!window.__ELECTRON__ || !window.api?.getLicenseStatus) return
+    window.api.getLicenseStatus().then((payload) => {
+      if (payload) setLicense(payload)
+      else clearLicense()
+    }).catch(() => clearLicense())
+  }, [])
 
   useEffect(() => {
     setTheme(theme) // apply theme class to <html>

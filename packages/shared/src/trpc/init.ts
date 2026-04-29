@@ -31,3 +31,22 @@ const isAdminOrOwner = t.middleware(({ ctx, next }) => {
 
 export const protectedProcedure  = t.procedure.use(isAuthenticated)
 export const adminProcedure      = t.procedure.use(isAdminOrOwner)
+
+/**
+ * Middleware factory that guards a procedure behind a license feature.
+ * Throws FORBIDDEN if the current license does not include the feature.
+ *
+ * Usage: protectedProcedure.use(requireFeature('barcode')).query(...)
+ */
+export function requireFeature(featureId: string) {
+  return t.middleware(({ ctx, next }) => {
+    const features = ctx.licenseFeatures ?? []
+    if (!features.includes('all') && !features.includes(featureId)) {
+      throw new TRPCError({
+        code:    'FORBIDDEN',
+        message: `Feature '${featureId}' requires a premium license.`,
+      })
+    }
+    return next({ ctx })
+  })
+}

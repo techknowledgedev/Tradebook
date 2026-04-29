@@ -19,6 +19,8 @@
     "@trpc/client": "^11.0.0",
     "@trpc/react-query": "^11.0.0",
     "@trpc/server": "^11.0.0",
+    "@zxing/browser": "^0.2.0",
+    "@zxing/library": "^0.22.0",
     "date-fns": "^4.1.0",
     "i18next": "^26.0.1",
     "jspdf": "^4.2.1",

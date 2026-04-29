@@ -2,7 +2,7 @@ import { useState, useCallback, useRef } from 'react'
 import { useForm }              from 'react-hook-form'
 import { zodResolver }          from '@hookform/resolvers/zod'
 import { z }                    from 'zod'
-import { Plus, Pencil, Trash2, Package, Upload, Download, RefreshCw, X, FileDown } from 'lucide-react'
+import { Plus, Pencil, Trash2, Package, Upload, Download, RefreshCw, X, FileDown, ScanLine } from 'lucide-react'
 import { trpc }                 from '@/trpc'
 import { useUIStore }           from '@/stores/ui.store'
 import { formatCurrency, parseAmount, formatAmount } from '@tradebook/shared'
@@ -14,6 +14,9 @@ import SearchInput    from '@/components/ui/SearchInput'
 import Badge          from '@/components/ui/Badge'
 import EmptyState     from '@/components/ui/EmptyState'
 import Spinner        from '@/components/ui/Spinner'
+import BarcodeScanner from '@/components/ui/BarcodeScanner'
+import UpgradePrompt  from '@/components/ui/UpgradePrompt'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 // ── Form schema (display values — integers converted on submit) ──────────────
 const formSchema = z.object({
@@ -38,6 +41,7 @@ const UNITS = ['pcs', 'kg', 'g', 'box', 'litre', 'metre', 'dozen', 'pair']
 export default function Products() {
   const addToast = useUIStore((s) => s.addToast)
   const utils    = trpc.useUtils()
+  const { payload: licensePay } = useLicense()
 
   // ── List state ──
   const [page, setPage]     = useState(1)
@@ -53,6 +57,10 @@ export default function Products() {
   const [modalOpen, setModalOpen]       = useState(false)
   const [editId, setEditId]             = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+
+  // ── Barcode scanner state ──
+  const [scannerOpen, setScannerOpen]       = useState(false)
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false)
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -388,7 +396,29 @@ export default function Products() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Barcode</label>
-              <input {...register('barcode')} className="input w-full" placeholder="Optional" />
+              <div className="flex gap-1.5">
+                <input {...register('barcode')} className="input flex-1" placeholder="Optional" />
+                <button
+                  type="button"
+                  title={hasFeature(licensePay, 'barcode') ? 'Scan barcode with camera' : 'Barcode Scanner (Premium)'}
+                  onClick={() => {
+                    if (hasFeature(licensePay, 'barcode')) setScannerOpen(true)
+                    else setUpgradePromptOpen(true)
+                  }}
+                  className={`px-2 py-2 rounded-lg transition-colors ${
+                    hasFeature(licensePay, 'barcode')
+                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white'
+                      : 'bg-slate-800/50 text-slate-600 cursor-default'
+                  }`}
+                >
+                  <ScanLine size={14} />
+                </button>
+              </div>
+              {upgradePromptOpen && (
+                <div className="mt-2">
+                  <UpgradePrompt featureName="Barcode Scanner" featureId="barcode" variant="inline" />
+                </div>
+              )}
             </div>
           </div>
           <div>
@@ -562,6 +592,18 @@ export default function Products() {
         loading={deleteMut.isPending}
         message="This will soft-delete the product. Existing invoices will not be affected."
       />
+
+      {/* Barcode Scanner modal (premium — gated by license) */}
+      {scannerOpen && (
+        <BarcodeScanner
+          onScan={(code) => {
+            reset((v) => ({ ...v, barcode: code }))
+            setScannerOpen(false)
+            setUpgradePromptOpen(false)
+          }}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import {
   FileText, Settings2, CreditCard, Printer, HelpCircle, Info,
   Mail, ExternalLink, BookOpen, Zap, Package, ShoppingCart,
   BarChart3, Receipt, Keyboard, ChevronDown, ChevronRight as ChevronRightIcon,
+  Key,
 } from 'lucide-react'
 import { trpc }     from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
@@ -16,6 +17,7 @@ import BranchesPanel  from './Branches'
 import UsersPanel     from './Users'
 import AuditLogPanel  from './AuditLog'
 import BackupPanel    from './Backup'
+import LicensePanel   from './License'
 import AppLogo from '@/components/ui/AppLogo'
 
 const settingsSchema = z.object({
@@ -48,7 +50,7 @@ const settingsSchema = z.object({
 })
 type SettingsForm = z.infer<typeof settingsSchema>
 
-type Section = 'business' | 'invoicing' | 'preferences' | 'printers' | 'branches' | 'users' | 'audit-log' | 'backup' | 'help' | 'about'
+type Section = 'business' | 'invoicing' | 'preferences' | 'printers' | 'branches' | 'users' | 'audit-log' | 'backup' | 'help' | 'about' | 'license'
 
 const NAV_SETTINGS = [
   { id: 'business'    as Section, icon: Building2,  label: 'Business Profile'  },
@@ -65,8 +67,9 @@ const NAV_MANAGEMENT = [
 ]
 
 const NAV_SUPPORT = [
-  { id: 'help'  as Section, icon: HelpCircle, label: 'Help & Guide'  },
-  { id: 'about' as Section, icon: Info,       label: 'About'         },
+  { id: 'help'    as Section, icon: HelpCircle, label: 'Help & Guide'  },
+  { id: 'about'   as Section, icon: Info,       label: 'About'         },
+  { id: 'license' as Section, icon: Key,        label: 'License'       },
 ]
 
 const FORM_SECTIONS: Section[] = ['business', 'invoicing', 'preferences']
@@ -234,10 +237,13 @@ export default function Settings() {
         {section === 'backup'    && <div className="p-6"><BackupPanel /></div>}
 
         {/* Help panel */}
-        {section === 'help' && <HelpPanel />}
+        {section === 'help'    && <HelpPanel />}
 
         {/* About panel */}
-        {section === 'about' && <AboutPanel />}
+        {section === 'about'   && <AboutPanel />}
+
+        {/* License panel */}
+        {section === 'license' && <LicensePanel />}
 
         {/* Printers panel */}
         {section === 'printers' && (

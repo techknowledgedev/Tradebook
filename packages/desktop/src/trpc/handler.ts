@@ -5,6 +5,8 @@ import { getDb, getDbPath }  from '../db/adapter'
 import { appRouter }         from '@tradebook/shared/trpc/router'
 import { sessionStore }      from '../services/auth-session'
 import type { AppContext }   from '@tradebook/shared/trpc/context'
+import { verifyLicenseKey }  from '../main/license'
+import { loadLicense }       from '../main/license-store'
 
 type IpcTrpcPayload = {
   path:  string
@@ -20,6 +22,11 @@ export function registerTrpcHandler(): void {
     const sessionEntry = token ? sessionStore.get(token) : null
     const user         = sessionEntry?.user ?? null
 
+    // Load license features for this request
+    const licenseKey     = loadLicense()
+    const licensePayload = licenseKey ? await verifyLicenseKey(licenseKey) : null
+    const licenseFeatures = licensePayload?.features ?? []
+
     const ctx: AppContext = {
       db:   getDb() as AppContext['db'],
       user,
@@ -32,6 +39,7 @@ export function registerTrpcHandler(): void {
       },
       dbPath:    getDbPath(),
       backupDir: join(app.getPath('userData'), 'backups'),
+      licenseFeatures,
     }
 
     // Navigate the nested router caller using dot-path (e.g. "auth.login")

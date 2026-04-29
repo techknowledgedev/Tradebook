@@ -272,27 +272,165 @@ POST /revoke (admin only)
 ## 7. Implementation Phases
 
 ### Phase 1 — Foundation (implement now, in public repo)
-- [ ] `packages/desktop/src/main/license.ts` — RSA-JWT validator
-- [ ] `packages/desktop/src/main/license-store.ts` — encrypted storage via electron-store
-- [ ] `packages/renderer/src/stores/licenseStore.ts` — Zustand store
-- [ ] `packages/renderer/src/hooks/useLicense.ts` — `hasFeature()` helper
-- [ ] `packages/renderer/src/pages/settings/License.tsx` — key entry UI
-- [ ] `packages/shared/src/trpc/middleware/requireFeature.ts` — tRPC guard
-- [ ] IPC handlers: `license:activate`, `license:validate`, `license:clear`
-- [ ] Generate RSA keypair — store private key securely (NOT in repo)
-- [ ] Embed public key in `license.ts`
+- [x] `packages/desktop/src/main/license.ts` — RSA-JWT validator
+- [x] `packages/desktop/src/main/license-store.ts` — file-based storage in `userData/tradebook-license.key`
+- [x] `packages/renderer/src/stores/license.store.ts` — Zustand store
+- [x] `packages/renderer/src/hooks/useLicense.ts` — `hasFeature()` helper
+- [x] `packages/renderer/src/pages/settings/License.tsx` — key entry UI
+- [x] `packages/shared/src/trpc/init.ts` — `requireFeature()` middleware factory
+- [x] IPC handlers: `license:activate`, `license:status`, `license:clear`
+- [x] Generate RSA keypair — private key saved to `E:/Git/tradebook-license-PRIVATE.pem` (NOT in repo)
+- [x] Embed public key in `license.ts`
 
 ### Phase 2 — Gate first premium feature (barcode scanner, already in progress)
-- [ ] Build barcode scanner behind `hasFeature(license, 'barcode')`
-- [ ] Add `<UpgradePrompt>` component
-- [ ] Test full license activate → unlock flow
+- [x] Install `@zxing/browser` + `@zxing/library` in `@tradebook/renderer`
+- [x] Build `BarcodeScanner` component (camera modal, auto-detect, fill barcode field)
+- [x] Build `UpgradePrompt` component (inline + card variants, link to Settings → License)
+- [x] Gate scanner in `Products.tsx` behind `hasFeature(payload, 'barcode')`
+- [x] Show `UpgradePrompt` inline when unlicensed user clicks scan button
+- [ ] Test full license activate → unlock flow (manual — generate key in admin UI, paste into TradeBook Settings → License)
 
-### Phase 3 — Activation server
-- [ ] Hono project on Railway / Vercel (private repo)
-- [ ] LemonSqueezy webhook handler
-- [ ] JWT generation with RSA private key
-- [ ] Email delivery (Resend or Nodemailer)
-- [ ] Revocation DB (PostgreSQL or SQLite)
+### Phase 3 — Activation server + Admin GUI (local, private repo)
+
+**Architecture decision:** Run the activation server **locally on your machine** (not cloud-hosted), accessible only to you. This keeps costs at zero, keeps customer data fully private, and lets you run it only when needed (key generation is not a real-time operation — customers wait for email).
+
+**Status: ✅ IMPLEMENTED** — project lives at `E:\D\tradebook-admin\`
+
+**To start:**
+```powershell
+# One command — opens server in new window, UI in current:
+powershell -File E:\D\tradebook-admin\start.ps1
+
+# Or manually:
+# Terminal 1: Push-Location E:\D\tradebook-admin\server; .\node_modules\.bin\tsx src/index.ts
+# Terminal 2: Push-Location E:\D\tradebook-admin\admin-ui; .\node_modules\.bin\vite
+# → open http://localhost:5173
+```
+
+**Key implementation notes:**
+- Uses `@libsql/client` instead of `better-sqlite3` (avoids VS C++ Build Tools requirement)
+- RSA keys: `data/private.pem` (copied from `E:\Git\tradebook-license-PRIVATE.pem`) + `data/public.pem` (auto-extracted via `node extract-pubkey.mjs`)
+- DB auto-created on first server start at `data/tradebook-admin.db` (gitignored)
+- SMTP configured via `server/.env` (see README.md)
+
+#### 3A — Activation Server (Hono + SQLite, local)
+
+```
+tradebook-admin/           ← private repo, NEVER published
+  server/
+    src/
+      index.ts             ← Hono app, listens on localhost:4000
+      db.ts                ← better-sqlite3 + Drizzle schema
+      routes/
+        keys.ts            ← POST /generate, POST /revoke, GET /verify
+        customers.ts       ← CRUD for customer records
+        register.ts        ← POST /register (called by TradeBook app on activation)
+      lib/
+        jwt.ts             ← RSA-JWT generation using jose + private key
+        email.ts           ← Nodemailer/Resend: send key to customer
+    data/
+      tradebook-admin.db   ← SQLite DB (gitignored)
+      private.pem          ← RSA private key (gitignored, copied from safe storage)
+  admin-ui/                ← React + Vite admin dashboard
+    src/
+      pages/
+        Customers.tsx      ← customer list, search, add/edit
+        Keys.tsx           ← key list, status (active/revoked), copy
+        GenerateKey.tsx    ← form: pick customer + features + expiry → generate + email
+        Revoke.tsx         ← search key or customer → revoke with reason
+        Dashboard.tsx      ← stats: total keys, active, revoked, revenue estimate
+      components/
+        FeatureSelector.tsx ← checkbox grid of the 10 premium features + bundles
+```
+
+#### 3B — Database Schema (SQLite, Drizzle ORM)
+
+```sql
+customers
+  id, name, email, phone, businessName, city,
+  notes, createdAt, updatedAt
+
+license_keys
+  id, customerId (FK), keyHash (SHA-256 of JWT, for lookup),
+  features (JSON array), seats, expiresAt (null=lifetime),
+  issuedAt, revokedAt (null=active), revokeReason,
+  notes, orderId (optional, for LemonSqueezy link)
+
+machine_registrations
+  id, keyId (FK), machineFingerprint, registeredAt, lastSeenAt
+  (seats enforcement: reject if count(keyId) >= seats)
+```
+
+#### 3C — API Endpoints
+
+```
+POST /generate
+  body: { customerId, features[], seats, expiresAt?, notes? }
+  → generate RSA-JWT → store hash in DB → optionally email customer
+  → return { licenseKey: "eyJ..." }
+
+POST /register                    ← called by TradeBook app on activation
+  body: { licenseKey, machineFingerprint }
+  → verify JWT signature
+  → count existing registrations for this key
+  → if count < seats: register machine, return { ok: true, features[] }
+  → if count >= seats: return { ok: false, reason: 'seat_limit_reached' }
+
+POST /verify                      ← optional periodic re-check (every 30 days)
+  body: { licenseKey, machineFingerprint }
+  → check key not revoked + machine still registered
+  → return { valid: boolean, features[] }
+
+POST /revoke
+  body: { licenseKey, reason }
+  → set revokedAt + revokeReason in DB
+  → key fails on next /verify check
+
+GET /customers                    ← admin GUI data
+GET /customers/:id
+POST /customers
+PUT /customers/:id
+
+GET /keys                         ← admin GUI data
+GET /keys?customerId=:id
+GET /stats                        ← dashboard counts
+```
+
+#### 3D — TradeBook App Changes (client side, Option 4)
+
+1. **On activation** (`license:activate` IPC): after local JWT verification passes, call `POST /register` with the machine fingerprint. If `ok: false`, show "Seat limit reached — contact support."
+2. **Periodic check** (every 30 days): call `POST /verify` in background. If invalid, show non-blocking banner "License check failed — please reconnect to internet."
+3. **Machine fingerprint**: hash of `os.hostname() + os.cpus()[0].model + os.platform()` — stable across reboots, changes on hardware swap (expected)
+4. **Offline grace**: if `/register` or `/verify` times out (no internet), proceed normally — online check is advisory, not a hard gate
+
+#### 3E — Admin GUI Features
+
+| Page | Features |
+|------|---------|
+| **Dashboard** | Total customers, keys issued, keys active, keys revoked, estimated revenue (keys × ₹999) |
+| **Customers** | List with search, add new customer, edit contact details, view all keys per customer |
+| **Generate Key** | Select customer (or add new inline), checkbox grid for features, seats spinner, expiry picker (or lifetime), notes field, Preview JWT payload → Generate → auto-send email toggle |
+| **Keys** | Table: customer, features chips, issued date, expiry, status (active/revoked), seat usage (X/Y), copy key button, revoke button |
+| **Revoke** | Search by email or key prefix → one-click revoke with reason dropdown (refund/abuse/expired-custom/other) |
+| **Settings** | SMTP config for email, activation server URL (what to embed in TradeBook builds) |
+
+- [x] Hono server setup (`tradebook-admin/server/`) — `@hono/node-server`, port 4000
+- [x] SQLite schema (customers, license_keys, machine_registrations) with Drizzle + `@libsql/client` (no native build required)
+- [x] `POST /generate` — RSA-JWT creation with private key
+- [x] `POST /register` — seat enforcement (count machines per key)
+- [x] `POST /verify` — revocation check
+- [x] `POST /revoke` — mark key revoked (+ `POST /unrevoke`)
+- [x] Customer CRUD endpoints (GET with search, GET/:id with keys, POST, PUT, DELETE)
+- [x] React + Vite admin UI (`tradebook-admin/admin-ui/`)
+- [x] Dashboard page (stats: customers, total/active/revoked keys, estimated revenue)
+- [x] Customers page (list with search, add/edit modal, delete)
+- [x] Generate Key page (customer picker, bundle presets, feature checkboxes, seats, expiry, JWT output + copy, email toggle)
+- [x] Keys page (table with seat usage X/Y, feature chips, copy, revoke/restore)
+- [x] Revoke page (search by email/name/key prefix, one-click revoke with reason)
+- [x] Email delivery (Nodemailer with any SMTP — Gmail app password works; configure via `.env`)
+- [x] TradeBook app: `POST /register` call on activation (blocks on `seat_limit_reached` / `key_revoked`; offline grace if server unreachable)
+- [x] TradeBook app: 30-day periodic `/verify` background check (sends `license:revoked` IPC event to renderer if revoked)
+- [x] Machine fingerprint helper in desktop main process (`os.hostname + cpu[0].model + platform` → SHA-256)
 
 ### Phase 4 — Payment pages
 - [ ] LemonSqueezy products per feature
