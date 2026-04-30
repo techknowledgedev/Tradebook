@@ -27,11 +27,21 @@ export const settingsRouter = router({
     const [row] = await ctx.db.select().from(settings).where(eq(settings.id, 1)).limit(1)
     if (!row) return null
     // Convert blob logo to base64 data URL for the renderer
-    return {
+    const base = {
       ...row,
-      businessLogo: undefined,                               // strip raw blob
-      businessLogoBase64: blobToBase64(row.businessLogo),   // add base64 string
+      businessLogo:       undefined,                             // strip raw blob
+      businessLogoBase64: blobToBase64(row.businessLogo),       // add base64 string
     }
+    // MED-6: scrub sensitive financial/API fields from non-admin roles
+    if (ctx.user.role === 'cashier' || ctx.user.role === 'viewer') {
+      return {
+        ...base,
+        smsApiKey:         undefined,
+        bankAccountNumber: undefined,
+        bankIfscCode:      undefined,
+      }
+    }
+    return base
   }),
 
   update: adminProcedure

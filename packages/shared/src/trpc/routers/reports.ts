@@ -14,7 +14,7 @@ export const reportsRouter = router({
     .use(requireFeature('analytics'))
     .input(reportDateRangeSchema)
     .query(async ({ ctx, input }) => {
-      const { from, to } = input
+      const { from, to, branchId } = input
 
       const [saleStats] = await ctx.db
         .select({
@@ -27,6 +27,8 @@ export const reportsRouter = router({
           isNull(saleInvoices.deletedAt),
           gte(saleInvoices.invoiceDate, from),
           lte(saleInvoices.invoiceDate, to),
+          // LOW-1: apply branchId filter when provided
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
 
       const [purchaseStats] = await ctx.db
@@ -36,6 +38,7 @@ export const reportsRouter = router({
           isNull(purchaseInvoices.deletedAt),
           gte(purchaseInvoices.invoiceDate, from),
           lte(purchaseInvoices.invoiceDate, to),
+          branchId !== undefined ? eq(purchaseInvoices.branchId, branchId) : undefined,
         ))
 
       const [expenseStats] = await ctx.db
@@ -57,6 +60,7 @@ export const reportsRouter = router({
           isNull(saleInvoices.deletedAt),
           gte(saleInvoices.invoiceDate, from),
           lte(saleInvoices.invoiceDate, to),
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
 
       const grossProfit = (saleStats?.total ?? 0) - (cogsStats?.cogs ?? 0)
@@ -78,7 +82,7 @@ export const reportsRouter = router({
     .use(requireFeature('analytics'))
     .input(reportDateRangeSchema.extend({ limit: z.number().int().min(1).max(50).default(10) }))
     .query(async ({ ctx, input }) => {
-      const { from, to, limit } = input
+      const { from, to, limit, branchId } = input
       return ctx.db
         .select({
           productId:   saleInvoiceItems.productId,
@@ -93,6 +97,8 @@ export const reportsRouter = router({
           isNull(saleInvoices.deletedAt),
           gte(saleInvoices.invoiceDate, from),
           lte(saleInvoices.invoiceDate, to),
+          // LOW-1: filter by branch when provided
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
         .groupBy(saleInvoiceItems.productId, saleInvoiceItems.productName, saleInvoiceItems.sku)
         .orderBy(desc(sql`sum(${saleInvoiceItems.lineTotal})`))
@@ -115,6 +121,8 @@ export const reportsRouter = router({
           isNull(saleInvoices.deletedAt),
           gte(saleInvoices.invoiceDate, input.from),
           lte(saleInvoices.invoiceDate, input.to),
+          // LOW-1: filter by branch when provided
+          input.branchId !== undefined ? eq(saleInvoices.branchId, input.branchId) : undefined,
         ))
         .groupBy(saleInvoices.invoiceDate)
         .orderBy(saleInvoices.invoiceDate)
@@ -124,7 +132,7 @@ export const reportsRouter = router({
   profitAndLoss: protectedProcedure
     .input(reportDateRangeSchema)
     .query(async ({ ctx, input }) => {
-      const { from, to } = input
+      const { from, to, branchId } = input
 
       // Sales details — line items for COGS via sellingPrice (gross revenue)
       const [saleRow] = await ctx.db
@@ -140,6 +148,8 @@ export const reportsRouter = router({
           ne(saleInvoices.status, 'cancelled'),
           gte(saleInvoices.invoiceDate, from),
           lte(saleInvoices.invoiceDate, to),
+          // LOW-1: filter by branch when provided
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
 
       const [cogsRow] = await ctx.db
@@ -151,6 +161,7 @@ export const reportsRouter = router({
           ne(saleInvoices.status, 'cancelled'),
           gte(saleInvoices.invoiceDate, from),
           lte(saleInvoices.invoiceDate, to),
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
 
       const [expenseRow] = await ctx.db
@@ -170,6 +181,7 @@ export const reportsRouter = router({
           ne(saleInvoices.status, 'cancelled'),
           gte(saleInvoices.invoiceDate, from),
           lte(saleInvoices.invoiceDate, to),
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
         .groupBy(sql`strftime('%Y-%m', ${saleInvoices.invoiceDate})`)
         .orderBy(sql`strftime('%Y-%m', ${saleInvoices.invoiceDate})`)

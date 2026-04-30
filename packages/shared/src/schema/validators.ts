@@ -78,7 +78,7 @@ export const updateCategorySchema = createCategorySchema.partial().extend({ id: 
 export const createProductSchema = z.object({
   sku:            z.string().min(1).max(50),
   barcode:        z.string().max(100).optional(),
-  name:           z.string().min(1).max(200),
+  name:           z.string().trim().min(1).max(200),
   nameUrdu:       z.string().max(200).default(''),
   description:    z.string().max(1000).default(''),
   categoryId:     z.number().int().positive().optional(),
@@ -98,7 +98,7 @@ export const updateProductSchema = createProductSchema.partial().extend({ id: z.
 
 // ── Suppliers ─────────────────────────────────────────────────────────────
 export const createSupplierSchema = z.object({
-  name:           z.string().min(1).max(100),
+  name:           z.string().trim().min(1).max(100),
   companyName:    z.string().max(100).default(''),
   phone:          z.string().max(30).default(''),
   phone2:         z.string().max(30).default(''),
@@ -120,7 +120,7 @@ export const updateSupplierSchema = createSupplierSchema.partial().extend({ id: 
 
 // ── Customers ─────────────────────────────────────────────────────────────
 export const createCustomerSchema = z.object({
-  name:           z.string().min(1).max(100),
+  name:           z.string().trim().min(1).max(100),
   companyName:    z.string().max(100).default(''),
   phone:          z.string().max(30).default(''),
   phone2:         z.string().max(30).default(''),
@@ -163,7 +163,8 @@ export const createPurchaseInvoiceSchema = z.object({
   notes:          z.string().max(1000).default(''),
   items:          z.array(invoiceLineItemSchema).min(1),
   amountPaid:     z.number().int().min(0).default(0),
-  paymentMethod:  z.string().default('cash'),
+  // MED-7: restrict to known payment methods instead of accepting arbitrary strings
+  paymentMethod:  z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'credit_note']).default('cash'),
   // Multi-currency (amounts stored in base INR paise; currency/rate for display)
   currency:       z.string().length(3).default('INR'),
   exchangeRate:   z.number().positive().default(1),
@@ -182,7 +183,8 @@ export const createSaleInvoiceSchema = z.object({
   poReference:    z.string().max(100).default(''),
   items:          z.array(invoiceLineItemSchema).min(1),
   amountPaid:     z.number().int().min(0).default(0),
-  paymentMethod:  z.string().default('cash'),
+  // MED-7: restrict to known payment methods instead of accepting arbitrary strings
+  paymentMethod:  z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'credit_note']).default('cash'),
   cashReceived:   z.number().int().min(0).default(0),
   salesPersonId:  z.number().int().positive().optional(),
   // Multi-currency (amounts stored in base INR paise; currency/rate for display)
@@ -206,7 +208,8 @@ export const createPaymentSchema = z.object({
 export const inventoryAdjustmentSchema = z.object({
   productId: z.number().int().positive(),
   type:      z.enum(['adjustment_in', 'adjustment_out']),
-  quantity:  z.number().positive(),
+  // LOW-2: cap quantity to prevent absurdly large adjustments
+  quantity:  z.number().positive().max(1_000_000),
   notes:     z.string().max(500).default(''),
 })
 

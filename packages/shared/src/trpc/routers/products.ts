@@ -111,7 +111,8 @@ export const productsRouter = router({
   /** Bulk import products from parsed CSV rows; skips existing SKUs */
   bulkImport: adminProcedure
     .use(requireFeature('csv-import'))
-    .input(z.array(createProductSchema))
+    // MED-10: cap at 500 rows to prevent server overload
+    .input(z.array(createProductSchema).max(500))
     .mutation(async ({ ctx, input }) => {
       let created = 0
       let skipped = 0
@@ -123,7 +124,7 @@ export const productsRouter = router({
           .limit(1)
         if (existing) { skipped++; continue }
         const barcode = item.barcode?.trim() || undefined
-        await ctx.db.insert(products).values({ ...item, barcode, createdBy: ctx.user.id })
+        await ctx.db.insert(products).values({ ...item, barcode, createdBy: ctx.user!.id })
         created++
       }
       return { created, skipped, total: input.length }

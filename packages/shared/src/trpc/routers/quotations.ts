@@ -37,6 +37,8 @@ export const quotationsRouter = router({
       const conditions = [isNull(quotations.deletedAt)]
       if (customerId) conditions.push(eq(quotations.customerId, customerId))
       if (status) conditions.push(eq(quotations.status, status))
+      // HIGH-1: restrict non-admin users to their own branch
+      if (ctx.user.branchId !== null) conditions.push(eq(quotations.branchId, ctx.user.branchId))
       const where = and(...conditions)
       const [rows, countRows] = await Promise.all([
         ctx.db.select().from(quotations)
@@ -183,72 +185,77 @@ export const quotationsRouter = router({
       const items = await ctx.db.select().from(quotationItems)
         .where(eq(quotationItems.quotationId, input.id))
 
-      // Create sale invoice
-      const [invoice] = await ctx.db.insert(saleInvoices).values({
-        invoiceNo:      `TEMP-${Date.now()}`,
-        customerId:     quotation.customerId,
-        invoiceDate:    input.invoiceDate,
-        invoiceType:    'retail',
-        status:         'confirmed',
-        subtotal:       quotation.subtotal,
-        discountType:   quotation.discountType,
-        discountValue:  quotation.discountValue,
-        discountAmount: quotation.discountAmount,
-        taxAmount:      quotation.taxAmount,
-        total:          quotation.total,
-        amountPaid:     0,
-        paymentMethod:  input.paymentMethod,
-        cashReceived:   0,
-        notes:          quotation.notes ?? '',
-        createdBy:      ctx.user.id,
-      }).returning()
+      // CRIT-1: wrap all writes in a transaction; CRIT-2: atomic stock deduction
+      return ctx.db.transaction(async (tx) => {
+        // Create sale invoice
+        const [invoice] = await tx.insert(saleInvoices).values({
+          invoiceNo:      `TEMP-${Date.now()}`,
+          customerId:     quotation.customerId,
+          invoiceDate:    input.invoiceDate,
+          invoiceType:    'retail',
+          status:         'confirmed',
+          subtotal:       quotation.subtotal,
+          discountType:   quotation.discountType,
+          discountValue:  quotation.discountValue,
+          discountAmount: quotation.discountAmount,
+          taxAmount:      quotation.taxAmount,
+          total:          quotation.total,
+          amountPaid:     0,
+          paymentMethod:  input.paymentMethod,
+          cashReceived:   0,
+          notes:          quotation.notes ?? '',
+          createdBy:      ctx.user.id,
+        }).returning()
 
-      const invoiceNo = `INV-${String(invoice!.id).padStart(5, '0')}`
-      await ctx.db.update(saleInvoices)
-        .set({ invoiceNo })
-        .where(eq(saleInvoices.id, invoice!.id))
+        const invoiceNo = `INV-${String(invoice!.id).padStart(5, '0')}`
+        await tx.update(saleInvoices)
+          .set({ invoiceNo })
+          .where(eq(saleInvoices.id, invoice!.id))
 
-      await ctx.db.insert(saleInvoiceItems).values(
-        items.map((item) => ({
-          invoiceId:      invoice!.id,
-          productId:      item.productId,
-          productName:    item.productName,
-          sku:            item.sku,
-          unit:           item.unit,
-          quantity:       item.quantity,
-          sellingPrice:   item.sellingPrice,
-          costPrice:      0,
-          discountAmount: item.discountAmount,
-          taxRate:        item.taxRate,
-          taxAmount:      item.taxAmount,
-          lineTotal:      item.lineTotal,
-          sortOrder:      item.sortOrder,
-        })),
-      )
+        await tx.insert(saleInvoiceItems).values(
+          items.map((item) => ({
+            invoiceId:      invoice!.id,
+            productId:      item.productId,
+            productName:    item.productName,
+            sku:            item.sku,
+            unit:           item.unit,
+            quantity:       item.quantity,
+            sellingPrice:   item.sellingPrice,
+            costPrice:      0,
+            discountAmount: item.discountAmount,
+            taxRate:        item.taxRate,
+            taxAmount:      item.taxAmount,
+            lineTotal:      item.lineTotal,
+            sortOrder:      item.sortOrder,
+          })),
+        )
 
-      // Reduce inventory for each item
-      for (const item of items) {
-        if (item.productId) {
-          const [p] = await ctx.db.select({ quantity: products.quantity })
-            .from(products).where(eq(products.id, item.productId)).limit(1)
-          const newQty = (p?.quantity ?? 0) - item.quantity
-          await ctx.db.update(products)
-            .set({ quantity: newQty, updatedAt: new Date().toISOString() })
-            .where(eq(products.id, item.productId))
-          await ctx.db.insert(inventoryTransactions).values({
-            productId: item.productId, type: 'sale', referenceType: 'sale_invoice',
-            referenceId: invoice!.id, quantity: -item.quantity, balanceAfter: newQty,
-            unitCost: item.sellingPrice, createdBy: ctx.user.id,
-          })
+        // CRIT-2: atomic stock deduction — no read-then-write race condition
+        for (const item of items) {
+          if (item.productId) {
+            const [updated] = await tx.update(products)
+              .set({
+                quantity:  sql`${products.quantity} - ${item.quantity}`,
+                updatedAt: new Date().toISOString(),
+              })
+              .where(eq(products.id, item.productId))
+              .returning({ quantity: products.quantity })
+            await tx.insert(inventoryTransactions).values({
+              productId: item.productId, type: 'sale', referenceType: 'sale_invoice',
+              referenceId: invoice!.id, quantity: -item.quantity,
+              balanceAfter: updated?.quantity ?? 0,
+              unitCost: item.sellingPrice, createdBy: ctx.user.id,
+            })
+          }
         }
-      }
 
-      // Mark quotation as converted
-      await ctx.db.update(quotations)
-        .set({ status: 'converted', convertedToInvoiceId: invoice!.id, updatedAt: new Date().toISOString() })
-        .where(eq(quotations.id, input.id))
+        // Mark quotation as converted
+        await tx.update(quotations)
+          .set({ status: 'converted', convertedToInvoiceId: invoice!.id, updatedAt: new Date().toISOString() })
+          .where(eq(quotations.id, input.id))
 
-      return { invoiceId: invoice!.id, invoiceNo }
+        return { invoiceId: invoice!.id, invoiceNo }
+      })
     }),
 
   delete: protectedProcedure

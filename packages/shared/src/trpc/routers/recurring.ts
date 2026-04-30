@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { and, eq, isNull, lte, desc } from 'drizzle-orm'
+import { and, eq, isNull, lte, desc, sql } from 'drizzle-orm'
 import { router, protectedProcedure, adminProcedure, requireFeature } from '../init'
-import { recurringInvoices, customers } from '../../schema/tables'
+import { recurringInvoices, customers, saleInvoices, saleInvoiceItems, products, inventoryTransactions } from '../../schema/tables'
 
 // ── Item shape stored inside templateData JSON ────────────────────────────────
 const recurringItemSchema = z.object({
@@ -73,7 +73,7 @@ export const recurringRouter = router({
       const [row] = await ctx.db.insert(recurringInvoices).values({
         ...rest,
         templateData:    JSON.stringify(items),
-        createdBy:       ctx.user.id,
+        createdBy:       ctx.user!.id,
       }).returning()
       return row
     }),
@@ -141,49 +141,97 @@ export const recurringRouter = router({
         // Generate invoice number: REC-YYYYMMDD-scheduleId
         const invoiceNo = `REC-${today.replace(/-/g, '')}-${schedule.id}`
 
-        // Insert the invoice using raw SQL via drizzle (avoids duplicating create logic)
-        // We insert directly — the caller (Electron scheduler) will handle conflicts
-        await ctx.db.run(
-          `INSERT OR IGNORE INTO sale_invoices
-             (invoice_no, customer_id, invoice_date, status, subtotal, tax_amount, total, amount_paid, notes, created_by)
-           VALUES (?, ?, ?, 'confirmed', ?, ?, ?, 0, 'Auto-generated recurring invoice', ?)`,
-          [invoiceNo, schedule.customerId, today, subtotal, taxAmount, total, ctx.user.id],
-        )
+        // CRIT-5: replace raw ctx.db.run() calls with Drizzle ORM queries.
+        // The previous implementation used db.run(string, array) which is not the
+        // correct Drizzle API and silently failed — items were never inserted.
+        await ctx.db.transaction(async (tx) => {
+          // INSERT OR IGNORE equivalent: skip if invoiceNo already exists
+          const [existingInv] = await tx.select({ id: saleInvoices.id })
+            .from(saleInvoices)
+            .where(eq(saleInvoices.invoiceNo, invoiceNo))
+            .limit(1)
 
-        // Insert invoice items
-        const [inv] = await ctx.db.run(
-          `SELECT id FROM sale_invoices WHERE invoice_no = ?`,
-          [invoiceNo],
-        ) as unknown as Array<{ id: number }>
+          let invId: number
+          if (existingInv) {
+            invId = existingInv.id
+          } else {
+            const [newInv] = await tx.insert(saleInvoices).values({
+              invoiceNo,
+              customerId:    schedule.customerId,
+              invoiceDate:   today,
+              invoiceType:   'retail',
+              status:        'confirmed',
+              subtotal,
+              taxAmount,
+              total,
+              amountPaid:    0,
+              discountType:  'fixed',
+              discountValue: 0,
+              discountAmount: 0,
+              cashReceived:  0,
+              paymentMethod: 'cash',
+              notes:         'Auto-generated recurring invoice',
+              createdBy:     ctx.user!.id,
+            }).returning()
+            invId = newInv!.id
 
-        if (inv?.id) {
-          for (let i = 0; i < items.length; i++) {
-            const item = items[i]!
-            const lineBase    = item.sellingPrice * item.quantity - item.discountAmount
-            const lineTaxAmt  = Math.round(lineBase * item.taxRate / 10000)
-            const lineTotal   = lineBase + lineTaxAmt
-            await ctx.db.run(
-              `INSERT OR IGNORE INTO sale_invoice_items
-                 (invoice_id, product_id, product_name, sku, unit, quantity, selling_price,
-                  discount_amount, tax_rate, tax_amount, line_total, sort_order, hsn_code, cost_price)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-              [inv.id, item.productId ?? null, item.productName, item.sku, item.unit,
-               item.quantity, item.sellingPrice, item.discountAmount, item.taxRate,
-               lineTaxAmt, lineTotal, i, item.hsnCode],
-            )
+            // Insert line items
+            for (let i = 0; i < items.length; i++) {
+              const item = items[i]!
+              const lineBase   = Math.max(0, item.sellingPrice * item.quantity - item.discountAmount)
+              const lineTaxAmt = Math.round(lineBase * item.taxRate / 10000)
+              const lineTotal  = lineBase + lineTaxAmt
+              await tx.insert(saleInvoiceItems).values({
+                invoiceId:      invId,
+                productId:      item.productId,
+                productName:    item.productName,
+                sku:            item.sku,
+                unit:           item.unit,
+                quantity:       item.quantity,
+                sellingPrice:   item.sellingPrice,
+                costPrice:      0,
+                discountAmount: item.discountAmount,
+                taxRate:        item.taxRate,
+                taxAmount:      lineTaxAmt,
+                lineTotal,
+                sortOrder:      i,
+                hsnCode:        item.hsnCode,
+              })
+
+              // Deduct inventory (atomic — fixes missing stock deduction in recurring)
+              if (item.productId) {
+                const [updated] = await tx.update(products)
+                  .set({
+                    quantity:  sql`${products.quantity} - ${item.quantity}`,
+                    updatedAt: new Date().toISOString(),
+                  })
+                  .where(eq(products.id, item.productId))
+                  .returning({ quantity: products.quantity })
+                await tx.insert(inventoryTransactions).values({
+                  productId:     item.productId,
+                  type:          'sale',
+                  referenceType: 'sale_invoice',
+                  referenceId:   invId,
+                  quantity:      -item.quantity,
+                  balanceAfter:  updated?.quantity ?? 0,
+                  unitCost:      item.sellingPrice,
+                  createdBy:     ctx.user!.id,
+                })
+              }
+            }
+            generated++
           }
-          generated++
-        }
 
-        // Advance nextDueDate
-        const newNextDue = advanceDate(schedule.nextDueDate, schedule.frequency)
-        await ctx.db.update(recurringInvoices)
-          .set({
-            nextDueDate:     newNextDue,
-            lastGeneratedAt: today,
-            updatedAt:       new Date().toISOString(),
-          })
-          .where(eq(recurringInvoices.id, schedule.id))
+          // Advance nextDueDate
+          const newNextDue = advanceDate(schedule.nextDueDate, schedule.frequency)
+          await tx.update(recurringInvoices)
+            .set({
+              nextDueDate:     newNextDue,
+              lastGeneratedAt: today,
+              updatedAt:       new Date().toISOString(),
+            })
+            .where(eq(recurringInvoices.id, schedule.id))
+        })
       }
 
       return { generated }

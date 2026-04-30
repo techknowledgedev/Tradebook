@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { eq, isNull, like, desc, asc, sql } from 'drizzle-orm'
+import { eq, isNull, like, and, desc, asc, sql } from 'drizzle-orm'
 import { router, protectedProcedure, adminProcedure } from '../init'
 import { suppliers } from '../../schema/tables'
 import { createSupplierSchema, updateSupplierSchema, paginationSchema } from '../../schema/validators'
@@ -10,7 +10,8 @@ export const suppliersRouter = router({
     .query(async ({ ctx, input }) => {
       const { page, perPage, search, sortDir } = input
       const offset = (page - 1) * perPage
-      const where = search ? like(suppliers.name, `%${search}%`) : isNull(suppliers.deletedAt)
+      // MED-1: always apply soft-delete filter — do not drop it when a search term is present
+      const where = and(isNull(suppliers.deletedAt), search ? like(suppliers.name, `%${search}%`) : undefined)
       const [rows, countRows] = await Promise.all([
         ctx.db.select().from(suppliers).where(where)
           .orderBy(sortDir === 'asc' ? asc(suppliers.name) : desc(suppliers.name))

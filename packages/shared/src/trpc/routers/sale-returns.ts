@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
-import { eq, sql, and, inArray } from 'drizzle-orm'
+import { eq, sql, and, inArray, isNull } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
-import { saleReturns, saleReturnItems, saleInvoices, saleInvoiceItems, products, inventoryTransactions } from '../../schema/tables'
+import { saleReturns, saleReturnItems, saleInvoices, saleInvoiceItems, products, inventoryTransactions, auditLogs } from '../../schema/tables'
 import { createSaleReturnSchema } from '../../schema/validators'
 
 export const saleReturnsRouter = router({
@@ -11,16 +11,14 @@ export const saleReturnsRouter = router({
   byInvoice: protectedProcedure
     .input(z.object({ invoiceId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      // MED-8: fix N+1 — fetch all items in one query instead of one per return
       const returns = await ctx.db.select().from(saleReturns)
         .where(eq(saleReturns.invoiceId, input.invoiceId))
-      const result = await Promise.all(
-        returns.map(async (r) => {
-          const items = await ctx.db.select().from(saleReturnItems)
-            .where(eq(saleReturnItems.returnId, r.id))
-          return { ...r, items }
-        }),
-      )
-      return result
+      if (returns.length === 0) return []
+      const returnIds = returns.map(r => r.id)
+      const allItems = await ctx.db.select().from(saleReturnItems)
+        .where(inArray(saleReturnItems.returnId, returnIds))
+      return returns.map(r => ({ ...r, items: allItems.filter(i => i.returnId === r.id) }))
     }),
 
   /** Get a single return by id */
@@ -41,7 +39,15 @@ export const saleReturnsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { items, ...header } = input
 
-      // Calculate total
+      // LOW-5: verify original invoice exists and is not deleted
+      const [origInvoice] = await ctx.db.select()
+        .from(saleInvoices)
+        .where(and(eq(saleInvoices.id, header.invoiceId), isNull(saleInvoices.deletedAt)))
+        .limit(1)
+      if (!origInvoice) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot return items from a cancelled or non-existent invoice' })
+      }
+
       const total = items.reduce((s, item) => s + Math.round(item.quantity * item.unitPrice), 0)
 
       // Validate return quantities against original invoice items
@@ -83,67 +89,79 @@ export const saleReturnsRouter = router({
         }
       }
 
-      // Insert return header with temporary returnNo
-      const [ret] = await ctx.db.insert(saleReturns).values({
-        ...header,
-        returnNo:  `TEMP-${randomUUID()}`,
-        total,
-        status:    'processed',
-        createdBy: ctx.user.id,
-      }).returning()
+      // CRIT-1: wrap all writes in a transaction
+      return ctx.db.transaction(async (tx) => {
+        const [ret] = await tx.insert(saleReturns).values({
+          ...header,
+          returnNo:  `TEMP-${randomUUID()}`,
+          total,
+          status:    'processed',
+          createdBy: ctx.user.id,
+        }).returning()
 
-      // Derive return number from autoincrement PK — race-condition safe
-      const returnNo = `RET-${String(ret!.id).padStart(5, '0')}`
-      await ctx.db.update(saleReturns).set({ returnNo }).where(eq(saleReturns.id, ret!.id))
+        const returnNo = `RET-${String(ret!.id).padStart(5, '0')}`
+        await tx.update(saleReturns).set({ returnNo }).where(eq(saleReturns.id, ret!.id))
 
-      // Insert return items
-      const lineValues = items.map((item) => ({
-        returnId:    ret!.id,
-        productId:   item.productId,
-        productName: item.productName,
-        sku:         item.sku,
-        unit:        item.unit,
-        quantity:    item.quantity,
-        unitPrice:   item.unitPrice,
-        lineTotal:   Math.round(item.quantity * item.unitPrice),
-      }))
-      await ctx.db.insert(saleReturnItems).values(lineValues)
+        const lineValues = items.map((item) => ({
+          returnId:    ret!.id,
+          productId:   item.productId,
+          productName: item.productName,
+          sku:         item.sku,
+          unit:        item.unit,
+          quantity:    item.quantity,
+          unitPrice:   item.unitPrice,
+          lineTotal:   Math.round(item.quantity * item.unitPrice),
+        }))
+        await tx.insert(saleReturnItems).values(lineValues)
 
-      // Restore inventory for each product
-      for (const item of items) {
-        if (item.productId) {
-          const [p] = await ctx.db
-            .select({ quantity: products.quantity })
-            .from(products)
-            .where(eq(products.id, item.productId))
-            .limit(1)
-          const newQty = (p?.quantity ?? 0) + item.quantity
-          await ctx.db
-            .update(products)
-            .set({ quantity: newQty, updatedAt: new Date().toISOString() })
-            .where(eq(products.id, item.productId))
-          await ctx.db.insert(inventoryTransactions).values({
-            productId:     item.productId,
-            type:          'return_in',
-            referenceType: 'sale_return',
-            referenceId:   ret!.id,
-            quantity:      item.quantity,
-            balanceAfter:  newQty,
-            unitCost:      item.unitPrice,
-            createdBy:     ctx.user.id,
-          })
+        // CRIT-2: atomic stock restoration — no read-then-write race condition
+        for (const item of items) {
+          if (item.productId) {
+            const [updated] = await tx.update(products)
+              .set({
+                quantity:  sql`${products.quantity} + ${item.quantity}`,
+                updatedAt: new Date().toISOString(),
+              })
+              .where(eq(products.id, item.productId))
+              .returning({ quantity: products.quantity })
+            await tx.insert(inventoryTransactions).values({
+              productId:     item.productId,
+              type:          'return_in',
+              referenceType: 'sale_return',
+              referenceId:   ret!.id,
+              quantity:      item.quantity,
+              balanceAfter:  updated?.quantity ?? 0,
+              unitCost:      item.unitPrice,
+              createdBy:     ctx.user.id,
+            })
+          }
         }
-      }
 
-      // Update sale invoice status to 'returned' if it was fully returned
-      const [invoice] = await ctx.db.select().from(saleInvoices)
-        .where(eq(saleInvoices.id, input.invoiceId)).limit(1)
-      if (invoice) {
-        await ctx.db.update(saleInvoices)
-          .set({ status: 'returned', updatedAt: new Date().toISOString() })
-          .where(eq(saleInvoices.id, input.invoiceId))
-      }
+        // HIGH-4: only mark invoice as 'returned' if ALL items have been fully returned
+        const allOriginalItems = await tx.select({ sku: saleInvoiceItems.sku, quantity: saleInvoiceItems.quantity })
+          .from(saleInvoiceItems)
+          .where(eq(saleInvoiceItems.invoiceId, header.invoiceId))
+        const allReturnItems = await tx.select({ sku: saleReturnItems.sku, quantity: saleReturnItems.quantity })
+          .from(saleReturnItems)
+          .where(inArray(
+            saleReturnItems.returnId,
+            [...priorReturnIds, ret!.id],
+          ))
+        const totalOriginalQty = allOriginalItems.reduce((s, i) => s + i.quantity, 0)
+        const totalReturnedQty = allReturnItems.reduce((s, i) => s + i.quantity, 0)
+        const newStatus = totalReturnedQty >= totalOriginalQty ? 'returned' : origInvoice.status
+        await tx.update(saleInvoices)
+          .set({ status: newStatus, updatedAt: new Date().toISOString() })
+          .where(eq(saleInvoices.id, header.invoiceId))
 
-      return { ...ret, returnNo }
+        // MED-5: emit audit log entry
+        await tx.insert(auditLogs).values({
+          userId: ctx.user.id, action: 'create', entity: 'sale_return',
+          entityId: ret!.id,
+          newData: JSON.stringify({ returnNo, invoiceId: header.invoiceId, total }),
+        })
+
+        return { ...ret, returnNo }
+      })
     }),
 })

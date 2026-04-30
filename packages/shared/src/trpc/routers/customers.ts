@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { eq, isNull, like, desc, asc, sql } from 'drizzle-orm'
+import { eq, isNull, like, and, desc, asc, sql } from 'drizzle-orm'
 import { router, protectedProcedure, adminProcedure, requireFeature } from '../init'
 import { customers } from '../../schema/tables'
 import { createCustomerSchema, updateCustomerSchema, paginationSchema } from '../../schema/validators'
@@ -10,7 +10,8 @@ export const customersRouter = router({
     .query(async ({ ctx, input }) => {
       const { page, perPage, search, sortDir } = input
       const offset = (page - 1) * perPage
-      const where = search ? like(customers.name, `%${search}%`) : isNull(customers.deletedAt)
+      // MED-1: always apply soft-delete filter — do not drop it when a search term is present
+      const where = and(isNull(customers.deletedAt), search ? like(customers.name, `%${search}%`) : undefined)
       const [rows, countRows] = await Promise.all([
         ctx.db.select().from(customers).where(where)
           .orderBy(sortDir === 'asc' ? asc(customers.name) : desc(customers.name))
@@ -53,7 +54,8 @@ export const customersRouter = router({
   /** Bulk import customers from parsed CSV rows; skips rows with a duplicate phone number */
   bulkImport: adminProcedure
     .use(requireFeature('csv-import'))
-    .input(z.array(createCustomerSchema))
+    // MED-10: cap at 500 rows to prevent server overload
+    .input(z.array(createCustomerSchema).max(500))
     .mutation(async ({ ctx, input }) => {
       let created = 0
       let skipped = 0

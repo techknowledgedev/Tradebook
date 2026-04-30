@@ -80,7 +80,8 @@ export function calcLineTotals(
 } {
   const unitPrice = type === 'purchase' ? (item.costPrice ?? 0) : (item.sellingPrice ?? 0)
   const gross     = Math.round(unitPrice * item.quantity)
-  const net       = gross - item.discountAmount
+  // MED-11: clamp net to zero so a discount can never produce a negative line total
+  const net       = Math.max(0, gross - item.discountAmount)
   const taxAmount = calcTax(net, item.taxRate)
   const lineTotal = net + taxAmount
 

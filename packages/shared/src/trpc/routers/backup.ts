@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
 import { router, adminProcedure } from '../init'
 import { existsSync, mkdirSync, copyFileSync, readdirSync } from 'fs'
-import { join, basename } from 'path'
+import { join, basename, normalize, resolve, sep } from 'path'
 
 /**
  * Backup router — creates/restores SQLite DB file copies.
@@ -30,7 +30,16 @@ export const backupRouter = router({
       if (!ctx.dbPath || !ctx.backupDir) {
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Restore is only available in the desktop app' })
       }
-      if (!existsSync(input.filePath)) {
+      // CRIT-4: validate that the requested file is inside the backup directory
+      const resolvedInput  = normalize(resolve(input.filePath))
+      const resolvedBackup = normalize(resolve(ctx.backupDir))
+      if (!resolvedInput.startsWith(resolvedBackup + sep)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Backup file must be inside the backup directory' })
+      }
+      if (!resolvedInput.endsWith('.db')) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only .db backup files can be restored' })
+      }
+      if (!existsSync(resolvedInput)) {
         throw new TRPCError({ code: 'NOT_FOUND', message: 'Backup file not found' })
       }
       // Create a safety backup of current db before overwriting
@@ -39,7 +48,7 @@ export const backupRouter = router({
       const safetyDest = join(ctx.backupDir, `pre-restore-${ts}.db`)
       if (existsSync(ctx.dbPath)) copyFileSync(ctx.dbPath, safetyDest)
       // Overwrite current db with backup
-      copyFileSync(input.filePath, ctx.dbPath)
+      copyFileSync(resolvedInput, ctx.dbPath)
       return { success: true, message: 'Restore complete — please restart the app.' }
     }),
 
