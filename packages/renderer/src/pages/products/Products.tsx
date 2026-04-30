@@ -378,11 +378,11 @@ export default function Products() {
                     <div className="flex items-center gap-1 justify-end">
                       <button
                         onClick={() => openEdit(row)}
-                        className="p-1.5 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
                       ><Pencil size={14} /></button>
                       <button
                         onClick={() => setDeleteTarget(row.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800 transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
                       ><Trash2 size={14} /></button>
                     </div>
                   </td>

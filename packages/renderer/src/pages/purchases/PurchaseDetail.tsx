@@ -137,60 +137,78 @@ export default function PurchaseDetail() {
   const payStatus    = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
 
   return (
-    <div className="space-y-6">
-      <div id="screen-invoice">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/purchases')} className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"><ArrowLeft size={18} /></button>
-        <div className="flex-1">
-          <h2 className="text-xl font-bold text-white">{invoice.invoiceNo}</h2>
-          <p className="text-sm text-slate-400">{fmtDate(invoice.invoiceDate)}</p>
+    <div className="space-y-4">
+      <div id="screen-invoice" className="space-y-3">
+      {/* ── Invoice info bar ─────────────────────────────────────────── */}
+      <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+        <button onClick={() => navigate('/purchases')} className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 shrink-0 transition-colors"><ArrowLeft size={18} /></button>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-bold text-white">{invoice.invoiceNo}</h2>
+            <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
+          </div>
+          <p className="text-xs text-slate-400 mt-0.5">
+            {fmtDate(invoice.invoiceDate)}
+            {supplier && <span className="text-slate-500"> · {supplier.name}</span>}
+          </p>
         </div>
-        <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
+        <div className="flex items-center divide-x divide-slate-800 shrink-0">
+          {[
+            { label: 'Total',   value: formatCurrency(derivedTotal, currSym),       color: 'text-white' },
+            { label: 'Paid',    value: formatCurrency(invoice.amountPaid, currSym), color: 'text-emerald-400' },
+            { label: 'Balance', value: formatCurrency(balance, currSym),            color: balance > 0 ? 'text-amber-400' : 'text-slate-500' },
+          ].map((s) => (
+            <div key={s.label} className="px-4 text-right">
+              <p className="text-[10px] text-slate-500 uppercase tracking-wide">{s.label}</p>
+              <p className={`text-sm font-bold tabular-nums ${s.color}`}>{s.value}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Action toolbar ───────────────────────────────────────────── */}
+      <div className="flex items-center gap-1 flex-wrap bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
+        {/* PDF group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">PDF</span>
         {hasFeature(licensePay, 'data-export') ? (
-          <button onClick={handleDownloadPdf} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-            <FileDown size={15} /> Download PDF
+          <button onClick={handleDownloadPdf} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors">
+            <FileDown size={13} /> Download
           </button>
         ) : (
-          <button disabled className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="PDF export requires a premium license">
-            <Lock size={15} /> Download PDF
+          <button disabled className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="Requires premium">
+            <Lock size={13} /> Download
           </button>
         )}
-        <button onClick={() => window.print()} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-          <Printer size={15} /> Print
+        <div className="w-px h-5 bg-slate-700 mx-1.5" />
+        {/* Print group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Print</span>
+        <button onClick={() => window.print()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+          <Printer size={13} /> Print
         </button>
+        {/* Primary actions pushed to the right */}
         {invoice.status !== 'cancelled' && (
           <>
-            <button onClick={() => setShowPay(true)} className="flex items-center gap-2 px-3 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
-              <Plus size={15} /> Record Payment
-            </button>
-            <button onClick={() => setShowCancel(true)} className="p-2 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800"><Trash2 size={16} /></button>
+            <div className="w-px h-5 bg-slate-700 mx-1.5" />
+            <div className="ml-auto flex items-center gap-1">
+              <button onClick={() => setShowPay(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+                <Plus size={13} /> Record Payment
+              </button>
+              <button onClick={() => setShowCancel(true)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-900/20 transition-colors">
+                <Trash2 size={14} />
+              </button>
+            </div>
           </>
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left: invoice detail */}
-        <div className="lg:col-span-2 space-y-5">
-          {/* Summary cards */}
-          <div className="grid grid-cols-3 gap-4">
-            {[
-              { label: 'Total', value: formatCurrency(derivedTotal, 'Rs.'), color: 'text-white' },
-              { label: 'Paid', value: formatCurrency(invoice.amountPaid, 'Rs.'), color: 'text-emerald-400' },
-              { label: 'Balance', value: formatCurrency(balance, 'Rs.'), color: balance > 0 ? 'text-amber-400' : 'text-slate-400' },
-            ].map((s) => (
-              <div key={s.label} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-                <p className="text-xs text-slate-400 uppercase tracking-wide">{s.label}</p>
-                <p className={`text-lg font-bold tabular-nums mt-1 ${s.color}`}>{s.value}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* Supplier info */}
-          {invoice.supplierId && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-              <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Supplier Ref</p>
-              <p className="text-sm text-slate-300">{invoice.supplierRef || '—'}</p>
+        <div className="lg:col-span-2 space-y-4">
+          {/* Supplier ref if present */}
+          {invoice.supplierRef && (
+            <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 flex items-center gap-3">
+              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Supplier Ref</span>
+              <span className="text-sm text-slate-300 font-mono">{invoice.supplierRef}</span>
             </div>
           )}
 
@@ -249,24 +267,41 @@ export default function PurchaseDetail() {
           )}
         </div>
 
-        {/* Right: payment history */}
+        {/* Right: payment history + supplier info */}
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">Payment History</h3>
-          {pmts.length === 0 ? (
-            <p className="text-slate-500 text-sm">No payments recorded.</p>
-          ) : (
-            <div className="space-y-2">
-              {pmts.map((p) => (
-                <div key={p.id} className="bg-slate-900 border border-slate-800 rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-white font-medium tabular-nums">{formatCurrency(p.amount, 'Rs.')}</span>
-                    <Badge label={p.method.replace('_', ' ')} variant="blue" />
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1">{fmtDate(p.paidAt)}{p.reference ? ` · ${p.reference}` : ''}</p>
-                </div>
-              ))}
+          {/* Supplier card */}
+          {supplier && (
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-2">Supplier</p>
+              <p className="text-sm font-semibold text-white">{supplier.name}</p>
+              {supplier.phone && <p className="text-xs text-slate-400 mt-0.5">{supplier.phone}</p>}
+              {supplier.address && <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{supplier.address}</p>}
             </div>
           )}
+          {/* Payment history */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Payment History</h3>
+              {invoice.status !== 'cancelled' && (
+                <button onClick={() => setShowPay(true)} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">+ Add</button>
+              )}
+            </div>
+            {pmts.length === 0 ? (
+              <p className="text-slate-500 text-xs px-4 py-4">No payments recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {pmts.map((p) => (
+                  <div key={p.id} className="px-4 py-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-white tabular-nums">{formatCurrency(p.amount, currSym)}</span>
+                      <Badge label={p.method.replace('_', ' ')} variant="blue" />
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">{fmtDate(p.paidAt)}{p.reference ? ` · ${p.reference}` : ''}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

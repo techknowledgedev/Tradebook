@@ -198,9 +198,9 @@ export default function Settings() {
   const isFormSection = FORM_SECTIONS.includes(section)
 
   return (
-    <div className="flex gap-0 h-full min-h-[600px]">
+    <div className="flex min-h-[600px] rounded-xl border border-slate-800 overflow-hidden shadow-lg" style={{ maxHeight: 'calc(100vh - 5rem)' }}>
       {/* ── Sidebar ─────────────────────────────────────────────────────── */}
-      <aside className="w-56 shrink-0 bg-slate-900 border-r border-slate-800 rounded-l-xl flex flex-col py-3 gap-0.5">
+      <aside className="w-56 shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col py-3 gap-0.5 overflow-y-auto min-h-0">
         <p className="px-4 pb-2 text-[10px] font-semibold tracking-widest text-slate-500 uppercase">Settings</p>
 
         {NAV_SETTINGS.map(({ id, icon: Icon, label }) => (
@@ -210,7 +210,7 @@ export default function Settings() {
             className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
               section === id
                 ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
             }`}
           >
             <Icon size={15} />
@@ -220,7 +220,7 @@ export default function Settings() {
 
         <div className="my-2 mx-4 border-t border-slate-800" />
         <p className="px-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-500 uppercase flex items-center gap-1.5">
-          <Zap size={9} className="text-amber-400" /> Premium
+          <Zap size={10} className="text-amber-400" /> Premium
         </p>
         {NAV_PREMIUM.map(({ id, icon: Icon, label, featureId }) => {
           const isFeatureLicensed = hasFeature(licensePay, featureId)
@@ -231,12 +231,12 @@ export default function Settings() {
               className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
                 section === id
                   ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
               }`}
             >
               <Icon size={15} />
               <span className="flex-1 text-left">{label}</span>
-              {!isFeatureLicensed && <Lock size={10} className="text-amber-500 shrink-0" />}
+              {!isFeatureLicensed && <Lock size={10} className="text-amber-400 shrink-0" />}
             </button>
           )
         })}
@@ -251,7 +251,7 @@ export default function Settings() {
             className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
               section === id
                 ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
             }`}
           >
             <Icon size={15} />
@@ -269,7 +269,7 @@ export default function Settings() {
             className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
               section === id
                 ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
             }`}
           >
             <Icon size={15} />
@@ -279,7 +279,7 @@ export default function Settings() {
       </aside>
 
       {/* ── Main panel ──────────────────────────────────────────────────── */}
-      <div className="flex-1 bg-slate-900/50 rounded-r-xl overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" style={{ backgroundColor: 'var(--bg-surface)' }}>
 
         {/* Management panels (non-form) */}
         {section === 'branches'  && <div className="p-6"><BranchesPanel /></div>}
@@ -702,19 +702,18 @@ function PremiumGatePanel({ featureName, featureId, price, onActivate }: {
   featureName: string; featureId: string; price: string; onActivate: () => void
 }) {
   return (
-    <div className="flex flex-col items-center gap-4 py-8 px-6 rounded-xl border border-amber-500/25 bg-amber-500/5 text-center">
-      <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/25 flex items-center justify-center">
+    <div className="flex flex-col items-center gap-4 py-10 px-6 rounded-xl border border-amber-500/40 bg-amber-500/10 text-center">
+      <div className="w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
         <Lock size={22} className="text-amber-400" />
       </div>
       <div className="space-y-1">
         <p className="font-semibold text-white">{featureName}</p>
         <p className="text-sm text-slate-400">This feature requires a premium license ({price} one-time, no subscription).</p>
-        <p className="text-xs text-slate-500 font-mono">feature: {featureId}</p>
       </div>
       <button
         type="button"
         onClick={onActivate}
-        className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-amber-300 border border-amber-500/30 rounded-lg hover:bg-amber-500/10 transition-colors"
+        className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-amber-400 border border-amber-500/40 rounded-lg hover:bg-amber-500/20 transition-colors"
       >
         <Key size={14} /> Activate License
       </button>

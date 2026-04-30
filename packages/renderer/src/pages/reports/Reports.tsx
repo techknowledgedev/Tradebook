@@ -1471,7 +1471,7 @@ export default function Reports() {
       <div className="overflow-x-auto">
         <div className="flex gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-max">
           {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-2 text-sm rounded-lg font-medium transition-colors whitespace-nowrap ${tab === t.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}>
+            <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-2 text-sm rounded-lg font-medium transition-colors whitespace-nowrap ${tab === t.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
               {t.label}
             </button>
           ))}

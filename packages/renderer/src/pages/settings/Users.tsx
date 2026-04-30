@@ -98,9 +98,9 @@ export default function UsersPage() {
                 <td className="px-4 py-3 text-xs text-slate-500">{row.lastLoginAt ? fmtDateTime(row.lastLoginAt) : 'Never'}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
-                    <button onClick={() => { setEditTarget({ id: row.id, displayName: row.displayName, role: row.role }); editForm.reset({ displayName: row.displayName, role: row.role as EditForm['role'] }) }} title="Edit user" className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
-                    <button onClick={() => { setResetTarget(row.id); pwForm.reset() }} title="Reset password" className="p-1.5 text-slate-400 hover:text-yellow-400 rounded hover:bg-slate-800 transition-colors"><KeyRound size={14} /></button>
-                    <button onClick={() => setToggleTarget({ id: row.id, active: row.isActive })} title={row.isActive ? 'Deactivate' : 'Activate'} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors">
+                    <button onClick={() => { setEditTarget({ id: row.id, displayName: row.displayName, role: row.role }); editForm.reset({ displayName: row.displayName, role: row.role as EditForm['role'] }) }} title="Edit user" className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
+                    <button onClick={() => { setResetTarget(row.id); pwForm.reset() }} title="Reset password" className="p-1.5 text-slate-400 hover:text-yellow-400 rounded-lg hover:bg-slate-800 transition-colors"><KeyRound size={14} /></button>
+                    <button onClick={() => setToggleTarget({ id: row.id, active: row.isActive })} title={row.isActive ? 'Deactivate' : 'Activate'} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors">
                       {row.isActive ? <UserX size={14} /> : <UserCheck size={14} />}
                     </button>
                   </div>

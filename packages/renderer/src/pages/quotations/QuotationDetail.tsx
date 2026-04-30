@@ -117,7 +117,7 @@ function QtLineRow({ index, register, control, setValue, remove }: {
           <label className="block text-[10px] text-slate-500 mb-1">Unit</label>
           <input {...register(`items.${index}.unit`)} className="input w-full text-sm" />
         </div>
-        <button type="button" onClick={() => remove(index)} className="mb-0.5 p-1.5 text-slate-500 hover:text-red-400 rounded hover:bg-slate-800 transition-colors self-end">
+        <button type="button" onClick={() => remove(index)} className="mb-0.5 p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors self-end">
           <Trash2 size={14} />
         </button>
       </div>
@@ -277,59 +277,71 @@ export default function QuotationDetail() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      {/* Top bar */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <button onClick={() => navigate('/quotations')} className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors">
+    <div className="space-y-4 max-w-4xl mx-auto">
+      {/* ── Info bar ─────────────────────────────────────────── */}
+      <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+        <button onClick={() => navigate('/quotations')} className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 shrink-0 transition-colors">
           <ArrowLeft size={18} />
         </button>
         <div className="flex-1 min-w-0">
-          <h2 className="text-xl font-bold text-white">{quotation.quotationNo}</h2>
-          <p className="text-sm text-slate-400">{fmtDate(quotation.quotationDate)}{quotation.validUntil ? ` · Valid until ${fmtDate(quotation.validUntil)}` : ''}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-bold text-white">{quotation.quotationNo}</h2>
+            <Badge label={quotation.status} variant={qtVariant(quotation.status)} />
+          </div>
+          <p className="text-xs text-slate-400 mt-0.5">{fmtDate(quotation.quotationDate)}{quotation.validUntil ? ` · Valid until ${fmtDate(quotation.validUntil)}` : ''}</p>
         </div>
-        <Badge label={quotation.status} variant={qtVariant(quotation.status)} />
       </div>
 
-      {/* Actions */}
-      <div className="flex flex-wrap gap-2">
+      {/* ── Action toolbar ────────────────────────────────────────── */}
+      <div className="flex items-center gap-1 flex-wrap bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
+        {/* Edit - only for draft/sent */}
         {isEditable && (
-          <button onClick={openEdit} className="flex items-center gap-2 px-3 py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors">
-            <Pencil size={14} /> Edit
+          <button onClick={openEdit} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors">
+            <Pencil size={13} /> Edit
           </button>
         )}
+        <div className="w-px h-5 bg-slate-700 mx-1.5" />
+        {/* Status transitions */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Status</span>
         {quotation.status === 'draft' && (
           <button onClick={() => statusMut.mutate({ id: quotation.id, status: 'sent' })} disabled={statusMut.isPending}
-            className="flex items-center gap-2 px-3 py-2 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors disabled:opacity-50">
-            <Send size={14} /> Mark Sent
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-50">
+            <Send size={13} /> Mark Sent
           </button>
         )}
         {isEditable && (
           <>
             <button onClick={() => statusMut.mutate({ id: quotation.id, status: 'accepted' })} disabled={statusMut.isPending}
-              className="flex items-center gap-2 px-3 py-2 text-sm bg-green-600 hover:bg-green-500 text-white rounded-lg transition-colors disabled:opacity-50">
-              <CheckCircle size={14} /> Accept
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors disabled:opacity-50">
+              <CheckCircle size={13} /> Accept
             </button>
             <button onClick={() => statusMut.mutate({ id: quotation.id, status: 'rejected' })} disabled={statusMut.isPending}
-              className="flex items-center gap-2 px-3 py-2 text-sm bg-red-600 hover:bg-red-500 text-white rounded-lg transition-colors disabled:opacity-50">
-              <XCircle size={14} /> Reject
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors disabled:opacity-50">
+              <XCircle size={13} /> Reject
             </button>
           </>
         )}
         {quotation.status === 'accepted' && (
           <button onClick={() => setConvertOpen(true)}
-            className="flex items-center gap-2 px-3 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors">
-            <RefreshCw size={14} /> Convert to Invoice
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+            <RefreshCw size={13} /> Convert to Invoice
           </button>
         )}
+        <div className="w-px h-5 bg-slate-700 mx-1.5" />
+        {/* Print group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Print</span>
         <button onClick={handlePrint}
-          className="flex items-center gap-2 px-3 py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors">
-          <Printer size={14} /> Print / PDF
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+          <Printer size={13} /> PDF / Print
         </button>
+        {/* Delete pushed right */}
         {isEditable && (
-          <button onClick={() => setDeleteOpen(true)}
-            className="flex items-center gap-2 px-3 py-2 text-sm bg-slate-700 hover:bg-red-600 text-slate-300 hover:text-white rounded-lg transition-colors">
-            <Trash2 size={14} /> Delete
-          </button>
+          <div className="ml-auto">
+            <button onClick={() => setDeleteOpen(true)}
+              className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-900/20 transition-colors">
+              <Trash2 size={14} />
+            </button>
+          </div>
         )}
       </div>
 

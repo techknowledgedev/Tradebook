@@ -130,7 +130,7 @@ export default function Expenses() {
                   <td className="px-4 py-3 text-slate-400 text-xs capitalize">{row.method?.replace('_', ' ')}</td>
                   <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(row.amount, 'Rs.')}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => setDelTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                    <button onClick={() => setDelTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
                   </td>
                 </tr>
               )

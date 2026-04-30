@@ -1,4 +1,4 @@
-﻿import { useState }     from 'react'
+import { useState }     from 'react'
 import { useNavigate }  from 'react-router-dom'
 import { useForm }      from 'react-hook-form'
 import { zodResolver }  from '@hookform/resolvers/zod'
@@ -88,7 +88,7 @@ export default function Inventory() {
       {/* Low stock alert */}
       {(lowStock ?? []).length > 0 && (
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4">
-          <p className="text-sm font-semibold text-yellow-400 mb-2">⚠ Low Stock Alert — {lowStock!.length} item{lowStock!.length !== 1 ? 's' : ''}</p>
+          <p className="text-sm font-semibold text-yellow-400 mb-2">? Low Stock Alert � {lowStock!.length} item{lowStock!.length !== 1 ? 's' : ''}</p>
           <div className="flex flex-wrap gap-2">
             {lowStock!.map((p) => (
               <button
@@ -111,7 +111,7 @@ export default function Inventory() {
         <input
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-          placeholder="Search products…"
+          placeholder="Search products�"
           className="input w-full pl-9 text-sm"
         />
       </div>
@@ -152,7 +152,7 @@ export default function Inventory() {
                     {row.barcode && <p className="text-xs text-slate-500">{row.barcode}</p>}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-indigo-400">{row.sku}</td>
-                  <td className="px-4 py-3 text-slate-400 text-xs">{row.categoryId ?? '—'}</td>
+                  <td className="px-4 py-3 text-slate-400 text-xs">{row.categoryId ?? '�'}</td>
                   <td className="px-4 py-3 text-right">
                     <span className={`text-lg font-bold tabular-nums ${isLow ? 'text-yellow-400' : 'text-white'}`}>
                       {row.quantity}
@@ -168,7 +168,7 @@ export default function Inventory() {
                     <div className="flex items-center gap-1 justify-end">
                       <button
                         onClick={(e) => { e.stopPropagation(); openAdjust({ id: row.id, name: row.name }) }}
-                        className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"
                         title="Adjust stock"
                       >
                         <ArrowUpDown size={14} />
@@ -194,7 +194,7 @@ export default function Inventory() {
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Product *</label>
               <select {...register('productId', { valueAsNumber: true })} className="input w-full">
-                <option value="">Select product…</option>
+                <option value="">Select product�</option>
                 {rows.map((p) => <option key={p.id} value={p.id}>{p.name} (stock: {p.quantity})</option>)}
               </select>
               {errors.productId && <p className="text-red-400 text-xs mt-1">Required</p>}
@@ -209,7 +209,7 @@ export default function Inventory() {
               {(['adjustment_in', 'adjustment_out'] as const).map((t) => (
                 <label key={t} className="flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500 transition-colors">
                   <input type="radio" {...register('type')} value={t} className="accent-indigo-500" />
-                  <span className="text-sm text-slate-300">{t === 'adjustment_in' ? '📥 Stock In' : '📤 Stock Out'}</span>
+                  <span className="text-sm text-slate-300">{t === 'adjustment_in' ? '?? Stock In' : '?? Stock Out'}</span>
                 </label>
               ))}
             </div>

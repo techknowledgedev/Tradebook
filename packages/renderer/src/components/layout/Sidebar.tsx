@@ -1,7 +1,7 @@
 import { NavLink }    from 'react-router-dom'
 import {
   LayoutDashboard, ShoppingCart, PackageSearch,
-  Users, Truck, Warehouse, BarChart3, Receipt,
+  Users, Truck, Warehouse, Package, BarChart3,
   Settings, ChevronLeft, ChevronRight, CreditCard, Monitor, ClipboardList,
   TrendingUp, RotateCcw,
 } from 'lucide-react'
@@ -16,7 +16,7 @@ const navItems = [
   { to: '/recurring',   icon: RotateCcw,      label: 'Recurring' },
   { to: '/quotations',  icon: ClipboardList,  label: 'Quotations' },
   { to: '/purchases',   icon: PackageSearch,  label: 'Purchases' },
-  { to: '/products',   icon: Warehouse,       label: 'Products' },
+  { to: '/products',   icon: Package,         label: 'Products' },
   { to: '/customers',  icon: Users,           label: 'Customers' },
   { to: '/suppliers',  icon: Truck,           label: 'Suppliers' },
   { to: '/inventory',  icon: Warehouse,       label: 'Inventory' },
@@ -39,7 +39,10 @@ export default function Sidebar() {
       style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)' }}
     >
       {/* Logo */}
-      <div className={`flex items-center gap-3 px-4 h-14 border-b border-slate-800 ${sidebarCollapsed ? 'justify-center' : ''}`}>
+      <div
+        className={`flex items-center gap-3 px-4 h-14 border-b ${sidebarCollapsed ? 'justify-center' : ''}`}
+        style={{ borderColor: 'var(--border-color)' }}
+      >
         <div className="flex-shrink-0">
           <AppLogo size={32} />
         </div>
@@ -60,8 +63,8 @@ export default function Sidebar() {
               [
                 'block px-4 py-2.5 mx-2 rounded-lg my-0.5 text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-indigo-600/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200',
+                  ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-transparent',
               ].join(' ')
             }
           >
@@ -81,7 +84,7 @@ export default function Sidebar() {
       </nav>
 
       {/* Settings + Collapse */}
-      <div className="border-t border-slate-800 py-3 px-2">
+      <div className="border-t py-3 px-2" style={{ borderColor: 'var(--border-color)' }}>
         <NavLink
           to="/settings"
           title={sidebarCollapsed ? 'Settings' : undefined}
@@ -89,8 +92,8 @@ export default function Sidebar() {
             [
               'block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors mb-1',
               isActive
-                ? 'bg-indigo-600/20 text-indigo-400'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200',
+                ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-transparent',
             ].join(' ')
           }
         >
@@ -115,7 +118,7 @@ export default function Sidebar() {
 
       {/* User avatar */}
       {user && !sidebarCollapsed && (
-        <div className="px-4 py-3 border-t border-slate-800 flex items-center gap-3">
+        <div className="px-4 py-3 border-t flex items-center gap-3" style={{ borderColor: 'var(--border-color)' }}>
           <div className="w-8 h-8 rounded-full bg-indigo-700 flex items-center justify-center flex-shrink-0">
             <span className="text-xs font-semibold text-white uppercase">
               {user.displayName.charAt(0)}

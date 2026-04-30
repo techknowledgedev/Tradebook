@@ -181,9 +181,9 @@ export default function Customers() {
                 <td className={`px-4 py-3 text-right tabular-nums font-medium ${(row.balance ?? 0) > 0 ? 'text-red-400' : 'text-slate-300'}`}>{formatCurrency(row.balance ?? 0, 'Rs.')}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
-                    <button onClick={() => navigate(`/customers/${row.id}/ledger`)} className="p-1.5 text-slate-400 hover:text-emerald-400 rounded hover:bg-slate-800 transition-colors" title="Ledger"><BookOpen size={14} /></button>
-                    <button onClick={() => openEdit(row)} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
-                    <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                    <button onClick={() => navigate(`/customers/${row.id}/ledger`)} className="p-1.5 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors" title="Ledger"><BookOpen size={14} /></button>
+                    <button onClick={() => openEdit(row)} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
+                    <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>

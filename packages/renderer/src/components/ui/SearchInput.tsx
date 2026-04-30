@@ -36,7 +36,7 @@ export default function SearchInput({ value, onChange, placeholder = 'Search…'
         value={localValue}
         onChange={(e) => setLocalValue(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-9 pr-4 py-2 text-sm bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+        className="input w-full pl-9 pr-4"
       />
     </div>
   )

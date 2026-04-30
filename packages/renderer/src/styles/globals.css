@@ -80,7 +80,7 @@ input[type=number] { -moz-appearance: textfield; }
 /* ── Form input base ────────────────────────────────────────────────────────── */
 .input {
   @apply bg-white dark:bg-slate-800
-         border border-gray-200 dark:border-slate-700
+         border border-slate-200 dark:border-slate-700
          rounded-lg px-3 py-2 text-sm
          text-slate-900 dark:text-slate-100
          placeholder-slate-400 dark:placeholder-slate-600
@@ -111,6 +111,8 @@ html:not(.dark) .border-slate-950        { border-color: #dde3ed !important; }
 html:not(.dark) .border-slate-900        { border-color: #e2e8f0 !important; }
 html:not(.dark) .border-slate-800        { border-color: #e2e8f0 !important; }
 html:not(.dark) .border-slate-700        { border-color: #cbd5e1 !important; }
+html:not(.dark) .border-slate-600        { border-color: #b0bfd6 !important; }
+html:not(.dark) .border-slate-200        { border-color: #e2e8f0 !important; }
 
 html:not(.dark) .divide-slate-800 > * + * { border-color: #e8edf4 !important; }
 html:not(.dark) .divide-slate-700 > * + * { border-color: #cbd5e1 !important; }

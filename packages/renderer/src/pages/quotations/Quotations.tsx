@@ -122,7 +122,7 @@ function QtLineRow({ index, register, control, setValue, remove }: {
           <label className="block text-[10px] text-slate-500 mb-1">Unit</label>
           <input {...register(`items.${index}.unit`)} className="input w-full text-sm" />
         </div>
-        <button type="button" onClick={() => remove(index)} className="mb-0.5 p-1.5 text-slate-500 hover:text-red-400 rounded hover:bg-slate-800 transition-colors self-end">
+        <button type="button" onClick={() => remove(index)} className="mb-0.5 p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors self-end">
           <Trash2 size={14} />
         </button>
       </div>
@@ -297,13 +297,13 @@ export default function Quotations() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
-                    <Link to={`/quotations/${row.id}`} className="p-1.5 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors" title="View">
+                    <Link to={`/quotations/${row.id}`} className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors" title="View">
                       <Eye size={14} />
                     </Link>
                     {(row.status === 'draft' || row.status === 'sent') && (
                       <button
                         onClick={() => navigate(`/quotations/${row.id}`)}
-                        className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"
                         title="Edit"
                       >
                         <Pencil size={14} />
@@ -311,7 +311,7 @@ export default function Quotations() {
                     )}
                     <button
                       onClick={() => setDeleteTarget(row.id)}
-                      className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800 transition-colors"
+                      className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
                       disabled={row.status === 'converted'}
                       title="Delete"
                     >

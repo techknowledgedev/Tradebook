@@ -26,7 +26,7 @@ export default function UpgradePrompt({
 
   if (variant === 'inline') {
     return (
-      <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-400">
+      <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/40 text-xs text-amber-400">
         <Lock size={13} className="shrink-0" />
         <span>
           <span className="font-semibold">{featureName}</span> requires a license ({price} one-time).{' '}
@@ -44,8 +44,8 @@ export default function UpgradePrompt({
 
   // card variant
   return (
-    <div className="flex flex-col items-center gap-4 py-8 px-6 rounded-xl border border-amber-500/25 bg-amber-500/5 text-center">
-      <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/25 flex items-center justify-center">
+    <div className="flex flex-col items-center gap-4 py-10 px-6 rounded-xl border border-amber-500/40 bg-amber-500/10 text-center">
+      <div className="w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
         <Lock size={22} className="text-amber-400" />
       </div>
       <div className="space-y-1">
@@ -58,7 +58,7 @@ export default function UpgradePrompt({
       <button
         type="button"
         onClick={() => navigate('/settings')}
-        className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-amber-300 border border-amber-500/30 rounded-lg hover:bg-amber-500/10 transition-colors"
+        className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-amber-400 border border-amber-500/40 rounded-lg hover:bg-amber-500/20 transition-colors"
       >
         <ExternalLink size={14} />
         Activate License in Settings

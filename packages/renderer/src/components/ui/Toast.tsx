@@ -10,10 +10,10 @@ interface ToastProps {
 }
 
 const typeStyles = {
-  success: 'border-emerald-500/40 bg-emerald-900/30 text-emerald-200',
-  error:   'border-red-500/40     bg-red-900/30     text-red-200',
-  info:    'border-blue-500/40    bg-blue-900/30    text-blue-200',
-  warning: 'border-amber-500/40   bg-amber-900/30   text-amber-200',
+  success: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  error:   'border-red-500/40     bg-red-500/10     text-red-300',
+  info:    'border-blue-500/40    bg-blue-500/10    text-blue-300',
+  warning: 'border-amber-500/40   bg-amber-500/10   text-amber-400',
 }
 
 export default function Toast({ id, type, title, message }: ToastProps) {

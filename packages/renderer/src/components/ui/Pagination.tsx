@@ -27,7 +27,7 @@ export default function Pagination({ page, perPage, total, onPage }: PaginationP
         <button
           disabled={page >= totalPages}
           onClick={() => onPage(page + 1)}
-          className="p-1.5 rounded hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+          className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
         >
           <ChevronRight size={16} />
         </button>

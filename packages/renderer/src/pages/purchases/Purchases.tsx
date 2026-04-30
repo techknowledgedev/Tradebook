@@ -337,8 +337,8 @@ export default function Purchases() {
                   <td className="px-4 py-3 text-center"><Badge label={row.status} variant={statusVariant(row.status)} /></td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1 justify-end">
-                      <Link to={`/purchases/${row.id}`} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition-colors" title="View"><Eye size={14} /></Link>
-                      <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                      <Link to={`/purchases/${row.id}`} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors" title="View"><Eye size={14} /></Link>
+                      <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>

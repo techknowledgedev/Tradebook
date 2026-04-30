@@ -254,74 +254,90 @@ export default function SaleDetail() {
   const payStatus      = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
 
   return (
-    <div className="space-y-6">
-      <div id="screen-invoice">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/sales')} className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"><ArrowLeft size={18} /></button>
-        <div className="flex-1">
-          <h2 className="text-xl font-bold text-white">{invoice.invoiceNo}</h2>
-          <p className="text-sm text-slate-400">{fmtDate(invoice.invoiceDate)}</p>
+    <div className="space-y-4">
+      <div id="screen-invoice" className="space-y-3">
+      {/* ── Invoice info bar ─────────────────────────────────────────── */}
+      <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+        <button onClick={() => navigate('/sales')} className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 shrink-0 transition-colors"><ArrowLeft size={18} /></button>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-bold text-white">{invoice.invoiceNo}</h2>
+            <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
+          </div>
+          <p className="text-xs text-slate-400 mt-0.5">
+            {fmtDate(invoice.invoiceDate)}
+            {customer && <span className="text-slate-500"> · {customer.name}</span>}
+          </p>
         </div>
-        <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
+        <div className="flex items-center divide-x divide-slate-800 shrink-0">
+          {[
+            { label: 'Total',   value: formatCurrency(derivedTotal, currSym),       color: 'text-white' },
+            { label: 'Paid',    value: formatCurrency(invoice.amountPaid, currSym), color: 'text-emerald-400' },
+            { label: 'Balance', value: formatCurrency(balance, currSym),            color: balance > 0 ? 'text-amber-400' : 'text-slate-500' },
+          ].map((s) => (
+            <div key={s.label} className="px-4 text-right">
+              <p className="text-[10px] text-slate-500 uppercase tracking-wide">{s.label}</p>
+              <p className={`text-sm font-bold tabular-nums ${s.color}`}>{s.value}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Action toolbar ───────────────────────────────────────────── */}
+      <div className="flex items-center gap-1 flex-wrap bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
+        {/* PDF group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">PDF</span>
         {hasFeature(licensePay, 'data-export') ? (
-          <button onClick={() => handleDownloadPdf('a4')} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-            <FileDown size={15} /> A4 PDF
+          <button onClick={() => handleDownloadPdf('a4')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors">
+            <FileDown size={13} /> A4
           </button>
         ) : (
-          <button disabled className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="PDF export requires a premium license">
-            <Lock size={15} /> A4 PDF
+          <button disabled className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="Requires premium">
+            <Lock size={13} /> A4
           </button>
         )}
         {hasFeature(licensePay, 'data-export') ? (
-          <button onClick={() => handleDownloadPdf('a5')} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-            <FileDown size={15} /> A5 PDF
+          <button onClick={() => handleDownloadPdf('a5')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors">
+            <FileDown size={13} /> A5
           </button>
         ) : (
-          <button disabled className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="PDF export requires a premium license">
-            <Lock size={15} /> A5 PDF
+          <button disabled className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-800/50 rounded-lg cursor-not-allowed" title="Requires premium">
+            <Lock size={13} /> A5
           </button>
         )}
-        <button onClick={handleInvoicePrint} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-          <Printer size={15} /> Print
+        <div className="w-px h-5 bg-slate-700 mx-1.5" />
+        {/* Print group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Print</span>
+        <button onClick={handleInvoicePrint} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+          <Printer size={13} /> Invoice
         </button>
-        <button onClick={handleThermalPrint} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors">
-          <Receipt size={15} /> Thermal
+        <button onClick={handleThermalPrint} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-teal-600 hover:bg-teal-500 rounded-lg transition-colors">
+          <Receipt size={13} /> Thermal
         </button>
+        <div className="w-px h-5 bg-slate-700 mx-1.5" />
+        {/* Communication group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Send</span>
         {hasFeature(licensePay, 'whatsapp') ? (
-          <button
-            onClick={() => handleShareWhatsApp(invoice, customer)}
-            className="flex items-center gap-2 px-3 py-2 text-sm text-emerald-400 hover:text-emerald-300 bg-emerald-950/40 hover:bg-emerald-900/40 rounded-lg border border-emerald-800/50 transition-colors"
-            title="Share invoice via WhatsApp"
-          >
-            <MessageCircle size={15} /> WhatsApp
+          <button onClick={() => handleShareWhatsApp(invoice, customer)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors" title="Share via WhatsApp">
+            <MessageCircle size={13} /> WhatsApp
           </button>
         ) : (
-          <button
-            disabled
-            className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg border border-slate-700/50 cursor-not-allowed"
-            title="WhatsApp sharing requires a premium license"
-          >
-            <MessageCircle size={15} /> WhatsApp
+          <button disabled className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-slate-500 bg-slate-800/50 rounded-lg border border-slate-700/50 cursor-not-allowed" title="Requires premium">
+            <MessageCircle size={13} /> WhatsApp
           </button>
         )}
         {hasFeature(licensePay, 'sms') ? (
-          <button
-            onClick={() => handleSendSmsReminder(invoice, customer)}
-            className="flex items-center gap-2 px-3 py-2 text-sm text-violet-400 hover:text-violet-300 bg-violet-950/40 hover:bg-violet-900/40 rounded-lg border border-violet-800/50 transition-colors"
-            title="Send SMS payment reminder"
-          >
-            <BellRing size={15} /> SMS
+          <button onClick={() => handleSendSmsReminder(invoice, customer)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-orange-600 hover:bg-orange-500 rounded-lg transition-colors" title="Send SMS reminder">
+            <BellRing size={13} /> SMS
           </button>
         ) : (
-          <button
-            disabled
-            className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 bg-slate-800/50 rounded-lg border border-slate-700/50 cursor-not-allowed"
-            title="SMS reminders require a premium license"
-          >
-            <BellRing size={15} /> SMS
+          <button disabled className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-slate-500 bg-slate-800/50 rounded-lg border border-slate-700/50 cursor-not-allowed" title="Requires premium">
+            <BellRing size={13} /> SMS
           </button>
         )}
+        <div className="w-px h-5 bg-slate-700 mx-1.5" />
+        {/* Delivery group */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Delivery</span>
         {existingChallan ? (
           <>
             <button
@@ -336,9 +352,9 @@ export default function SaleDetail() {
                 setChallanEditMode(true)
                 setShowChallanModal(true)
               }}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-600 hover:bg-slate-500 rounded-lg transition-colors"
             >
-              <Truck size={15} /> Edit Challan
+              <Truck size={13} /> Edit Challan
             </button>
             <button
               onClick={() => {
@@ -349,50 +365,43 @@ export default function SaleDetail() {
                   biz,
                 )
               }}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-600 hover:bg-slate-500 rounded-lg transition-colors"
             >
-              <Truck size={15} /> Print Challan
+              <Truck size={13} /> Print Challan
             </button>
           </>
         ) : (
           invoice.status !== 'cancelled' && (
             <button
               onClick={() => { setChallanEditMode(false); setChallanForm({ challanDate: todayISO(), vehicleNo: '', driverName: '', deliveryAddress: '', notes: '' }); setShowChallanModal(true) }}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-600 hover:bg-slate-500 rounded-lg transition-colors"
             >
-              <Truck size={15} /> Create Challan
+              <Truck size={13} /> Create Challan
             </button>
           )
         )}
+        {/* Primary actions pushed to the right */}
         {invoice.status !== 'cancelled' && invoice.status !== 'returned' && (
           <>
-            <button onClick={() => setShowPay(true)} className="flex items-center gap-2 px-3 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
-              <Plus size={15} /> Record Payment
-            </button>
-            <button onClick={() => navigate(`/sales/${invoiceId}/return`)} className="flex items-center gap-2 px-3 py-2 text-sm text-amber-400 hover:text-amber-300 bg-amber-950/40 hover:bg-amber-900/40 rounded-lg transition-colors border border-amber-800/50">
-              <RotateCcw size={15} /> Create Return
-            </button>
-            <button onClick={() => setShowCancel(true)} className="p-2 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800"><Trash2 size={16} /></button>
+            <div className="w-px h-5 bg-slate-700 mx-1.5" />
+            <div className="ml-auto flex items-center gap-1">
+              <button onClick={() => setShowPay(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+                <Plus size={13} /> Record Payment
+              </button>
+              <button onClick={() => navigate(`/sales/${invoiceId}/return`)} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors">
+                <RotateCcw size={13} /> Return
+              </button>
+              <button onClick={() => setShowCancel(true)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-900/20 transition-colors">
+                <Trash2 size={14} />
+              </button>
+            </div>
           </>
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left: invoice detail */}
-        <div className="lg:col-span-2 space-y-5">
-          {/* Summary cards */}
-          <div className="grid grid-cols-3 gap-4">
-            {[
-              { label: 'Total', value: formatCurrency(derivedTotal, 'Rs.'), color: 'text-white' },
-              { label: 'Paid', value: formatCurrency(invoice.amountPaid, 'Rs.'), color: 'text-emerald-400' },
-              { label: 'Balance', value: formatCurrency(balance, 'Rs.'), color: balance > 0 ? 'text-amber-400' : 'text-slate-400' },
-            ].map((s) => (
-              <div key={s.label} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-                <p className="text-xs text-slate-400 uppercase tracking-wide">{s.label}</p>
-                <p className={`text-lg font-bold tabular-nums mt-1 ${s.color}`}>{s.value}</p>
-              </div>
-            ))}
-          </div>
+        <div className="lg:col-span-2 space-y-4">
 
           {/* Line items */}
           <div className="rounded-xl border border-slate-800 overflow-hidden">
@@ -455,24 +464,41 @@ export default function SaleDetail() {
           )}
         </div>
 
-        {/* Right: payment history */}
+        {/* Right: payment history + customer info */}
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">Payment History</h3>
-          {pmts.length === 0 ? (
-            <p className="text-slate-500 text-sm">No payments recorded.</p>
-          ) : (
-            <div className="space-y-2">
-              {pmts.map((p) => (
-                <div key={p.id} className="bg-slate-900 border border-slate-800 rounded-lg p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-white font-medium tabular-nums">{formatCurrency(p.amount, 'Rs.')}</span>
-                    <Badge label={p.method.replace('_', ' ')} variant="blue" />
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1">{fmtDate(p.paidAt)}{p.reference ? ` · ${p.reference}` : ''}</p>
-                </div>
-              ))}
+          {/* Customer card */}
+          {customer && (
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-2">Customer</p>
+              <p className="text-sm font-semibold text-white">{customer.name}</p>
+              {customer.phone && <p className="text-xs text-slate-400 mt-0.5">{customer.phone}</p>}
+              {customer.address && <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{customer.address}</p>}
             </div>
           )}
+          {/* Payment history */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Payment History</h3>
+              {invoice.status !== 'cancelled' && invoice.status !== 'returned' && (
+                <button onClick={() => setShowPay(true)} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">+ Add</button>
+              )}
+            </div>
+            {pmts.length === 0 ? (
+              <p className="text-slate-500 text-xs px-4 py-4">No payments recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {pmts.map((p) => (
+                  <div key={p.id} className="px-4 py-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-white tabular-nums">{formatCurrency(p.amount, currSym)}</span>
+                      <Badge label={p.method.replace('_', ' ')} variant="blue" />
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">{fmtDate(p.paidAt)}{p.reference ? ` · ${p.reference}` : ''}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
