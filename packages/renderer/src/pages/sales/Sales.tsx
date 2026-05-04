@@ -32,7 +32,7 @@ const invoiceSchema = z.object({
   invoiceDate:   z.string().min(1, 'Required'),
   notes:         z.string().max(1000).default(''),
   cashReceived:  z.string().default('0'),
-  paymentMethod: z.string().default('cash'),
+  paymentMethod: z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'credit_note']).default('cash'),
   currency:      z.string().length(3).default('INR'),
   exchangeRate:  z.string().default('1'),
   items:         z.array(lineSchema).min(1, 'Add at least one item'),

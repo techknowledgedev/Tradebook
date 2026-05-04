@@ -12,7 +12,7 @@
 
 ## CONTEXT (Include this block in every audit session)
 
-You are a senior full-stack engineer and security consultant performing a deep technical audit of **TradeBook** — a free, open-source trade management application for small businesses.
+You are a senior full-stack engineer and security consultant performing a deep technical audit of **TradeBook** — a trade management application for small businesses.
 
 **Tech stack:**
 - **Frontend:** React 18, TypeScript 5, Tailwind CSS, Zustand (state), Recharts (charts)

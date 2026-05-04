@@ -198,29 +198,38 @@ export default function Settings() {
   const isFormSection = FORM_SECTIONS.includes(section)
 
   return (
-    <div className="flex min-h-[600px] rounded-xl border border-slate-800 overflow-hidden shadow-lg" style={{ maxHeight: 'calc(100vh - 5rem)' }}>
+    <div className="flex min-h-[600px] rounded-xl border overflow-hidden" style={{ maxHeight: 'calc(100vh - 5rem)', borderColor: 'var(--border-color)', boxShadow: 'var(--shadow-md)' }}>
       {/* ── Sidebar ─────────────────────────────────────────────────────── */}
-      <aside className="w-56 shrink-0 bg-slate-900 border-r border-slate-800 flex flex-col py-3 gap-0.5 overflow-y-auto min-h-0">
-        <p className="px-4 pb-2 text-[10px] font-semibold tracking-widest text-slate-500 uppercase">Settings</p>
+      <aside className="w-56 shrink-0 flex flex-col py-2 gap-0.5 overflow-y-auto min-h-0 border-r" style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)' }}>
+        <p className="px-4 pt-2 pb-1.5 text-[10px] font-semibold tracking-widest uppercase" style={{ color: 'var(--category-text)' }}>Settings</p>
 
         {NAV_SETTINGS.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
             onClick={() => setSection(id)}
-            className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
-              section === id
-                ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
-            }`}
+            className="flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium rounded-lg mx-2 transition-all relative"
+            style={{
+              backgroundColor: section === id ? 'var(--nav-active-bg)' : undefined,
+              color: section === id ? 'var(--nav-active-text)' : 'var(--nav-text)',
+            }}
+            onMouseEnter={(e) => {
+              if (section !== id) e.currentTarget.style.backgroundColor = 'var(--nav-hover-bg)'
+            }}
+            onMouseLeave={(e) => {
+              if (section !== id) e.currentTarget.style.backgroundColor = ''
+            }}
           >
-            <Icon size={15} />
+            {section === id && (
+              <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+            )}
+            <Icon size={14} style={{ flexShrink: 0 }} />
             {label}
           </button>
         ))}
 
-        <div className="my-2 mx-4 border-t border-slate-800" />
-        <p className="px-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-500 uppercase flex items-center gap-1.5">
-          <Zap size={10} className="text-amber-400" /> Premium
+        <div className="my-1.5 mx-3 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+        <p className="px-4 pb-1.5 text-[10px] font-semibold tracking-widest uppercase flex items-center gap-1.5" style={{ color: 'var(--category-text)' }}>
+          <Zap size={9} style={{ color: '#f59e0b' }} /> Premium
         </p>
         {NAV_PREMIUM.map(({ id, icon: Icon, label, featureId }) => {
           const isFeatureLicensed = hasFeature(licensePay, featureId)
@@ -228,51 +237,78 @@ export default function Settings() {
             <button
               key={id}
               onClick={() => setSection(id)}
-              className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
-                section === id
-                  ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
-              }`}
+              className="flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium rounded-lg mx-2 transition-all relative"
+              style={{
+                backgroundColor: section === id ? 'var(--nav-active-bg)' : undefined,
+                color: section === id ? 'var(--nav-active-text)' : 'var(--nav-text)',
+              }}
+              onMouseEnter={(e) => {
+                if (section !== id) e.currentTarget.style.backgroundColor = 'var(--nav-hover-bg)'
+              }}
+              onMouseLeave={(e) => {
+                if (section !== id) e.currentTarget.style.backgroundColor = ''
+              }}
             >
-              <Icon size={15} />
-              <span className="flex-1 text-left">{label}</span>
-              {!isFeatureLicensed && <Lock size={10} className="text-amber-400 shrink-0" />}
+              {section === id && (
+                <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+              )}
+              <Icon size={14} style={{ flexShrink: 0 }} />
+              <span className="flex-1 text-left truncate">{label}</span>
+              {!isFeatureLicensed && <Lock size={10} style={{ color: '#f59e0b', flexShrink: 0 }} />}
             </button>
           )
         })}
 
-        <div className="my-2 mx-4 border-t border-slate-800" />
-        <p className="px-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-500 uppercase">Management</p>
+        <div className="my-1.5 mx-3 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+        <p className="px-4 pb-1.5 text-[10px] font-semibold tracking-widest uppercase" style={{ color: 'var(--category-text)' }}>Management</p>
 
         {NAV_MANAGEMENT.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
             onClick={() => setSection(id)}
-            className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
-              section === id
-                ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
-            }`}
+            className="flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium rounded-lg mx-2 transition-all relative"
+            style={{
+              backgroundColor: section === id ? 'var(--nav-active-bg)' : undefined,
+              color: section === id ? 'var(--nav-active-text)' : 'var(--nav-text)',
+            }}
+            onMouseEnter={(e) => {
+              if (section !== id) e.currentTarget.style.backgroundColor = 'var(--nav-hover-bg)'
+            }}
+            onMouseLeave={(e) => {
+              if (section !== id) e.currentTarget.style.backgroundColor = ''
+            }}
           >
-            <Icon size={15} />
+            {section === id && (
+              <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+            )}
+            <Icon size={14} style={{ flexShrink: 0 }} />
             {label}
           </button>
         ))}
 
-        <div className="my-2 mx-4 border-t border-slate-800" />
-        <p className="px-4 pb-1 text-[10px] font-semibold tracking-widest text-slate-500 uppercase">Support</p>
+        <div className="my-1.5 mx-3 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+        <p className="px-4 pb-1.5 text-[10px] font-semibold tracking-widest uppercase" style={{ color: 'var(--category-text)' }}>Support</p>
 
         {NAV_SUPPORT.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
             onClick={() => setSection(id)}
-            className={`flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-lg mx-2 transition-all ${
-              section === id
-                ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-600/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800 border border-transparent'
-            }`}
+            className="flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium rounded-lg mx-2 transition-all relative"
+            style={{
+              backgroundColor: section === id ? 'var(--nav-active-bg)' : undefined,
+              color: section === id ? 'var(--nav-active-text)' : 'var(--nav-text)',
+            }}
+            onMouseEnter={(e) => {
+              if (section !== id) e.currentTarget.style.backgroundColor = 'var(--nav-hover-bg)'
+            }}
+            onMouseLeave={(e) => {
+              if (section !== id) e.currentTarget.style.backgroundColor = ''
+            }}
           >
-            <Icon size={15} />
+            {section === id && (
+              <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+            )}
+            <Icon size={14} style={{ flexShrink: 0 }} />
             {label}
           </button>
         ))}

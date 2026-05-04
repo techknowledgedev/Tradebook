@@ -36,6 +36,7 @@ const Quotations      = lazy(() => import('./pages/quotations/Quotations'))
 const QuotationDetail = lazy(() => import('./pages/quotations/QuotationDetail'))
 const Analytics       = lazy(() => import('./pages/analytics/Analytics'))
 const RecurringInvoices = lazy(() => import('./pages/sales/RecurringInvoices'))
+const PremiumFeatures = lazy(() => import('./pages/premium/PremiumFeatures'))
 
 const PageFallback = () => (
   <div className="flex items-center justify-center h-full text-slate-400">
@@ -79,6 +80,7 @@ function AppRoutes() {
         <Route path="inventory/:productId" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><InventoryDetail /></Suspense></ErrorBoundary>} />
         <Route path="reports/*"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Reports /></Suspense></ErrorBoundary>} />
         <Route path="analytics"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Analytics /></Suspense></ErrorBoundary>} />
+        <Route path="premium"      element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PremiumFeatures /></Suspense></ErrorBoundary>} />
         <Route path="expenses/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Expenses /></Suspense></ErrorBoundary>} />
         <Route path="settings"     element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Settings /></Suspense></ErrorBoundary>} />
         <Route path="settings/users"      element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Users /></Suspense></ErrorBoundary>} />
