@@ -163,7 +163,7 @@ function NavGroupSection({
           end={end}
           className={({ isActive }) =>
             [
-              'relative flex items-center gap-2.5 px-4 py-2 mx-2 rounded-lg my-0.5 text-[13px] font-medium transition-all duration-150',
+              'relative flex items-center gap-2.5 px-4 py-2 mx-2 rounded-lg my-0.5 text-[13px] font-semibold transition-all duration-150',
               isActive
                 ? 'text-[var(--nav-active-text)]'
                 : 'text-[var(--nav-text)] hover:text-[var(--text-primary)]',
@@ -196,7 +196,7 @@ function NavGroupSection({
               <Icon size={16} style={{ flexShrink: 0 }} />
               <span className="truncate">{label}</span>
               {badge && group.id === 'premium' && (
-                <span className="ml-auto text-xs">✨</span>
+                <span className="ml-auto text-[10px] font-bold uppercase text-amber-500">Pro</span>
               )}
             </>
           )}

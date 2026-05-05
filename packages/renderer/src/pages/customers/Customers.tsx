@@ -14,6 +14,7 @@ import Badge         from '@/components/ui/Badge'
 import EmptyState    from '@/components/ui/EmptyState'
 import Spinner       from '@/components/ui/Spinner'
 import SearchInput   from '@/components/ui/SearchInput'
+import { Button, PageHeader } from '@/components/ui/Design'
 import { parseCsv }  from '@/utils/csvParse'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 
@@ -133,42 +134,46 @@ export default function Customers() {
   const isFormOpen = creating || editing !== null
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div><h2 className="text-xl font-bold text-white">Customers</h2><p className="text-sm text-slate-400 mt-0.5">{total} customers</p></div>
-        <div className="flex items-center gap-2">
+    <div className="page">
+      <PageHeader
+        title="Customers"
+        subtitle={`${total} customers`}
+        actions={
+        <>
           <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleFileChange} />
-          <button
+          <Button
             onClick={() => {
               if (hasFeature(licensePay, 'csv-import')) fileRef.current?.click()
               else addToast({ type: 'error', title: 'Premium Feature', message: 'CSV import requires a premium license.' })
             }}
-            className={`flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border transition-colors ${hasFeature(licensePay, 'csv-import') ? 'text-slate-300 hover:text-white border-slate-700 hover:border-slate-600 bg-slate-800 hover:bg-slate-700' : 'text-slate-500 border-slate-700/50 bg-slate-800/50 cursor-not-allowed'}`}
+            variant="secondary"
+            className={!hasFeature(licensePay, 'csv-import') ? 'cursor-not-allowed opacity-60' : ''}
             title={hasFeature(licensePay, 'csv-import') ? 'Import customers from CSV' : 'CSV import requires a premium license'}
           >
             <Upload size={14} /> Import CSV
-          </button>
-          <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors">
+          </Button>
+          <Button onClick={openCreate} variant="primary">
             <Plus size={16} /> Add Customer
-          </button>
-        </div>
-      </div>
+          </Button>
+        </>
+        }
+      />
 
       <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Search customers…" className="w-64" />
 
-      <div className="rounded-xl border border-slate-800 overflow-hidden">
-        <table className="w-full text-sm">
+      <div className="table-wrap overflow-x-auto">
+        <table className="data-table min-w-[760px]">
           <thead>
-            <tr className="bg-slate-900 border-b border-slate-800">
-              <th className="text-left px-4 py-3 font-medium text-slate-400">Name</th>
-              <th className="text-left px-4 py-3 font-medium text-slate-400">Phone</th>
-              <th className="text-left px-4 py-3 font-medium text-slate-400">City</th>
-              <th className="text-center px-4 py-3 font-medium text-slate-400">Type</th>
-              <th className="text-right px-4 py-3 font-medium text-slate-400">Balance</th>
+            <tr>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>City</th>
+              <th className="text-center">Type</th>
+              <th className="text-right">Balance</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800">
+          <tbody>
             {isLoading && <tr><td colSpan={6} className="text-center py-12"><Spinner /></td></tr>}
             {!isLoading && rows.length === 0 && <tr><td colSpan={6}><EmptyState icon={Users} title="No customers yet" action={<button onClick={openCreate} className="mt-2 text-sm text-indigo-400 hover:text-indigo-300">Add your first customer</button>} /></td></tr>}
             {rows.map((row) => (

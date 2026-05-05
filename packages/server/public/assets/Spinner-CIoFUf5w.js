@@ -1,1 +1,0 @@
-import{j as n}from"./index-DCuGavV1.js";function t({size:r=20}){return n.jsx("div",{className:"inline-block animate-spin rounded-full border-2 border-indigo-500 border-t-transparent",style:{width:r,height:r}})}export{t as S};

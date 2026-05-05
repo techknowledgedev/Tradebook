@@ -10,12 +10,12 @@ interface EmptyStateProps {
 
 export default function EmptyState({ icon: Icon = PackageSearch, title, message, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mb-4">
-        <Icon size={28} className="text-slate-500" />
+    <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-lg border" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-color)' }}>
+        <Icon size={26} style={{ color: 'var(--text-muted)' }} />
       </div>
-      <h3 className="text-base font-semibold text-white mb-1">{title}</h3>
-      {message && <p className="text-sm text-slate-500 max-w-xs mb-4">{message}</p>}
+      <h3 className="mb-1 text-base font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</h3>
+      {message && <p className="mb-4 max-w-xs text-sm" style={{ color: 'var(--text-muted)' }}>{message}</p>}
       {action}
     </div>
   )

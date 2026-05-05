@@ -7,6 +7,7 @@ import Spinner from '@/components/ui/Spinner'
 import Modal from '@/components/ui/Modal'
 import BarcodeScanner from '@/components/ui/BarcodeScanner'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
+import { Button, FilterBar, PageHeader } from '@/components/ui/Design'
 
 type CartItem = {
   productId:    number
@@ -170,12 +171,17 @@ export default function POS() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] gap-4 overflow-hidden">
+    <div className="flex h-[calc(100vh-4rem)] flex-col gap-4 overflow-hidden">
+      <PageHeader
+        title="Point of Sale"
+        subtitle="Fast billing for barcode, keyboard, and touch workflows"
+        actions={<Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button>}
+      />
       {/* Left: product grid */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <div className="pb-4">
-          <h2 className="text-xl font-bold text-white mb-3">Point of Sale</h2>
-          <div className="flex gap-2">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex min-w-0 flex-col">
+        <div className="pb-3">
+          <FilterBar>
             <div className="relative flex-1">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -190,18 +196,18 @@ export default function POS() {
                 if (hasFeature(licensePay, 'barcode')) setScannerOpen(true)
                 else addToast({ type: 'error', title: 'Premium Feature', message: 'Barcode scanning requires a premium license.' })
               }}
-              className={`flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border transition-colors ${hasFeature(licensePay, 'barcode') ? 'text-indigo-300 bg-indigo-950/50 border-indigo-700/50 hover:bg-indigo-900/50' : 'text-slate-500 bg-slate-800/50 border-slate-700/50 cursor-not-allowed'}`}
+              className={`btn-secondary ${!hasFeature(licensePay, 'barcode') ? 'cursor-not-allowed opacity-60' : ''}`}
               title={hasFeature(licensePay, 'barcode') ? 'Scan barcode' : 'Barcode scan requires premium license'}
             >
               <ScanLine size={15} />
             </button>
-          </div>
+          </FilterBar>
         </div>
 
         {isLoading ? (
           <div className="flex items-center justify-center flex-1"><Spinner size={32} /></div>
         ) : (
-          <div className="overflow-y-auto flex-1 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start pr-1">
+          <div className="overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 content-start pr-1">
             {products.map((p) => {
               const outOfStock = p.quantity <= 0
               return (
@@ -209,13 +215,13 @@ export default function POS() {
                   key={p.id}
                   onClick={() => addToCart(p)}
                   disabled={outOfStock}
-                  className={`bg-slate-900 border border-slate-800 rounded-xl p-4 text-left transition-all group ${outOfStock ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo-500/50 hover:bg-slate-800'}`}
+                  className={`card card-pad text-left transition-all group ${outOfStock ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent'}`}
                 >
-                  <div className="w-10 h-10 rounded-lg bg-slate-800 group-hover:bg-slate-700 flex items-center justify-center mb-3">
+                  <div className="w-10 h-10 rounded-lg flex items-center justify-center mb-3" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                     <ShoppingCart size={18} className="text-indigo-400" />
                   </div>
-                  <p className="text-sm font-medium text-white truncate">{p.name}</p>
-                  <p className="text-xs text-slate-500 truncate">{p.sku}</p>
+                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{p.name}</p>
+                  <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{p.sku}</p>
                   <p className="text-sm font-bold text-indigo-400 mt-1 tabular-nums">{formatCurrency(p.sellingPrice, '₹')}</p>
                   {outOfStock && <p className="text-xs text-red-400 mt-1">Out of stock</p>}
                   {!outOfStock && <p className="text-xs text-slate-500 mt-1">{p.quantity} {p.unit} in stock</p>}
@@ -230,9 +236,9 @@ export default function POS() {
       </div>
 
       {/* Right: cart */}
-      <div className="w-80 flex-shrink-0 flex flex-col bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-          <h3 className="font-semibold text-white flex items-center gap-2">
+      <div className="card flex min-h-0 flex-col overflow-hidden">
+        <div className="card-header">
+          <h3 className="card-title flex items-center gap-2">
             <ShoppingCart size={16} className="text-indigo-400" />
             Cart {cart.length > 0 && <span className="text-xs bg-indigo-600 text-white rounded-full px-1.5 py-0.5">{cart.length}</span>}
           </h3>
@@ -243,10 +249,13 @@ export default function POS() {
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {cart.length === 0 ? (
-            <div className="flex items-center justify-center h-32 text-slate-500 text-sm">Cart is empty</div>
+            <div className="flex h-40 flex-col items-center justify-center rounded-lg border border-dashed text-sm" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+              <ShoppingCart size={22} className="mb-2" />
+              Cart is empty
+            </div>
           ) : (
             cart.map((item) => (
-              <div key={item.productId} className="bg-slate-800 rounded-lg p-3">
+              <div key={item.productId} className="panel p-3">
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="min-w-0">
                     <p className="text-sm text-white truncate">{item.productName}</p>
@@ -282,7 +291,7 @@ export default function POS() {
         </div>
 
         {/* Totals + checkout */}
-        <div className="p-4 border-t border-slate-800 space-y-3">
+        <div className="p-4 border-t space-y-3" style={{ borderColor: 'var(--border-subtle)' }}>
           {cartDiscount > 0 && (
             <div className="flex justify-between text-sm">
               <span className="text-slate-400">Subtotal</span>
@@ -324,11 +333,11 @@ export default function POS() {
                 </div>
               )}
               <div className="flex gap-2">
-                <button onClick={() => setShowCheckout(false)} className="flex-1 py-2 text-sm text-slate-400 hover:text-white bg-slate-800 rounded-lg transition-colors">Back</button>
+                <button onClick={() => setShowCheckout(false)} className="btn-secondary flex-1">Back</button>
                 <button
                   onClick={() => setShowReceipt(true)}
                   disabled={cart.length === 0}
-                  className="flex-1 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold disabled:opacity-50 transition-colors"
+                  className="btn-primary flex-1"
                 >
                   Preview & Confirm
                 </button>
@@ -338,12 +347,13 @@ export default function POS() {
             <button
               onClick={() => setShowCheckout(true)}
               disabled={cart.length === 0}
-              className="w-full py-3 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold disabled:opacity-50 transition-colors"
+              className="btn-primary w-full py-3"
             >
               Checkout
             </button>
           )}
         </div>
+      </div>
       </div>
 
       {/* Receipt Preview Modal */}
@@ -422,11 +432,11 @@ export default function POS() {
               </>
             ) : (
               <>
-                <button onClick={() => setShowReceipt(false)} className="flex-1 py-2 text-sm text-slate-400 hover:text-white bg-slate-800 rounded-lg transition-colors">Back</button>
+                <button onClick={() => setShowReceipt(false)} className="btn-secondary flex-1">Back</button>
                 <button
                   onClick={handleCheckout}
                   disabled={createMut.isPending}
-                  className="flex-1 py-2 text-sm text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold disabled:opacity-50 transition-colors"
+                  className="btn-primary flex-1"
                 >
                   {createMut.isPending ? 'Processing…' : 'Confirm Sale'}
                 </button>

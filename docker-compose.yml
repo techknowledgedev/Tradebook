@@ -1,4 +1,4 @@
-version: '3.9'
+#version: '4.65.0'
 
 services:
   app:
@@ -10,13 +10,13 @@ services:
     environment:
       NODE_ENV:       production
       PORT:           3000
-      DATABASE_URL:   'file:/data/tradebook.db'
+      DATABASE_URL:   'file:./data/tradebook.db'
       JWT_SECRET:     '${JWT_SECRET:?JWT_SECRET must be set}'
       ADMIN_USERNAME: '${ADMIN_USERNAME:-admin}'
       ADMIN_PASSWORD: '${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}'
       CORS_ORIGIN:    'http://localhost:${PORT:-3000}'
     volumes:
-      - tradebook-data:/data
+      - tradebook-data:/app/data
     restart: unless-stopped
     healthcheck:
       test:     ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']

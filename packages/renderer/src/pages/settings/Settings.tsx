@@ -47,7 +47,7 @@ const settingsSchema = z.object({
   lowStockThreshold:  z.number().int().min(0).default(5),
   autoBackupEnabled:  z.boolean().default(false),
   autoBackupInterval: z.number().int().min(1).max(365).default(7),
-  theme:              z.enum(['light', 'dark', 'system']).default('dark'),
+  theme:              z.enum(['light', 'dark', 'system']).default('light'),
   language:           z.enum(['en', 'hi', 'ur', 'ar']).default('en'),
   // SMS gateway
   smsApiKey:          z.string().max(200).default(''),

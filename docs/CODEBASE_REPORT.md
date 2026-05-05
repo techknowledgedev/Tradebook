@@ -453,10 +453,11 @@ This section lists every hardcoded value found in the codebase with the file loc
 
 | Value | Location | Notes |
 |---|---|---|
-| Image: `postgres:16-alpine` | `docker-compose.yml` | PostgreSQL version pinned |
+| App image: built from local `Dockerfile` | `docker-compose.yml` | Multi-stage Node 20 Alpine build |
 | Health check: `GET /health` every 30s | `docker-compose.yml` | |
 | Data volume: `/data` | `docker-compose.yml` | SQLite persistence |
 | NODE_ENV: `production` | `docker-compose.yml` | |
+| Required env vars: `JWT_SECRET`, `ADMIN_PASSWORD` | `docker-compose.yml` | Compose fails fast if unset |
 
 ---
 
@@ -479,6 +480,10 @@ This section lists every hardcoded value found in the codebase with the file loc
 | `pnpm dev` | turbo dev | Start all packages in dev mode |
 | `pnpm dev:web` | turbo dev --filter=renderer --filter=server | Web only (no Electron) |
 | `pnpm dev:desktop` | turbo dev --filter=desktop | Desktop only |
+| `pnpm docker:web` | docker compose up -d --build | Build and start Dockerized web app |
+| `pnpm docker:web:logs` | docker compose logs -f app | Follow container logs |
+| `pnpm docker:web:down` | docker compose down | Stop and remove containers |
+| `pnpm docker:web:config` | docker compose config | Validate compose and env interpolation |
 | `pnpm build` | turbo build | Build all packages |
 | `pnpm build:desktop` | turbo build --filter=desktop | Desktop build only |
 | `pnpm build:installer` | build + electron-builder --win --x64 | Create Windows NSIS installer |
@@ -488,6 +493,24 @@ This section lists every hardcoded value found in the codebase with the file loc
 | `pnpm db:generate` | drizzle-kit generate | Generate new migration |
 | `pnpm db:migrate:desktop` | drizzle-kit migrate (desktop) | Apply desktop migrations |
 | `pnpm clean` | turbo clean | Delete all build artifacts |
+
+### Web Docker Runbook (Windows / PowerShell)
+```bash
+# From repo root
+Copy-Item .env.example .env
+
+# Edit .env and set at minimum:
+# JWT_SECRET=<random-secret-at-least-32-chars>
+# ADMIN_PASSWORD=<strong-password>
+
+pnpm docker:web:config
+pnpm docker:web
+pnpm docker:web:logs
+```
+
+Open `http://localhost:3000`.
+
+If Docker mode is not needed for local development, use `pnpm dev:web` instead.
 
 ### Electron Builder (`packages/desktop/electron-builder.yml`)
 | Setting | Value |
@@ -519,8 +542,7 @@ release/
 ### Docker Compose Services
 | Service | Image | Port | Volume | Purpose |
 |---|---|---|---|---|
-| server | Built locally | 3000:3000 | /data | Hono API + static frontend |
-| db | postgres:16-alpine | 5432 (internal) | pgdata | PostgreSQL (future migration) |
+| app | Built locally from `Dockerfile` | 3000:3000 | tradebook-data:/data | Hono API + static frontend + SQLite data |
 
 ---
 

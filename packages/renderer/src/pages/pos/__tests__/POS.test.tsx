@@ -9,6 +9,10 @@ vi.mock('@/trpc', () => ({
   trpc: {
     products: {
       list: { useQuery: vi.fn() },
+      findByBarcode: { fetch: vi.fn() },
+    },
+    settings: {
+      get: { useQuery: vi.fn() },
     },
     saleInvoices: {
       create:     { useMutation: vi.fn() },
@@ -35,6 +39,7 @@ describe('POS Page (Phase 4.14)', () => {
       saleInvoices: { list: { invalidate: vi.fn() } },
     } as any)
     vi.mocked(trpc.saleInvoices.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { defaultTaxRate: 0, currencySymbol: '₹' } } as any)
   })
 
   const renderPage = () => render(<BrowserRouter><POS /></BrowserRouter>)

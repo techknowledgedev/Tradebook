@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TradeBook UI Showcase</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --app: #f5f7fb;
+      --sidebar: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #eef3f8;
+      --border: #dbe4ef;
+      --border-soft: #edf2f7;
+      --text: #111827;
+      --text-2: #334155;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-2: #1d4ed8;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --shadow: 0 18px 45px -32px rgba(15, 23, 42, .55), 0 2px 10px -8px rgba(15, 23, 42, .35);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --app: #101720;
+      --sidebar: #121b26;
+      --surface: #172231;
+      --surface-2: #1e2a3a;
+      --border: #263548;
+      --border-soft: #203044;
+      --text: #f3f6fb;
+      --text-2: #c0ccdc;
+      --muted: #8392a8;
+      --primary: #3b82f6;
+      --primary-2: #60a5fa;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #f87171;
+      --shadow: 0 18px 45px -30px rgba(0, 0, 0, .7);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--app);
+      color: var(--text);
+      font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button, input { font: inherit; }
+    .app { min-height: 100vh; display: grid; grid-template-columns: 248px 1fr; }
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 2px 4px 14px; border-bottom: 1px solid var(--border-soft); }
+    .logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      display: grid; place-items: center;
+      color: white; font-weight: 800;
+      background: linear-gradient(135deg, var(--primary), var(--success));
+    }
+    .brand b { display: block; font-size: 15px; letter-spacing: -.01em; }
+    .brand span { display: block; color: var(--muted); font-size: 11px; }
+    .nav-label { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin: 6px 10px; }
+    .nav { display: grid; gap: 3px; }
+    .nav a {
+      color: var(--muted); text-decoration: none;
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 10px; border-radius: 8px; font-weight: 650;
+    }
+    .nav a.active { color: var(--primary-2); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+    .nav a:hover { background: var(--surface-2); color: var(--text); }
+    .nav svg, .btn svg { width: 16px; height: 16px; }
+    .sidebar-footer {
+      margin-top: auto; border-top: 1px solid var(--border-soft); padding: 12px 6px 0;
+      display: flex; align-items: center; gap: 10px; color: var(--text-2);
+    }
+    .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-weight: 800; color: var(--primary); }
+
+    .main { min-width: 0; }
+    .topbar {
+      height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      position: sticky; top: 0; z-index: 5;
+      backdrop-filter: blur(14px);
+    }
+    .crumb { display: flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 650; }
+    .search {
+      min-width: 300px; display: flex; align-items: center; gap: 8px;
+      color: var(--muted); background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .content { padding: 24px; display: grid; gap: 24px; }
+    .screen { display: none; gap: 18px; }
+    .screen.active { display: grid; }
+    .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 22px; line-height: 1.2; letter-spacing: -.02em; }
+    h2 { font-size: 15px; letter-spacing: -.01em; }
+    .sub { color: var(--muted); margin-top: 4px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      border: 1px solid var(--border); color: var(--text-2); background: var(--surface);
+      padding: 8px 11px; border-radius: 8px; display: inline-flex; gap: 8px; align-items: center;
+      font-weight: 750; cursor: pointer;
+    }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: white; }
+    .btn.success { background: var(--success); border-color: var(--success); color: white; }
+    .btn.ghost { background: transparent; }
+    .field {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+      border-radius: 8px; padding: 8px 10px; min-height: 38px;
+    }
+    .grid { display: grid; gap: 14px; }
+    .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .metric, .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow);
+    }
+    .metric { padding: 16px; display: flex; gap: 12px; align-items: center; min-height: 86px; }
+    .icon {
+      width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center;
+      background: color-mix(in srgb, var(--primary) 10%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+      flex: none;
+    }
+    .icon.green { background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 24%, transparent); }
+    .icon.amber { background: color-mix(in srgb, var(--warning) 10%, transparent); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 24%, transparent); }
+    .metric small { display: block; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+    .metric strong { display: block; font-size: 20px; margin-top: 3px; letter-spacing: -.02em; }
+    .metric span { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .card-head { padding: 14px 16px; border-bottom: 1px solid var(--border-soft); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .card-body { padding: 16px; }
+    .dashboard-grid { grid-template-columns: minmax(0, 1.7fr) minmax(320px, .8fr); }
+    .chart {
+      height: 260px; display: grid; align-items: end; gap: 10px; grid-template-columns: repeat(12, 1fr);
+      padding-top: 24px; border-bottom: 1px solid var(--border-soft);
+    }
+    .bar { border-radius: 7px 7px 0 0; background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 26%, transparent)); min-height: 28px; }
+    .list { display: grid; gap: 10px; }
+    .list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-soft); }
+    .list-row:last-child { border-bottom: 0; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+    .pill.green { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
+    .pill.amber { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
+    .pill.blue { color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+      background: var(--surface-2); padding: 10px 12px;
+    }
+    td { padding: 11px 12px; border-top: 1px solid var(--border-soft); color: var(--text-2); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .invoice-layout { grid-template-columns: minmax(0, 1fr) 330px; align-items: start; }
+    .invoice-paper { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
+    .invoice-top { padding: 22px; display: flex; justify-content: space-between; gap: 20px; border-bottom: 3px solid var(--primary); }
+    .invoice-meta { color: var(--muted); font-size: 13px; }
+    .party-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--border-soft); }
+    .party { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .totals { display: grid; gap: 9px; }
+    .total-row { display: flex; justify-content: space-between; gap: 12px; color: var(--text-2); }
+    .grand { border-top: 1px solid var(--border); padding-top: 12px; color: var(--text); font-size: 18px; font-weight: 850; }
+    .pos-layout { grid-template-columns: minmax(0, 1fr) 360px; height: calc(100vh - 130px); min-height: 620px; }
+    .products { grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; overflow: auto; padding-right: 4px; }
+    .product { padding: 14px; cursor: pointer; transition: transform .12s ease, border-color .12s ease; }
+    .product:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
+    .price { color: var(--primary); font-weight: 850; margin-top: 8px; }
+    .cart { display: flex; flex-direction: column; min-height: 0; }
+    .cart-items { overflow: auto; display: grid; gap: 10px; padding: 14px; }
+    .cart-row { border: 1px solid var(--border-soft); border-radius: 8px; padding: 11px; display: grid; gap: 6px; }
+    .qty { display: inline-flex; gap: 8px; align-items: center; }
+    .qty button { width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+    .cart-foot { margin-top: auto; padding: 14px; border-top: 1px solid var(--border-soft); display: grid; gap: 12px; }
+
+    @media (max-width: 1100px) {
+      .app { grid-template-columns: 72px 1fr; }
+      .brand div:last-child, .nav-label, .nav span, .sidebar-footer div:last-child { display: none; }
+      .sidebar { padding-inline: 10px; }
+      .nav a { justify-content: center; }
+      .metrics, .dashboard-grid, .invoice-layout, .pos-layout { grid-template-columns: 1fr; height: auto; }
+      .products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 720px) {
+      .app { display: block; }
+      .sidebar { position: relative; height: auto; flex-direction: row; overflow-x: auto; }
+      .brand, .sidebar-footer { display: none; }
+      .nav { display: flex; }
+      .topbar { padding: 0 14px; }
+      .search { min-width: 0; width: 150px; }
+      .content { padding: 16px; }
+      .metrics, .party-grid, .products { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">TB</div>
+        <div><b>TradeBook</b><span>Clean Finance UI</span></div>
+      </div>
+      <div>
+        <div class="nav-label">Overview</div>
+        <nav class="nav">
+          <a href="#dashboard" class="active" data-screen="dashboard">📊 <span>Dashboard</span></a>
+          <a href="#invoice" data-screen="invoice">🧾 <span>Invoice</span></a>
+          <a href="#sell" data-screen="sell">🛒 <span>Sell / POS</span></a>
+        </nav>
+      </div>
+      <div>
+        <div class="nav-label">Business</div>
+        <nav class="nav">
+          <a href="#">📦 <span>Products</span></a>
+          <a href="#">👥 <span>Customers</span></a>
+          <a href="#">📈 <span>Reports</span></a>
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div class="avatar">A</div>
+        <div><b>Admin</b><br><span style="color:var(--muted);font-size:12px">Mumbai Branch</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">Acme Traders India <span style="color:var(--border)">/</span> <span id="crumb">Dashboard</span></div>
+        <div class="actions">
+          <div class="search">⌘ Search invoices, customers, products</div>
+          <button class="btn" id="themeToggle">Dark preview</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="screen active" id="dashboard">
+          <div class="page-head">
+            <div><h1>Dashboard</h1><p class="sub">Business overview for 1 May 2026 to 5 May 2026</p></div>
+            <div class="actions">
+              <input class="field" type="date" value="2026-05-01">
+              <input class="field" type="date" value="2026-05-05">
+              <button class="btn primary">Month to date</button>
+            </div>
+          </div>
+
+          <div class="grid metrics">
+            <div class="metric"><div class="icon green">₹</div><div><small>Revenue</small><strong>₹8,74,250</strong><span>142 invoices</span></div></div>
+            <div class="metric"><div class="icon green">↗</div><div><small>Gross Profit</small><strong>₹2,16,900</strong><span>24.8% margin</span></div></div>
+            <div class="metric"><div class="icon">⏱</div><div><small>Receivables</small><strong>₹1,12,430</strong><span>18 pending payments</span></div></div>
+            <div class="metric"><div class="icon amber">!</div><div><small>Low Stock</small><strong>12 items</strong><span>Needs purchase</span></div></div>
+          </div>
+
+          <div class="grid dashboard-grid">
+            <div class="card">
+              <div class="card-head"><h2>Sales Trend</h2><span class="pill blue">Daily revenue</span></div>
+              <div class="card-body">
+                <div class="chart">
+                  <div class="bar" style="height:44%"></div><div class="bar" style="height:58%"></div><div class="bar" style="height:36%"></div><div class="bar" style="height:74%"></div>
+                  <div class="bar" style="height:64%"></div><div class="bar" style="height:82%"></div><div class="bar" style="height:49%"></div><div class="bar" style="height:91%"></div>
+                  <div class="bar" style="height:72%"></div><div class="bar" style="height:86%"></div><div class="bar" style="height:61%"></div><div class="bar" style="height:94%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>Recent Activity</h2><button class="btn ghost">View all</button></div>
+              <div class="card-body list">
+                <div class="list-row"><div><b>INV-1048 paid</b><p class="sub">Rahul Enterprises</p></div><span class="pill green">₹24,800</span></div>
+                <div class="list-row"><div><b>Stock alert</b><p class="sub">A4 Copier Paper</p></div><span class="pill amber">8 left</span></div>
+                <div class="list-row"><div><b>Quotation sent</b><p class="sub">Mehta Stores</p></div><span class="pill blue">₹58,120</span></div>
+                <div class="list-row"><div><b>Purchase booked</b><p class="sub">Shree Distributors</p></div><span>₹1,08,000</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="invoice">
+          <div class="page-head">
+            <div><h1>Invoice INV-1048</h1><p class="sub">Tax invoice preview with clear customer, GST, and payment status hierarchy</p></div>
+            <div class="actions"><button class="btn">Print</button><button class="btn">Download PDF</button><button class="btn primary">Record Payment</button></div>
+          </div>
+          <div class="grid invoice-layout">
+            <div class="invoice-paper">
+              <div class="invoice-top">
+                <div><h1>Acme Traders India</h1><p class="invoice-meta">GSTIN 27AABCA1234A1Z5<br>MG Road, Mumbai, Maharashtra</p></div>
+                <div style="text-align:right"><h2>TAX INVOICE</h2><p class="invoice-meta">INV-1048<br>5 May 2026</p></div>
+              </div>
+              <div class="party-grid">
+                <div class="party"><b>Bill To</b><p class="sub">Rahul Enterprises<br>Andheri East, Mumbai<br>GSTIN 27AAECR1204P1Z2</p></div>
+                <div class="party"><b>Payment</b><p class="sub">Status: <span class="pill amber">Partial</span><br>Due: 20 May 2026<br>Mode: Bank Transfer</p></div>
+              </div>
+              <div class="card-body">
+                <table>
+                  <thead><tr><th>Item</th><th>HSN</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+                  <tbody>
+                    <tr><td>Premium Notebook A5</td><td>4820</td><td class="num">120 pcs</td><td class="num">₹85.00</td><td class="num">₹10,200.00</td></tr>
+                    <tr><td>Ball Pen Blue Pack</td><td>9608</td><td class="num">48 box</td><td class="num">₹180.00</td><td class="num">₹8,640.00</td></tr>
+                    <tr><td>A4 Copier Paper</td><td>4802</td><td class="num">30 ream</td><td class="num">₹310.00</td><td class="num">₹9,300.00</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <aside class="card">
+              <div class="card-head"><h2>Invoice Summary</h2><span class="pill amber">₹12,000 due</span></div>
+              <div class="card-body totals">
+                <div class="total-row"><span>Subtotal</span><b>₹28,140.00</b></div>
+                <div class="total-row"><span>Discount</span><b>-₹1,000.00</b></div>
+                <div class="total-row"><span>CGST</span><b>₹2,442.60</b></div>
+                <div class="total-row"><span>SGST</span><b>₹2,442.60</b></div>
+                <div class="total-row grand"><span>Total</span><span>₹32,025.20</span></div>
+                <div class="total-row"><span>Paid</span><b style="color:var(--success)">₹20,025.20</b></div>
+                <button class="btn primary" style="width:100%">Send PDF on WhatsApp</button>
+                <button class="btn" style="width:100%">Open Customer Ledger</button>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="screen" id="sell">
+          <div class="page-head">
+            <div><h1>Sell / Point of Sale</h1><p class="sub">Fast billing layout for keyboard, barcode scanner, and touch workflows</p></div>
+            <div class="actions"><button class="btn">Scan Barcode</button><button class="btn primary">New Sale</button></div>
+          </div>
+          <div class="grid pos-layout">
+            <div class="grid" style="grid-template-rows:auto 1fr; min-width:0">
+              <div class="actions"><input class="field" style="flex:1" value="Search products, SKU, barcode"><button class="btn">All Categories</button></div>
+              <div class="grid products">
+                <div class="card product"><div class="icon">📘</div><h2>Premium Notebook A5</h2><p class="sub">SKU NB-A5-120 · 86 in stock</p><p class="price">₹85.00</p></div>
+                <div class="card product"><div class="icon">🖊</div><h2>Ball Pen Blue Pack</h2><p class="sub">SKU PEN-BLU-48 · 42 in stock</p><p class="price">₹180.00</p></div>
+                <div class="card product"><div class="icon amber">📄</div><h2>A4 Copier Paper</h2><p class="sub">SKU PAP-A4 · 8 in stock</p><p class="price">₹310.00</p></div>
+                <div class="card product"><div class="icon">📎</div><h2>Binder Clips Medium</h2><p class="sub">SKU CLIP-M · 65 in stock</p><p class="price">₹95.00</p></div>
+                <div class="card product"><div class="icon green">✅</div><h2>GST Bill Book</h2><p class="sub">SKU BILL-GST · 24 in stock</p><p class="price">₹140.00</p></div>
+                <div class="card product"><div class="icon">🗂</div><h2>Office File Folder</h2><p class="sub">SKU FILE-OFC · 112 in stock</p><p class="price">₹35.00</p></div>
+              </div>
+            </div>
+            <aside class="card cart">
+              <div class="card-head"><h2>Cart</h2><span class="pill blue">3 items</span></div>
+              <div class="cart-items">
+                <div class="cart-row"><b>Premium Notebook A5</b><div class="list-row"><span class="qty"><button>-</button>2<button>+</button></span><b>₹170.00</b></div></div>
+                <div class="cart-row"><b>Ball Pen Blue Pack</b><div class="list-row"><span class="qty"><button>-</button>1<button>+</button></span><b>₹180.00</b></div></div>
+                <div class="cart-row"><b>A4 Copier Paper</b><div class="list-row"><span class="qty"><button>-</button>3<button>+</button></span><b>₹930.00</b></div></div>
+              </div>
+              <div class="cart-foot">
+                <div class="total-row"><span>Subtotal</span><b>₹1,280.00</b></div>
+                <div class="total-row"><span>GST</span><b>₹230.40</b></div>
+                <div class="total-row grand"><span>Total</span><span>₹1,510.40</span></div>
+                <input class="field" value="Cash received: ₹2,000.00">
+                <div class="total-row"><span>Change</span><b style="color:var(--success)">₹489.60</b></div>
+                <button class="btn success" style="width:100%">Complete Sale</button>
+                <button class="btn" style="width:100%">Save as Invoice</button>
+              </div>
+            </aside>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const links = document.querySelectorAll('[data-screen]');
+    const screens = document.querySelectorAll('.screen');
+    const crumb = document.getElementById('crumb');
+    const labels = { dashboard: 'Dashboard', invoice: 'Invoice', sell: 'Sell / POS' };
+    links.forEach((link) => {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        const target = link.dataset.screen;
+        links.forEach((item) => item.classList.toggle('active', item === link));
+        screens.forEach((screen) => screen.classList.toggle('active', screen.id === target));
+        crumb.textContent = labels[target];
+      });
+    });
+    document.getElementById('themeToggle').addEventListener('click', (event) => {
+      const html = document.documentElement;
+      const next = html.dataset.theme === 'dark' ? 'light' : 'dark';
+      html.dataset.theme = next;
+      event.currentTarget.textContent = next === 'dark' ? 'Light preview' : 'Dark preview';
+    });
+  </script>
+</body>
+</html>

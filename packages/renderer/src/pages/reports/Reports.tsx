@@ -14,6 +14,7 @@ import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import Badge, { statusVariant } from '@/components/ui/Badge'
 import { downloadCsv } from '@/utils/csvExport'
 import { generateReportPdf } from '@/utils/pdfExport'
+import { PageHeader, TabBar } from '@/components/ui/Design'
 
 type Tab = 'overview' | 'pl' | 'sales' | 'purchases' | 'aging' | 'inventory' | 'tax' | 'expenses' | 'cash' | 'balance' | 'gst-filing'
 
@@ -1495,21 +1496,10 @@ export default function Reports() {
   const [tab, setTab] = useState<Tab>('overview')
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold text-white">Reports</h2>
-      </div>
+    <div className="page">
+      <PageHeader title="Reports" subtitle="Analytics, GST, cash, inventory, and account snapshots" />
 
-      {/* Tab bar */}
-      <div className="overflow-x-auto">
-        <div className="flex gap-1 bg-slate-900 border border-slate-800 rounded-xl p-1 w-max">
-          {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`px-3 py-2 text-sm rounded-lg font-medium transition-colors whitespace-nowrap ${tab === t.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <TabBar tabs={TABS} active={tab} onChange={setTab} />
 
       {tab === 'overview'    && <OverviewTab />}
       {tab === 'pl'          && <PLTab />}

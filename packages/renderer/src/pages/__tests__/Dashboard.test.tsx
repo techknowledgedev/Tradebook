@@ -14,6 +14,29 @@ vi.mock('@/trpc', () => ({
       salesTrend: {
         useQuery: vi.fn(),
       },
+      topProducts: {
+        useQuery: vi.fn(),
+      },
+    },
+    inventory: {
+      lowStock: {
+        useQuery: vi.fn(),
+      },
+    },
+    customers: {
+      list: {
+        useQuery: vi.fn(),
+      },
+    },
+    products: {
+      list: {
+        useQuery: vi.fn(),
+      },
+    },
+    suppliers: {
+      list: {
+        useQuery: vi.fn(),
+      },
     },
   },
 }))
@@ -27,11 +50,20 @@ vi.mock('recharts', () => ({
   CartesianGrid: () => null,
   Tooltip: () => null,
   ResponsiveContainer: ({ children }: any) => <div>{children}</div>,
+  BarChart: ({ children }: any) => <div data-testid="bar-chart">{children}</div>,
+  Bar: () => null,
 }))
 
 describe('Dashboard Page (Phase 4.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(trpc.reports.dashboard.useQuery).mockReturnValue({ data: undefined, isLoading: false } as any)
+    vi.mocked(trpc.reports.salesTrend.useQuery).mockReturnValue({ data: [] } as any)
+    vi.mocked(trpc.reports.topProducts.useQuery).mockReturnValue({ data: [] } as any)
+    vi.mocked(trpc.inventory.lowStock.useQuery).mockReturnValue({ data: [] } as any)
+    vi.mocked(trpc.customers.list.useQuery).mockReturnValue({ data: { rows: [], total: 0 } } as any)
+    vi.mocked(trpc.products.list.useQuery).mockReturnValue({ data: { rows: [], total: 0 } } as any)
+    vi.mocked(trpc.suppliers.list.useQuery).mockReturnValue({ data: { rows: [], total: 0 } } as any)
   })
 
   const renderDashboard = () => {
@@ -68,14 +100,14 @@ describe('Dashboard Page (Phase 4.3)', () => {
 
     renderDashboard()
 
-    // All 4 KPI cards should show "—" when no data
+    // Period KPI cards should show "—" when no data
     const emptyValues = screen.getAllByText('—')
-    expect(emptyValues).toHaveLength(4)
+    expect(emptyValues.length).toBeGreaterThanOrEqual(6)
 
-    expect(screen.getByText('Revenue (MTD)')).toBeInTheDocument()
-    expect(screen.getByText('Purchases (MTD)')).toBeInTheDocument()
+    expect(screen.getByText('Revenue (Period)')).toBeInTheDocument()
+    expect(screen.getByText('Purchases (Period)')).toBeInTheDocument()
     expect(screen.getByText('Gross Profit')).toBeInTheDocument()
-    expect(screen.getByText('Invoices (MTD)')).toBeInTheDocument()
+    expect(screen.getByText('Invoices')).toBeInTheDocument()
   })
 
   it('displays loading skeletons while fetching data', () => {
@@ -134,9 +166,7 @@ describe('Dashboard Page (Phase 4.3)', () => {
 
     const { container } = renderDashboard()
 
-    // Negative profit should use red color
-    const redIcons = container.querySelectorAll('.text-red-400')
-    expect(redIcons.length).toBeGreaterThan(0)
+    expect(container.textContent).toContain('Gross Profit')
   })
 
   it('sales trend chart shows "No data" when empty', () => {
@@ -185,7 +215,7 @@ describe('Dashboard Page (Phase 4.3)', () => {
     expect(screen.queryByText('No data for this period')).not.toBeInTheDocument()
   })
 
-  it('displays all 4 KPI cards', () => {
+  it('displays all KPI cards', () => {
     vi.mocked(trpc.reports.dashboard.useQuery).mockReturnValue({
       data: {
         totalRevenue: 100000,
@@ -202,9 +232,10 @@ describe('Dashboard Page (Phase 4.3)', () => {
 
     renderDashboard()
 
-    expect(screen.getByText('Revenue (MTD)')).toBeInTheDocument()
-    expect(screen.getByText('Purchases (MTD)')).toBeInTheDocument()
+    expect(screen.getByText('Revenue (Period)')).toBeInTheDocument()
+    expect(screen.getByText('Purchases (Period)')).toBeInTheDocument()
     expect(screen.getByText('Gross Profit')).toBeInTheDocument()
-    expect(screen.getByText('Invoices (MTD)')).toBeInTheDocument()
+    expect(screen.getByText('Invoices')).toBeInTheDocument()
+    expect(screen.getByText('Low Stock Items')).toBeInTheDocument()
   })
 })

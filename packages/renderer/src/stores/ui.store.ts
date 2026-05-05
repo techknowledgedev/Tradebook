@@ -25,7 +25,7 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       sidebarCollapsed:   false,
-      theme:              'dark',
+      theme:              'light',
       toasts:             [],
       commandPaletteOpen: false,
 

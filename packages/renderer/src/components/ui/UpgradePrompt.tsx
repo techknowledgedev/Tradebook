@@ -44,16 +44,16 @@ export default function UpgradePrompt({
 
   // card variant
   return (
-    <div className="flex flex-col items-center gap-4 py-10 px-6 rounded-xl border border-amber-500/40 bg-amber-500/10 text-center">
+    <div className="flex flex-col items-center gap-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-6 py-10 text-center">
       <div className="w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
         <Lock size={22} className="text-amber-400" />
       </div>
       <div className="space-y-1">
-        <p className="font-semibold text-white">{featureName}</p>
-        <p className="text-sm text-slate-400">
+        <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>{featureName}</p>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
           This feature requires a premium license ({price} one-time, no subscription).
         </p>
-        <p className="text-xs text-slate-500 font-mono">feature: {featureId}</p>
+        <p className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>feature: {featureId}</p>
       </div>
       <button
         type="button"

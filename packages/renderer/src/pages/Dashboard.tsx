@@ -11,6 +11,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, BarChart, Bar,
 } from 'recharts'
+import { Button, Card, FilterBar, MetricCard, MetricGrid, PageHeader } from '@/components/ui/Design'
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -100,59 +101,50 @@ export default function Dashboard() {
   ]
 
   return (
-    <div className="space-y-6">
-      {/* Header + date range */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-white">Dashboard</h2>
-          <p className="text-sm text-slate-400 mt-0.5">Overview from {from} to {to}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Calendar size={14} className="text-slate-400" />
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input text-sm px-2 py-1.5" />
-          <span className="text-slate-500 text-xs">to</span>
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input text-sm px-2 py-1.5" />
-          <button onClick={() => { setFrom(firstDayOfMonth()); setTo(todayISO()) }} className="text-xs text-indigo-400 hover:text-indigo-300 ml-1">
-            MTD
-          </button>
-        </div>
-      </div>
+    <div className="page">
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Overview from ${from} to ${to}`}
+      />
+
+      <FilterBar>
+        <Calendar size={14} style={{ color: 'var(--text-muted)' }} />
+        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input text-sm px-2 py-1.5" />
+        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>to</span>
+        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input text-sm px-2 py-1.5" />
+        <Button onClick={() => { setFrom(firstDayOfMonth()); setTo(todayISO()) }} variant="secondary" size="sm">
+          Month to date
+        </Button>
+      </FilterBar>
 
       {/* KPI cards — 4 columns on large screens */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-4 gap-4">
+      <MetricGrid>
         {kpis.map((kpi) => (
-          <div
+          <MetricCard
             key={kpi.label}
             onClick={kpi.onClick}
-            className={`rounded-xl bg-slate-900 border ${kpi.border ?? 'border-slate-800'} p-4 flex items-center gap-3 ${kpi.onClick ? 'cursor-pointer hover:bg-slate-800/80 transition-colors' : ''}`}
-          >
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${kpi.bg}`}>
-              <kpi.icon size={18} className={kpi.color} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] text-slate-500 uppercase tracking-wide truncate">{kpi.label}</p>
-              {isLoading
-                ? <div className="h-5 w-20 rounded bg-slate-800 animate-pulse mt-1" />
-                : <p className="text-base font-bold text-white tabular mt-0.5 truncate">{kpi.value}</p>}
-            </div>
-          </div>
+            icon={kpi.icon}
+            label={kpi.label}
+            value={isLoading ? <span className="block h-5 w-20 animate-pulse rounded bg-slate-500/10" /> : kpi.value}
+            tone={kpi.label.includes('Profit') ? 'green' : kpi.label.includes('Low Stock') ? (lowStockItems.length > 0 ? 'amber' : 'neutral') : 'blue'}
+          />
         ))}
-      </div>
+      </MetricGrid>
 
       {/* System overview stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {systemStats.map((s) => (
           <button
             key={s.label}
             onClick={s.onClick}
-            className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex items-center justify-between hover:bg-slate-800/80 transition-colors group text-left"
+            className="metric-card flex items-center justify-between hover:border-accent group text-left"
           >
             <div className="flex items-center gap-3">
               <s.icon size={16} className={s.color} />
-              <span className="text-sm text-slate-400">{s.label}</span>
+              <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-white">{s.value}</span>
+              <span className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{s.value}</span>
               <ArrowRight size={12} className="text-slate-600 group-hover:text-slate-400 transition-colors" />
             </div>
           </button>
@@ -162,8 +154,12 @@ export default function Dashboard() {
       {/* Charts row */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         {/* Sales Trend (takes 2/3 width) */}
-        <div className="xl:col-span-2 rounded-xl bg-slate-900 border border-slate-800 p-6">
-          <h3 className="text-sm font-semibold text-slate-300 mb-4">Sales Trend</h3>
+        <Card className="xl:col-span-2">
+          <div className="card-header">
+            <h3 className="card-title">Sales Trend</h3>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Revenue by day</span>
+          </div>
+          <div className="card-pad">
           {trend.length === 0
             ? <div className="h-48 flex items-center justify-center text-slate-600 text-sm">No data for this period</div>
             : (
@@ -187,11 +183,16 @@ export default function Dashboard() {
               </ResponsiveContainer>
             )
           }
-        </div>
+          </div>
+        </Card>
 
         {/* Top Products bar chart (1/3 width) */}
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-6">
-          <h3 className="text-sm font-semibold text-slate-300 mb-4">Top Products (by Revenue)</h3>
+        <Card>
+          <div className="card-header">
+            <h3 className="card-title">Top Products</h3>
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>By revenue</span>
+          </div>
+          <div className="card-pad">
           {topProds.length === 0
             ? <div className="h-48 flex items-center justify-center text-slate-600 text-sm">No data</div>
             : (
@@ -209,12 +210,13 @@ export default function Dashboard() {
               </ResponsiveContainer>
             )
           }
-        </div>
+          </div>
+        </Card>
       </div>
 
       {/* Low stock alerts */}
       {lowStockItems.length > 0 && (
-        <div className="rounded-xl bg-amber-500/5 border border-amber-500/20 p-5">
+        <div className="rounded-lg bg-amber-500/5 border border-amber-500/20 p-5">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <AlertTriangle size={14} className="text-amber-400" />
@@ -226,9 +228,9 @@ export default function Dashboard() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
             {lowStockItems.slice(0, 10).map((item) => (
-              <div key={item.id} className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2">
-                <p className="text-xs font-medium text-slate-200 truncate">{item.name}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">{item.sku}</p>
+              <div key={item.id} className="card px-3 py-2">
+                <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{item.name}</p>
+                <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{item.sku}</p>
                 <p className="text-xs text-amber-400 font-semibold mt-1">Qty: {item.quantity} / Min: {item.minStock}</p>
               </div>
             ))}

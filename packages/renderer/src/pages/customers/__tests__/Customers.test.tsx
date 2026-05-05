@@ -12,6 +12,7 @@ vi.mock('@/trpc', () => ({
       create: { useMutation: vi.fn() },
       update: { useMutation: vi.fn() },
       delete: { useMutation: vi.fn() },
+      bulkImport: { useMutation: vi.fn() },
     },
     useUtils: vi.fn(),
   },
@@ -35,6 +36,7 @@ describe('Customers Page (Phase 4.10)', () => {
     vi.mocked(trpc.customers.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.customers.update.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.customers.delete.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+    vi.mocked(trpc.customers.bulkImport.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   })
 
   const renderCustomers = () =>
@@ -84,8 +86,8 @@ describe('Customers Page (Phase 4.10)', () => {
     } as any)
 
     renderCustomers()
-    const balanceCell = screen.getByText(/Rs\. 50\.00/)
-    expect(balanceCell.className).toContain('text-red-400')
+    const balanceCell = screen.getByText(/₹ 50\.00/)
+    expect(balanceCell.className).toContain('text-red')
   })
 
   it('shows empty state when no customers', () => {

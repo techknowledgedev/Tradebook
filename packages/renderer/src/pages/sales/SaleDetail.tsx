@@ -275,14 +275,14 @@ export default function SaleDetail() {
   const payStatus      = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
 
   return (
-    <div className="space-y-4">
+    <div className="page">
       <div id="screen-invoice" className="space-y-3">
       {/* ── Invoice info bar ─────────────────────────────────────────── */}
-      <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
-        <button onClick={() => navigate('/sales')} className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 shrink-0 transition-colors"><ArrowLeft size={18} /></button>
+      <div className="card flex items-center gap-3 px-4 py-3">
+        <button onClick={() => navigate('/sales')} className="icon-btn shrink-0"><ArrowLeft size={18} /></button>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-base font-bold text-white">{invoice.invoiceNo}</h2>
+            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>{invoice.invoiceNo}</h2>
             <Badge label={invoice.status} variant={statusVariant(invoice.status)} />
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -290,7 +290,7 @@ export default function SaleDetail() {
             {customer && <span className="text-slate-500"> · {customer.name}</span>}
           </p>
         </div>
-        <div className="flex items-center divide-x divide-slate-800 shrink-0">
+        <div className="hidden items-center divide-x shrink-0 md:flex" style={{ borderColor: 'var(--border-subtle)' }}>
           {[
             { label: 'Total',   value: formatCurrency(derivedTotal, currSym),       color: 'text-white' },
             { label: 'Paid',    value: formatCurrency(invoice.amountPaid, currSym), color: 'text-emerald-400' },
@@ -305,7 +305,7 @@ export default function SaleDetail() {
       </div>
 
       {/* ── Action toolbar ───────────────────────────────────────────── */}
-      <div className="flex items-center gap-1 flex-wrap bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
+      <div className="filter-bar">
         {/* PDF group */}
         <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">PDF</span>
         {hasFeature(licensePay, 'data-export') ? (
@@ -425,9 +425,9 @@ export default function SaleDetail() {
         <div className="lg:col-span-2 space-y-4">
 
           {/* Line items */}
-          <div className="rounded-xl border border-slate-800 overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-900 border-b border-slate-800">
+          <div className="table-wrap overflow-x-auto">
+            <table className="data-table min-w-[720px]">
+              <thead>
                 <tr>
                   <th className="text-left px-4 py-3 font-medium text-slate-400">Product</th>
                   <th className="text-right px-4 py-3 font-medium text-slate-400">Qty</th>
@@ -436,9 +436,9 @@ export default function SaleDetail() {
                   <th className="text-right px-4 py-3 font-medium text-slate-400">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody>
                 {invoice.items.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-900/50">
+                  <tr key={item.id}>
                     <td className="px-4 py-3">
                       <p className="text-white">{item.productName}</p>
                       <p className="text-xs text-slate-500">{item.sku}</p>
@@ -450,7 +450,7 @@ export default function SaleDetail() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-slate-900 border-t border-slate-800">
+              <tfoot style={{ backgroundColor: 'var(--bg-elevated)', borderTop: '1px solid var(--border-color)' }}>
                 {invoice.discountAmount > 0 && (
                   <tr>
                     <td colSpan={4} className="px-4 py-2 text-right text-slate-400 text-xs">Discount</td>
@@ -478,7 +478,7 @@ export default function SaleDetail() {
           </div>
 
           {invoice.notes && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="card card-pad">
               <p className="text-xs text-slate-400 uppercase tracking-wide mb-1">Notes</p>
               <p className="text-sm text-slate-300">{invoice.notes}</p>
             </div>
@@ -489,7 +489,7 @@ export default function SaleDetail() {
         <div className="space-y-4">
           {/* Customer card */}
           {customer && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="card card-pad">
               <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-2">Customer</p>
               <p className="text-sm font-semibold text-white">{customer.name}</p>
               {customer.phone && <p className="text-xs text-slate-400 mt-0.5">{customer.phone}</p>}
@@ -497,7 +497,7 @@ export default function SaleDetail() {
             </div>
           )}
           {/* Activity timeline */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div className="card card-pad">
             <div className="flex items-center gap-2 mb-4">
               <Clock3 size={15} className="text-indigo-400" />
               <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Activity Timeline</h3>
@@ -522,8 +522,8 @@ export default function SaleDetail() {
             )}
           </div>
           {/* Payment history */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+          <div className="card overflow-hidden">
+            <div className="card-header">
               <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Payment History</h3>
               {invoice.status !== 'cancelled' && invoice.status !== 'returned' && (
                 <button onClick={() => setShowPay(true)} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">+ Add</button>

@@ -92,7 +92,7 @@ export default function Header() {
 
   return (
     <header
-      className="h-14 flex items-center justify-between px-5 border-b flex-shrink-0 no-select"
+      className="h-14 flex items-center justify-between gap-3 px-3 sm:px-5 border-b flex-shrink-0 no-select"
       style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)' }}
     >
       {/* Left: business brand + breadcrumb */}
@@ -108,17 +108,17 @@ export default function Header() {
             {bizName.charAt(0).toUpperCase()}
           </div>
         )}
-        <span className="text-[13px] font-semibold truncate max-w-[160px]" style={{ color: 'var(--text-primary)' }}>
+        <span className="hidden min-[520px]:inline text-[13px] font-semibold truncate max-w-[160px]" style={{ color: 'var(--text-primary)' }}>
           {bizName}
         </span>
 
         {/* Breadcrumb divider */}
-        <ChevronRight size={14} style={{ color: 'var(--border-color)', flexShrink: 0 }} />
+        <ChevronRight className="hidden min-[520px]:block" size={14} style={{ color: 'var(--border-color)', flexShrink: 0 }} />
 
         {/* Current page */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           {CrumbIcon && <CrumbIcon size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />}
-          <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+          <span className="text-[13px] font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
             {crumb.label}
           </span>
         </div>
@@ -130,8 +130,8 @@ export default function Header() {
         <button
           onClick={() => setCommandPalette(true)}
           title="Search (Ctrl+K)"
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-[12px] transition-all duration-150"
-          style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-elevated)' }}
+          className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg text-[12px] transition-all duration-150 border"
+          style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-color)' }}
           onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--text-primary)' }}
           onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)' }}
         >

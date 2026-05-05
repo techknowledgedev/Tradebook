@@ -13,21 +13,21 @@ export default function Pagination({ page, perPage, total, onPage }: PaginationP
   const to   = Math.min(page * perPage, total)
 
   return (
-    <div className="flex items-center justify-between text-sm text-slate-400 pt-3">
+    <div className="flex items-center justify-between pt-3 text-sm" style={{ color: 'var(--text-muted)' }}>
       <span>Showing {from}–{to} of {total}</span>
       <div className="flex items-center gap-1">
         <button
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
-          className="p-1.5 rounded hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+          className="icon-btn disabled:pointer-events-none disabled:opacity-30"
         >
           <ChevronLeft size={16} />
         </button>
-        <span className="px-3 py-1 text-white tabular-nums">{page} / {totalPages}</span>
+        <span className="px-3 py-1 tabular-nums" style={{ color: 'var(--text-primary)' }}>{page} / {totalPages}</span>
         <button
           disabled={page >= totalPages}
           onClick={() => onPage(page + 1)}
-          className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+          className="icon-btn disabled:pointer-events-none disabled:opacity-30"
         >
           <ChevronRight size={16} />
         </button>
