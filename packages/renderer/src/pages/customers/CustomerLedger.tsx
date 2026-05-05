@@ -1,5 +1,5 @@
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Clock3 } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { formatCurrency, fmtDate } from '@tradebook/shared'
 import Badge, { statusVariant } from '@/components/ui/Badge'
@@ -16,6 +16,10 @@ export default function CustomerLedger() {
   )
   const { data, isLoading: loadingInv } = trpc.saleInvoices.list.useQuery(
     { page: 1, perPage: 100, search: '', sortBy: 'invoiceDate', sortDir: 'desc', customerId },
+    { enabled: customerId > 0 },
+  )
+  const { data: timeline = [], isLoading: loadingTimeline } = trpc.auditLogs.customerTimeline.useQuery(
+    { customerId },
     { enabled: customerId > 0 },
   )
 
@@ -40,9 +44,9 @@ export default function CustomerLedger() {
       {/* Summary */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { label: 'Total Billed', value: formatCurrency(totalBilled, 'Rs.'), color: 'text-white' },
-          { label: 'Total Paid', value: formatCurrency(totalPaid, 'Rs.'), color: 'text-emerald-400' },
-          { label: 'Outstanding', value: formatCurrency(outstanding, 'Rs.'), color: outstanding > 0 ? 'text-amber-400' : 'text-slate-400' },
+          { label: 'Total Billed', value: formatCurrency(totalBilled, '₹'), color: 'text-white' },
+          { label: 'Total Paid', value: formatCurrency(totalPaid, '₹'), color: 'text-emerald-400' },
+          { label: 'Outstanding', value: formatCurrency(outstanding, '₹'), color: outstanding > 0 ? 'text-amber-400' : 'text-slate-400' },
         ].map((s) => (
           <div key={s.label} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <p className="text-xs text-slate-400 uppercase tracking-wide">{s.label}</p>
@@ -56,6 +60,34 @@ export default function CustomerLedger() {
         {customer.phone && <div><span className="text-slate-400">Phone: </span><span className="text-slate-200">{customer.phone}</span></div>}
         {customer.email && <div><span className="text-slate-400">Email: </span><span className="text-slate-200">{customer.email}</span></div>}
         {customer.address && <div className="col-span-2"><span className="text-slate-400">Address: </span><span className="text-slate-200">{customer.address}</span></div>}
+      </div>
+
+      {/* Timeline */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div className="flex items-center gap-2 mb-4">
+          <Clock3 size={16} className="text-indigo-400" />
+          <h3 className="text-sm font-semibold text-white">Activity Timeline</h3>
+        </div>
+        {loadingTimeline ? (
+          <div className="py-6 flex justify-center"><Spinner size={20} /></div>
+        ) : timeline.length === 0 ? (
+          <p className="text-sm text-slate-500 py-2">No activity recorded yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {timeline.slice(0, 12).map((item) => (
+              <div key={item.id} className="flex gap-3">
+                <span className={`mt-1 h-2 w-2 rounded-full shrink-0 ${item.type === 'payment' ? 'bg-emerald-400' : item.type === 'return' ? 'bg-amber-400' : item.type === 'customer' ? 'bg-indigo-400' : 'bg-slate-400'}`} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm text-slate-200 truncate">{item.title}</p>
+                    {item.amount !== undefined && <span className="text-xs tabular-nums text-slate-400 shrink-0">{formatCurrency(item.amount, '₹')}</span>}
+                  </div>
+                  <p className="text-xs text-slate-500">{fmtDate(item.createdAt)}{item.user ? ` · ${item.user}` : ''}{item.description ? ` · ${item.description}` : ''}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Invoice list */}
@@ -81,9 +113,9 @@ export default function CustomerLedger() {
                     <Link to={`/sales/${inv.id}`} className="font-mono text-xs text-indigo-400 hover:text-indigo-300">{inv.invoiceNo}</Link>
                   </td>
                   <td className="px-4 py-3 text-slate-300">{fmtDate(inv.invoiceDate)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(inv.total, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-emerald-400">{formatCurrency(inv.amountPaid, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-amber-400">{formatCurrency(inv.total - inv.amountPaid, 'Rs.')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(inv.total, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-emerald-400">{formatCurrency(inv.amountPaid, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-amber-400">{formatCurrency(inv.total - inv.amountPaid, '₹')}</td>
                   <td className="px-4 py-3 text-center"><Badge label={inv.status} variant={statusVariant(inv.status)} /></td>
                 </tr>
               ))}
@@ -91,9 +123,9 @@ export default function CustomerLedger() {
             <tfoot className="bg-slate-900 border-t border-slate-800">
               <tr>
                 <td colSpan={2} className="px-4 py-3 text-slate-400 text-sm">{invoices.length} invoice{invoices.length !== 1 ? 's' : ''}</td>
-                <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(totalBilled, 'Rs.')}</td>
-                <td className="px-4 py-3 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(totalPaid, 'Rs.')}</td>
-                <td className="px-4 py-3 text-right font-bold text-amber-400 tabular-nums">{formatCurrency(outstanding, 'Rs.')}</td>
+                <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(totalBilled, '₹')}</td>
+                <td className="px-4 py-3 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(totalPaid, '₹')}</td>
+                <td className="px-4 py-3 text-right font-bold text-amber-400 tabular-nums">{formatCurrency(outstanding, '₹')}</td>
                 <td />
               </tr>
             </tfoot>

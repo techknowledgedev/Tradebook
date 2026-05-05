@@ -45,6 +45,14 @@ interface Window {
     onLicenseGraceExpired: (cb: () => void) => () => void
     onLicenseVerified:     (cb: () => void) => () => void
     shareWhatsApp: (phone: string, message: string) => Promise<void>
+    sendWhatsAppDocument: (payload: {
+      phoneNumberId: string
+      accessToken:   string
+      to:            string
+      filename:      string
+      caption:       string
+      pdfBase64:     string
+    }) => Promise<{ ok: boolean; error?: string }>
     sendSms: (payload: { apiKey: string; senderId: string; phone: string; message: string }) => Promise<{ ok: boolean; error?: string }>
     // Google Drive Cloud Backup
     gdriveIsConnected: () => Promise<boolean>

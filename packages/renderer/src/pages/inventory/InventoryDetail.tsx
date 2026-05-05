@@ -113,12 +113,12 @@ export default function InventoryDetail() {
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
           <p className="text-xs text-slate-400 mb-1">Cost Price</p>
-          <p className="text-2xl font-bold text-white tabular-nums">{formatCurrency(product.costPrice ?? 0, 'Rs.')}</p>
+          <p className="text-2xl font-bold text-white tabular-nums">{formatCurrency(product.costPrice ?? 0, '₹')}</p>
           <p className="text-xs text-slate-500 mt-1">per {product.unit}</p>
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
           <p className="text-xs text-slate-400 mb-1">Stock Value</p>
-          <p className="text-2xl font-bold text-indigo-400 tabular-nums">{formatCurrency((product.costPrice ?? 0) * product.quantity, 'Rs.')}</p>
+          <p className="text-2xl font-bold text-indigo-400 tabular-nums">{formatCurrency((product.costPrice ?? 0) * product.quantity, '₹')}</p>
           <p className="text-xs text-slate-500 mt-1">at cost</p>
         </div>
       </div>

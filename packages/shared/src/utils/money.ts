@@ -17,7 +17,7 @@ export function formatAmount(paisa: number, decimals = 2): string {
 /** Format with currency symbol */
 export function formatCurrency(
   paisa:  number,
-  symbol: string  = 'Rs.',
+  symbol: string  = '₹',
   locale: string  = 'en-PK',
 ): string {
   const amount = paisa / 100

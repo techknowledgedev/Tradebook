@@ -80,14 +80,19 @@ async function applyInlineSchema(client: ReturnType<typeof createClient>): Promi
       id INTEGER PRIMARY KEY DEFAULT 1, business_name TEXT NOT NULL DEFAULT 'My Business',
       business_address TEXT DEFAULT '', business_phone TEXT DEFAULT '',
       business_email TEXT DEFAULT '', business_tax_id TEXT DEFAULT '',
-      business_logo BLOB, currency_code TEXT NOT NULL DEFAULT 'PKR',
-      currency_symbol TEXT NOT NULL DEFAULT 'Rs.', tax_label TEXT NOT NULL DEFAULT 'Tax',
+      business_logo BLOB, currency_code TEXT NOT NULL DEFAULT 'INR',
+      currency_symbol TEXT NOT NULL DEFAULT '₹', tax_label TEXT NOT NULL DEFAULT 'Tax',
       default_tax_rate INTEGER NOT NULL DEFAULT 0, invoice_prefix TEXT NOT NULL DEFAULT 'INV',
       purchase_prefix TEXT NOT NULL DEFAULT 'PO', invoice_terms TEXT DEFAULT 'Thank you!',
       low_stock_threshold INTEGER NOT NULL DEFAULT 10, backup_path TEXT DEFAULT '',
       auto_backup_enabled INTEGER NOT NULL DEFAULT 0, auto_backup_interval INTEGER NOT NULL DEFAULT 7,
       theme TEXT NOT NULL DEFAULT 'dark', language TEXT NOT NULL DEFAULT 'en',
       fiscal_year_start TEXT NOT NULL DEFAULT '04-01', pos_mode INTEGER NOT NULL DEFAULT 0,
+      sms_api_key TEXT DEFAULT '', sms_sender_id TEXT DEFAULT 'TRDBOK',
+      sms_template TEXT DEFAULT 'Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}. Thank you!',
+      whatsapp_mode TEXT NOT NULL DEFAULT 'manual',
+      whatsapp_phone_number_id TEXT DEFAULT '',
+      whatsapp_access_token TEXT DEFAULT '',
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     )`,
     // Additional tables (abbreviated — run drizzle-kit generate for complete DDL)
@@ -101,6 +106,7 @@ async function applyInlineSchema(client: ReturnType<typeof createClient>): Promi
     `CREATE TABLE IF NOT EXISTS sale_invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_no TEXT NOT NULL UNIQUE, customer_id INTEGER REFERENCES customers(id), branch_id INTEGER REFERENCES branches(id), invoice_date TEXT NOT NULL, due_date TEXT, invoice_type TEXT NOT NULL DEFAULT 'retail', status TEXT NOT NULL DEFAULT 'confirmed', subtotal INTEGER NOT NULL DEFAULT 0, discount_type TEXT NOT NULL DEFAULT 'fixed', discount_value INTEGER NOT NULL DEFAULT 0, discount_amount INTEGER NOT NULL DEFAULT 0, tax_amount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, amount_paid INTEGER NOT NULL DEFAULT 0, change_given INTEGER NOT NULL DEFAULT 0, payment_method TEXT NOT NULL DEFAULT 'cash', cash_received INTEGER NOT NULL DEFAULT 0, notes TEXT DEFAULT '', po_reference TEXT DEFAULT '', sales_person_id INTEGER REFERENCES users(id), created_by INTEGER REFERENCES users(id), deleted_at TEXT, version INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
     `CREATE TABLE IF NOT EXISTS sale_invoice_items (id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_id INTEGER NOT NULL REFERENCES sale_invoices(id), product_id INTEGER REFERENCES products(id), product_name TEXT NOT NULL, sku TEXT NOT NULL, unit TEXT NOT NULL DEFAULT 'pcs', quantity REAL NOT NULL, selling_price INTEGER NOT NULL, discount_amount INTEGER NOT NULL DEFAULT 0, tax_rate INTEGER NOT NULL DEFAULT 0, tax_amount INTEGER NOT NULL DEFAULT 0, line_total INTEGER NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, reference_type TEXT NOT NULL, reference_id INTEGER NOT NULL, amount INTEGER NOT NULL, method TEXT NOT NULL DEFAULT 'cash', reference TEXT DEFAULT '', paid_at TEXT NOT NULL, notes TEXT DEFAULT '', created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+    `CREATE TABLE IF NOT EXISTS accounting_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_group_id TEXT NOT NULL, entry_date TEXT NOT NULL, account_code TEXT NOT NULL, account_name TEXT NOT NULL, debit INTEGER NOT NULL DEFAULT 0, credit INTEGER NOT NULL DEFAULT 0, reference_type TEXT NOT NULL, reference_id INTEGER NOT NULL, branch_id INTEGER REFERENCES branches(id), memo TEXT DEFAULT '', created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
     `CREATE TABLE IF NOT EXISTS inventory_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL REFERENCES products(id), type TEXT NOT NULL, reference_type TEXT DEFAULT '', reference_id INTEGER, quantity REAL NOT NULL, balance_after REAL NOT NULL, unit_cost INTEGER NOT NULL DEFAULT 0, notes TEXT DEFAULT '', branch_id INTEGER REFERENCES branches(id), created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
     `CREATE TABLE IF NOT EXISTS stock_transfers (id INTEGER PRIMARY KEY AUTOINCREMENT, from_product_id INTEGER NOT NULL REFERENCES products(id), to_product_id INTEGER NOT NULL REFERENCES products(id), from_branch_id INTEGER NOT NULL REFERENCES branches(id), to_branch_id INTEGER NOT NULL REFERENCES branches(id), quantity REAL NOT NULL, status TEXT NOT NULL DEFAULT 'completed', notes TEXT DEFAULT '', created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
     `CREATE TABLE IF NOT EXISTS expense_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, icon TEXT DEFAULT '', is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
@@ -111,6 +117,9 @@ async function applyInlineSchema(client: ReturnType<typeof createClient>): Promi
     `CREATE UNIQUE INDEX IF NOT EXISTS product_stocks_product_branch_unique ON product_stocks (product_id, branch_id)`,
     `CREATE INDEX IF NOT EXISTS product_stocks_branch_product_idx ON product_stocks (branch_id, product_id)`,
     `CREATE INDEX IF NOT EXISTS product_stocks_branch_low_idx ON product_stocks (branch_id, quantity, min_stock)`,
+    `CREATE INDEX IF NOT EXISTS accounting_entries_group_idx ON accounting_entries (entry_group_id)`,
+    `CREATE INDEX IF NOT EXISTS accounting_entries_ref_idx ON accounting_entries (reference_type, reference_id)`,
+    `CREATE INDEX IF NOT EXISTS accounting_entries_date_idx ON accounting_entries (entry_date, branch_id)`,
     `CREATE INDEX IF NOT EXISTS sale_invoices_branch_date_deleted_idx ON sale_invoices (branch_id, invoice_date, deleted_at)`,
     `CREATE INDEX IF NOT EXISTS sale_invoices_branch_status_idx ON sale_invoices (branch_id, status)`,
     `CREATE INDEX IF NOT EXISTS sale_invoices_customer_deleted_idx ON sale_invoices (customer_id, deleted_at)`,
@@ -156,6 +165,10 @@ async function applySchemaPatches(client: ReturnType<typeof createClient>): Prom
     `ALTER TABLE settings ADD COLUMN sms_api_key    TEXT DEFAULT ''`,
     `ALTER TABLE settings ADD COLUMN sms_sender_id  TEXT DEFAULT 'TRDBOK'`,
     `ALTER TABLE settings ADD COLUMN sms_template   TEXT DEFAULT 'Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}. Thank you!'`,
+    // WhatsApp Business Cloud API configuration for PDF document delivery
+    `ALTER TABLE settings ADD COLUMN whatsapp_mode            TEXT NOT NULL DEFAULT 'manual'`,
+    `ALTER TABLE settings ADD COLUMN whatsapp_phone_number_id TEXT DEFAULT ''`,
+    `ALTER TABLE settings ADD COLUMN whatsapp_access_token    TEXT DEFAULT ''`,
     // Recurring invoices — added for premium recurring feature
     `CREATE TABLE IF NOT EXISTS recurring_invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER REFERENCES customers(id), frequency TEXT NOT NULL DEFAULT 'monthly', template_data TEXT NOT NULL DEFAULT '{}', next_due_date TEXT NOT NULL, end_date TEXT, is_active INTEGER NOT NULL DEFAULT 1, last_generated_at TEXT, created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
     // Invoice template customisation — added for C1 premium templates feature
@@ -195,6 +208,10 @@ async function applySchemaPatches(client: ReturnType<typeof createClient>): Prom
     `CREATE INDEX IF NOT EXISTS product_stocks_branch_product_idx ON product_stocks (branch_id, product_id)`,
     `CREATE INDEX IF NOT EXISTS product_stocks_branch_low_idx ON product_stocks (branch_id, quantity, min_stock)`,
     `INSERT OR IGNORE INTO product_stocks (product_id, branch_id, quantity, reserved_qty, min_stock, max_stock, location) SELECT id, branch_id, quantity, reserved_qty, min_stock, max_stock, location FROM products WHERE branch_id IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS accounting_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, entry_group_id TEXT NOT NULL, entry_date TEXT NOT NULL, account_code TEXT NOT NULL, account_name TEXT NOT NULL, debit INTEGER NOT NULL DEFAULT 0, credit INTEGER NOT NULL DEFAULT 0, reference_type TEXT NOT NULL, reference_id INTEGER NOT NULL, branch_id INTEGER REFERENCES branches(id), memo TEXT DEFAULT '', created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+    `CREATE INDEX IF NOT EXISTS accounting_entries_group_idx ON accounting_entries (entry_group_id)`,
+    `CREATE INDEX IF NOT EXISTS accounting_entries_ref_idx ON accounting_entries (reference_type, reference_id)`,
+    `CREATE INDEX IF NOT EXISTS accounting_entries_date_idx ON accounting_entries (entry_date, branch_id)`,
   ]
   for (const stmt of patches) {
     try {
@@ -238,8 +255,8 @@ async function seedDefaults(db: ReturnType<typeof drizzle<typeof schema>>): Prom
     await db.insert(settings).values({
       id:             1,
       businessName:   'My Business',
-      currencyCode:   'PKR',
-      currencySymbol: 'Rs.',
+      currencyCode:   'INR',
+      currencySymbol: '₹',
     })
   }
 }

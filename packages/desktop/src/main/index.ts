@@ -342,6 +342,70 @@ async function bootstrap(): Promise<void> {
     shell.openExternal(url)
   })
 
+  ipcMain.handle('whatsapp:send-document', async (_event, payload: {
+    phoneNumberId: string
+    accessToken:   string
+    to:            string
+    filename:      string
+    caption:       string
+    pdfBase64:     string
+  }) => {
+    const phoneNumberId = payload.phoneNumberId?.trim()
+    const accessToken   = payload.accessToken?.trim()
+    const to            = (payload.to ?? '').replace(/\D/g, '').replace(/^0+/, '')
+    if (!phoneNumberId || !accessToken) return { ok: false, error: 'Missing WhatsApp API credentials' }
+    if (!to) return { ok: false, error: 'Missing customer WhatsApp number with country code' }
+
+    try {
+      const pdfBase64 = payload.pdfBase64.replace(/^data:application\/pdf;[^,]*,/, '')
+      const pdfBlob   = new Blob([Buffer.from(pdfBase64, 'base64')], { type: 'application/pdf' })
+      const graphBase = 'https://graph.facebook.com/v20.0'
+
+      const form = new FormData()
+      form.append('messaging_product', 'whatsapp')
+      form.append('type', 'application/pdf')
+      form.append('file', pdfBlob, payload.filename || 'tradebook-document.pdf')
+
+      const uploadResp = await fetch(`${graphBase}/${phoneNumberId}/media`, {
+        method:  'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body:    form,
+        signal:  AbortSignal.timeout(20_000),
+      })
+      const uploadJson = await uploadResp.json().catch(() => ({})) as { id?: string; error?: { message?: string } }
+      if (!uploadResp.ok || !uploadJson.id) {
+        return { ok: false, error: uploadJson.error?.message ?? `Media upload failed (${uploadResp.status})` }
+      }
+
+      const sendResp = await fetch(`${graphBase}/${phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization:  `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to,
+          type: 'document',
+          document: {
+            id:       uploadJson.id,
+            filename: payload.filename || 'tradebook-document.pdf',
+            caption:  payload.caption,
+          },
+        }),
+        signal: AbortSignal.timeout(20_000),
+      })
+      const sendJson = await sendResp.json().catch(() => ({})) as { error?: { message?: string } }
+      if (!sendResp.ok) {
+        return { ok: false, error: sendJson.error?.message ?? `WhatsApp send failed (${sendResp.status})` }
+      }
+      return { ok: true }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return { ok: false, error: msg }
+    }
+  })
+
   // ── SMS: send via Fast2SMS REST API ───────────────────────────────────────
   //  Sends message from main process to avoid CORS issues in the renderer.
   //  payload: { apiKey, senderId, phone, message }

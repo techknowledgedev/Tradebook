@@ -5,10 +5,11 @@ import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
 import {
   saleInvoices, saleInvoiceItems,
-  products, productStocks, payments, inventoryTransactions, auditLogs, customers,
+  products, productStocks, payments, inventoryTransactions, auditLogs, customers, accountingEntries,
 } from '../../schema/tables'
 import { createSaleInvoiceSchema, updateSaleInvoiceSchema, paginationSchema } from '../../schema/validators'
 import { applyDiscount, calcLineTotals } from '../../utils/money'
+import { replaceJournalEntries, saleJournal } from './accounting'
 
 export const saleInvoicesRouter = router({
   list: protectedProcedure
@@ -166,6 +167,18 @@ export const saleInvoicesRouter = router({
           newData: JSON.stringify({ invoiceNo, total, status }),
         })
 
+        await replaceJournalEntries(tx, saleJournal({
+          invoiceId:     invoice!.id,
+          invoiceNo,
+          invoiceDate:   header.invoiceDate,
+          total,
+          taxAmount,
+          amountPaid,
+          paymentMethod,
+          branchId:      invoice!.branchId,
+          createdBy:     ctx.user.id,
+        }))
+
         return { ...invoice!, invoiceNo }
       })
     }),
@@ -231,6 +244,7 @@ export const saleInvoicesRouter = router({
           entityId: input.id,
           oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total, status: existing.status }),
         })
+        await tx.delete(accountingEntries).where(eq(accountingEntries.entryGroupId, `sale_invoice:${input.id}`))
 
         return { success: true }
       })
@@ -418,6 +432,18 @@ export const saleInvoicesRouter = router({
           oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total, status: existing.status }),
           newData: JSON.stringify({ invoiceNo: existing.invoiceNo, total, status }),
         })
+
+        await replaceJournalEntries(tx, saleJournal({
+          invoiceId:     id,
+          invoiceNo:     existing.invoiceNo,
+          invoiceDate:   header.invoiceDate ?? existing.invoiceDate,
+          total,
+          taxAmount,
+          amountPaid:    existing.amountPaid,
+          paymentMethod: existing.paymentMethod,
+          branchId:      existing.branchId,
+          createdBy:     ctx.user.id,
+        }))
 
         const [updated] = await tx.select().from(saleInvoices).where(eq(saleInvoices.id, id)).limit(1)
         return updated

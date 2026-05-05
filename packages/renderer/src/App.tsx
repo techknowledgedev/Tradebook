@@ -34,7 +34,6 @@ const AuditLog        = lazy(() => import('./pages/settings/AuditLog'))
 const POS             = lazy(() => import('./pages/pos/POS'))
 const Quotations      = lazy(() => import('./pages/quotations/Quotations'))
 const QuotationDetail = lazy(() => import('./pages/quotations/QuotationDetail'))
-const Analytics       = lazy(() => import('./pages/analytics/Analytics'))
 const RecurringInvoices = lazy(() => import('./pages/sales/RecurringInvoices'))
 const PremiumFeatures = lazy(() => import('./pages/premium/PremiumFeatures'))
 
@@ -79,7 +78,7 @@ function AppRoutes() {
         <Route path="inventory"          element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Inventory /></Suspense></ErrorBoundary>} />
         <Route path="inventory/:productId" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><InventoryDetail /></Suspense></ErrorBoundary>} />
         <Route path="reports/*"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Reports /></Suspense></ErrorBoundary>} />
-        <Route path="analytics"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Analytics /></Suspense></ErrorBoundary>} />
+        <Route path="analytics"    element={<Navigate to="/reports" replace />} />
         <Route path="premium"      element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PremiumFeatures /></Suspense></ErrorBoundary>} />
         <Route path="expenses/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Expenses /></Suspense></ErrorBoundary>} />
         <Route path="settings"     element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Settings /></Suspense></ErrorBoundary>} />

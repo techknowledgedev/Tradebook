@@ -88,7 +88,7 @@ export default function Inventory() {
       {/* Low stock alert */}
       {(lowStock ?? []).length > 0 && (
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-4">
-          <p className="text-sm font-semibold text-yellow-400 mb-2">? Low Stock Alert — {lowStock!.length} item{lowStock!.length !== 1 ? 's' : ''}</p>
+          <p className="text-sm font-semibold text-yellow-400 mb-2">? Low Stock Alert ï¿½ {lowStock!.length} item{lowStock!.length !== 1 ? 's' : ''}</p>
           <div className="flex flex-wrap gap-2">
             {lowStock!.map((p) => (
               <button
@@ -111,7 +111,7 @@ export default function Inventory() {
         <input
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-          placeholder="Search products…"
+          placeholder="Search productsï¿½"
           className="input w-full pl-9 text-sm"
         />
       </div>
@@ -152,7 +152,7 @@ export default function Inventory() {
                     {row.barcode && <p className="text-xs text-slate-500">{row.barcode}</p>}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-indigo-400">{row.sku}</td>
-                  <td className="px-4 py-3 text-slate-400 text-xs">{row.categoryId ?? '—'}</td>
+                  <td className="px-4 py-3 text-slate-400 text-xs">{row.categoryId ?? 'ï¿½'}</td>
                   <td className="px-4 py-3 text-right">
                     <span className={`text-lg font-bold tabular-nums ${isLow ? 'text-yellow-400' : 'text-white'}`}>
                       {row.quantity}
@@ -160,7 +160,7 @@ export default function Inventory() {
                     <span className="text-xs text-slate-500 ml-1">{row.unit}</span>
                   </td>
                   <td className="px-4 py-3 text-right text-slate-500 tabular-nums">{row.minStock ?? 0}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(stockValue, 'Rs.')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(stockValue, 'â‚¹')}</td>
                   <td className="px-4 py-3 text-center">
                     {isLow ? <Badge label="Low Stock" variant="red" /> : <Badge label="In Stock" variant="green" />}
                   </td>
@@ -194,7 +194,7 @@ export default function Inventory() {
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Product *</label>
               <select {...register('productId', { valueAsNumber: true })} className="input w-full">
-                <option value="">Select product…</option>
+                <option value="">Select productï¿½</option>
                 {rows.map((p) => <option key={p.id} value={p.id}>{p.name} (stock: {p.quantity})</option>)}
               </select>
               {errors.productId && <p className="text-red-400 text-xs mt-1">Required</p>}

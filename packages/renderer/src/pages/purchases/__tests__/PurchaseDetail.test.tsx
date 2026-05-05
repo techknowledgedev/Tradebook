@@ -66,7 +66,7 @@ describe('PurchaseDetail Page (Phase 4.8)', () => {
     vi.mocked(trpc.payments.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.payments.listByPurchase.useQuery).mockReturnValue({ data: [], isLoading: false } as any)
     vi.mocked(trpc.suppliers.list.useQuery).mockReturnValue({ data: mockSuppliers, isLoading: false } as any)
-    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { currencySymbol: 'Rs.', businessName: 'Test Biz' }, isLoading: false } as any)
+    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { currencySymbol: '₹', businessName: 'Test Biz' }, isLoading: false } as any)
   })
 
   const renderPage = (id = '1') =>

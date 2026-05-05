@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
 import { eq, and, isNull, desc, sql } from 'drizzle-orm'
-import { router, protectedProcedure } from '../init'
+import { router, protectedProcedure, requireFeature } from '../init'
 import {
   quotations, quotationItems,
   customers, saleInvoices, saleInvoiceItems,
@@ -122,6 +122,7 @@ async function expireAcceptedQuotationReservations(
 
 export const quotationsRouter = router({
   list: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(paginationSchema.extend({
       customerId: z.number().int().positive().optional(),
       status:     z.string().optional(),
@@ -164,6 +165,7 @@ export const quotationsRouter = router({
     }),
 
   byId: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       await expireAcceptedQuotationReservations(ctx.db, ctx.user.branchId)
@@ -187,6 +189,7 @@ export const quotationsRouter = router({
     }),
 
   create: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(createQuotationSchema)
     .mutation(async ({ ctx, input }) => {
       const { items, ...header } = input
@@ -231,6 +234,7 @@ export const quotationsRouter = router({
     }),
 
   update: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(updateQuotationSchema)
     .mutation(async ({ ctx, input }) => {
       const { id, items, ...header } = input
@@ -274,6 +278,7 @@ export const quotationsRouter = router({
     }),
 
   updateStatus: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(z.object({
       id:     z.number().int().positive(),
       status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'converted']),
@@ -305,6 +310,7 @@ export const quotationsRouter = router({
     }),
 
   convertToInvoice: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(z.object({
       id:            z.number().int().positive(),
       invoiceDate:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -417,6 +423,7 @@ export const quotationsRouter = router({
     }),
 
   delete: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       return ctx.db.transaction(async (tx) => {
@@ -439,6 +446,7 @@ export const quotationsRouter = router({
     }),
 
   expireReservations: protectedProcedure
+    .use(requireFeature('quotations'))
     .input(z.object({ today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional())
     .mutation(async ({ ctx, input }) => {
       const expired = await expireAcceptedQuotationReservations(ctx.db, ctx.user.branchId, input?.today)

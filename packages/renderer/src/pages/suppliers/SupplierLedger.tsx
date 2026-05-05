@@ -40,9 +40,9 @@ export default function SupplierLedger() {
       {/* Summary */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { label: 'Total Purchased', value: formatCurrency(totalBilled, 'Rs.'), color: 'text-white' },
-          { label: 'Total Paid', value: formatCurrency(totalPaid, 'Rs.'), color: 'text-emerald-400' },
-          { label: 'Outstanding', value: formatCurrency(outstanding, 'Rs.'), color: outstanding > 0 ? 'text-amber-400' : 'text-slate-400' },
+          { label: 'Total Purchased', value: formatCurrency(totalBilled, '₹'), color: 'text-white' },
+          { label: 'Total Paid', value: formatCurrency(totalPaid, '₹'), color: 'text-emerald-400' },
+          { label: 'Outstanding', value: formatCurrency(outstanding, '₹'), color: outstanding > 0 ? 'text-amber-400' : 'text-slate-400' },
         ].map((s) => (
           <div key={s.label} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <p className="text-xs text-slate-400 uppercase tracking-wide">{s.label}</p>
@@ -83,9 +83,9 @@ export default function SupplierLedger() {
                   </td>
                   <td className="px-4 py-3 text-slate-300">{fmtDate(inv.invoiceDate)}</td>
                   <td className="px-4 py-3 text-slate-400 text-xs">{inv.supplierRef || '—'}</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(inv.total, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-emerald-400">{formatCurrency(inv.amountPaid, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-amber-400">{formatCurrency(inv.total - inv.amountPaid, 'Rs.')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(inv.total, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-emerald-400">{formatCurrency(inv.amountPaid, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-amber-400">{formatCurrency(inv.total - inv.amountPaid, '₹')}</td>
                   <td className="px-4 py-3 text-center"><Badge label={inv.status} variant={statusVariant(inv.status)} /></td>
                 </tr>
               ))}
@@ -93,9 +93,9 @@ export default function SupplierLedger() {
             <tfoot className="bg-slate-900 border-t border-slate-800">
               <tr>
                 <td colSpan={3} className="px-4 py-3 text-slate-400 text-sm">{invoices.length} invoice{invoices.length !== 1 ? 's' : ''}</td>
-                <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(totalBilled, 'Rs.')}</td>
-                <td className="px-4 py-3 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(totalPaid, 'Rs.')}</td>
-                <td className="px-4 py-3 text-right font-bold text-amber-400 tabular-nums">{formatCurrency(outstanding, 'Rs.')}</td>
+                <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(totalBilled, '₹')}</td>
+                <td className="px-4 py-3 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(totalPaid, '₹')}</td>
+                <td className="px-4 py-3 text-right font-bold text-amber-400 tabular-nums">{formatCurrency(outstanding, '₹')}</td>
                 <td />
               </tr>
             </tfoot>

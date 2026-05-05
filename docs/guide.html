@@ -507,7 +507,7 @@
     <ul class="feature-list">
       <li>Point of Sale (POS)</li>
       <li>Sales Invoices (A4 / A5)</li>
-      <li>Quotations / Estimates</li>
+      <li>Quotations / Estimates <span class="badge-paid">Paid</span></li>
       <li>Delivery Challan Printing</li>
       <li>Purchase Orders</li>
       <li>Product Catalogue</li>
@@ -524,7 +524,7 @@
       <li>Top Products Report</li>
       <li>Customer Aging Report</li>
       <li>PDF Invoice Export</li>
-      <li>PDF Quotation Export</li>
+      <li>PDF Quotation Export <span class="badge-paid">Paid</span></li>
       <li>PDF Challan Export</li>
       <li>Print Invoice</li>
       <li>GSTIN on Invoice</li>
@@ -975,7 +975,7 @@ cp .env.example .env
   <!-- ════════════════════════════════════════════════════ -->
   <section id="quotations">
     <h2><div class="h2-icon">📋</div> Quotations &amp; Estimates</h2>
-    <p>Create quotations for customers before raising a formal invoice. Track each quotation through its full lifecycle and convert accepted ones to invoices automatically.</p>
+    <p>Create quotations for customers before raising a formal invoice. This is a premium module. Track each quotation through its full lifecycle, reserve stock for accepted quotations, share PDFs, and convert accepted ones to invoices automatically.</p>
 
     <h3>Status Flow</h3>
     <div class="tbl-wrap">
@@ -1237,12 +1237,9 @@ cp .env.example .env
     <p>Without a logo, GSTIN and Udyam are shown centred below contact details.</p>
 
     <h3>Tax Display (CGST / SGST)</h3>
-    <p>The invoice summary always shows CGST and SGST rows — even when the tax rate is 0%. This keeps the format consistent for all invoices:</p>
-    <pre>Add: CGST @ 0%     ₹ 0.00
-Add: SGST @ 0%     ₹ 0.00</pre>
-    <p>When tax is applied (e.g. 18% GST), each half-rate appears automatically:</p>
-    <pre>Add: CGST @ 9.00%  ₹ 900.00
-Add: SGST @ 9.00%  ₹ 900.00</pre>
+    <p>The invoice summary shows tax amount rows without printing GST percentage labels. This keeps printed invoices cleaner while preserving GST amounts:</p>
+    <pre>Add: CGST          ₹ 0.00
+Add: SGST          ₹ 0.00</pre>
 
     <h3>Payment Status</h3>
     <p>Invoice status updates automatically based on payments received:</p>

@@ -57,6 +57,10 @@ export const updateSettingsSchema = z.object({
   smsApiKey:           z.string().max(200).optional(),
   smsSenderId:         z.string().max(20).optional(),
   smsTemplate:         z.string().max(500).optional(),
+  // WhatsApp delivery configuration
+  whatsappMode:          z.enum(['manual', 'cloud_api']).optional(),
+  whatsappPhoneNumberId: z.string().max(100).optional(),
+  whatsappAccessToken:   z.string().max(500).optional(),
   // Invoice template customisation
   invoiceTemplate:     z.enum(['classic', 'modern', 'minimal']).optional(),
   invoiceAccentColor:  z.string().regex(/^#[0-9a-f]{6}$/i).optional(),

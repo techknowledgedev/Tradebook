@@ -72,6 +72,10 @@ export const settings = sqliteTable('settings', {
   smsApiKey:          text('sms_api_key').default(''),
   smsSenderId:        text('sms_sender_id').default('TRDBOK'),
   smsTemplate:        text('sms_template').default('Dear {{name}}, your invoice {{invoice}} of {{amount}} is {{status}}. Balance due: {{balance}}. Thank you!'),
+  // WhatsApp delivery: manual opens wa.me, cloud_api sends PDFs via WhatsApp Business Cloud API
+  whatsappMode:          text('whatsapp_mode').notNull().default('manual'),
+  whatsappPhoneNumberId: text('whatsapp_phone_number_id').default(''),
+  whatsappAccessToken:   text('whatsapp_access_token').default(''),
   // Invoice template customisation
   invoiceTemplate:    text('invoice_template').notNull().default('classic'), // classic|modern|minimal
   invoiceAccentColor: text('invoice_accent_color').notNull().default('#8B7355'), // hex color
@@ -325,6 +329,26 @@ export const payments = sqliteTable('payments', {
 })
 
 // ── Inventory Transactions ────────────────────────────────────────────────────
+export const accountingEntries = sqliteTable('accounting_entries', {
+  id:            integer('id').primaryKey({ autoIncrement: true }),
+  entryGroupId:  text('entry_group_id').notNull(),
+  entryDate:     text('entry_date').notNull(),
+  accountCode:   text('account_code').notNull(),
+  accountName:   text('account_name').notNull(),
+  debit:         integer('debit').notNull().default(0),
+  credit:        integer('credit').notNull().default(0),
+  referenceType: text('reference_type').notNull(),
+  referenceId:   integer('reference_id').notNull(),
+  branchId:      integer('branch_id').references(() => branches.id),
+  memo:          text('memo').default(''),
+  createdBy:     integer('created_by').references(() => users.id),
+  createdAt:     text('created_at').notNull().default(now),
+}, (table) => ({
+  accountingEntriesGroupIdx: index('accounting_entries_group_idx').on(table.entryGroupId),
+  accountingEntriesRefIdx:   index('accounting_entries_ref_idx').on(table.referenceType, table.referenceId),
+  accountingEntriesDateIdx:  index('accounting_entries_date_idx').on(table.entryDate, table.branchId),
+}))
+
 export const inventoryTransactions = sqliteTable('inventory_transactions', {
   id:            integer('id').primaryKey({ autoIncrement: true }),
   productId:     integer('product_id').notNull().references(() => products.id),
@@ -515,6 +539,7 @@ export type DeliveryChallan    = typeof deliveryChallans.$inferSelect
 export type SaleReturn         = typeof saleReturns.$inferSelect
 export type SaleReturnItem     = typeof saleReturnItems.$inferSelect
 export type Payment            = typeof payments.$inferSelect
+export type AccountingEntry    = typeof accountingEntries.$inferSelect
 export type InventoryTransaction = typeof inventoryTransactions.$inferSelect
 export type StockTransfer = typeof stockTransfers.$inferSelect
 export type Expense            = typeof expenses.$inferSelect

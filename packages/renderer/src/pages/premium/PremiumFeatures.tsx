@@ -2,8 +2,8 @@ import { useNavigate }    from 'react-router-dom'
 import {
   MessageSquare, BarChart3, Palette, Cloud, RefreshCw,
   FileSpreadsheet, Globe, FileBarChart2, ScanBarcode,
-  Mail, ImagePlus, Star, Lock, CheckCircle2, ArrowRight,
-  Zap,
+  Mail, Star, Lock, CheckCircle2, ArrowRight,
+  Zap, ClipboardList,
 } from 'lucide-react'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 
@@ -25,7 +25,7 @@ const FEATURES: FeatureDef[] = [
     iconColor:   '#22c55e',
     iconBg:      'rgba(34,197,94,0.12)',
     title:       'WhatsApp Invoice Sharing',
-    description: 'Send invoices directly to customer WhatsApp with one click.',
+    description: 'Send invoice and quotation PDFs directly through your own WhatsApp Business API.',
     price:       '₹999',
   },
   {
@@ -38,12 +38,21 @@ const FEATURES: FeatureDef[] = [
     price:       '₹999',
   },
   {
+    id:          'quotations',
+    icon:        ClipboardList,
+    iconColor:   '#38bdf8',
+    iconBg:      'rgba(56,189,248,0.12)',
+    title:       'Quotation Module',
+    description: 'Create, reserve stock for, share, and convert customer quotations into invoices.',
+    price:       'â‚¹999',
+  },
+  {
     id:          'analytics',
     icon:        BarChart3,
     iconColor:   '#f59e0b',
     iconBg:      'rgba(245,158,11,0.12)',
-    title:       'Advanced Analytics',
-    description: 'Deep-dive charts: cohort analysis, ABC inventory, trend forecasting.',
+    title:       'Advanced Reports & Analytics',
+    description: 'Unlock the Reports analytics tab with KPI cards, trends, and top product charts.',
     price:       '₹999',
   },
   {
@@ -72,7 +81,6 @@ const FEATURES: FeatureDef[] = [
     title:       'Recurring Invoices',
     description: 'Auto-generate invoices on a schedule for regular customers.',
     price:       '₹999',
-    comingSoon:  true,
   },
   {
     id:          'csv-import',
@@ -120,15 +128,6 @@ const FEATURES: FeatureDef[] = [
     description: 'Auto-send payment reminders via email with customisable templates.',
     price:       '₹999',
     comingSoon:  true,
-  },
-  {
-    id:          'product-images',
-    icon:        ImagePlus,
-    iconColor:   '#fbbf24',
-    iconBg:      'rgba(251,191,36,0.12)',
-    title:       'Product Images on Invoice',
-    description: 'Show product thumbnails on printed and PDF invoices.',
-    price:       '₹999',
   },
 ]
 

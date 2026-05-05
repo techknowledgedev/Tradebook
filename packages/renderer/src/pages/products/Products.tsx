@@ -361,10 +361,10 @@ export default function Products() {
                       </span>
                     ) : <span className="text-slate-600 text-xs">—</span>}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(row.costPrice, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-white font-medium">{formatCurrency(row.sellingPrice, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-400">{row.wholesalePrice ? formatCurrency(row.wholesalePrice, 'Rs.') : '—'}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-400">{row.mrp ? formatCurrency(row.mrp, 'Rs.') : '—'}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(row.costPrice, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-white font-medium">{formatCurrency(row.sellingPrice, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-slate-400">{row.wholesalePrice ? formatCurrency(row.wholesalePrice, '₹') : '—'}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-slate-400">{row.mrp ? formatCurrency(row.mrp, '₹') : '—'}</td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     <span className={row.quantity <= row.minStock ? 'text-red-400 font-semibold' : 'text-slate-300'}>
                       {row.quantity} {row.unit}
@@ -472,23 +472,23 @@ export default function Products() {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Cost Price (Rs.) *</label>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Cost Price (₹) *</label>
               <input {...register('costPrice')} type="number" step="0.01" min="0" className="input w-full" />
               {errors.costPrice && <p className="text-red-400 text-xs mt-1">{errors.costPrice.message}</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Selling Price (Rs.) *</label>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Selling Price (₹) *</label>
               <input {...register('sellingPrice')} type="number" step="0.01" min="0" className="input w-full" />
               {errors.sellingPrice && <p className="text-red-400 text-xs mt-1">{errors.sellingPrice.message}</p>}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Wholesale Price (Rs.)</label>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Wholesale Price (₹)</label>
               <input {...register('wholesalePrice')} type="number" step="0.01" min="0" className="input w-full" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">MRP (Rs.)</label>
+              <label className="block text-xs font-medium text-slate-400 mb-1">MRP (₹)</label>
               <input {...register('mrp')} type="number" step="0.01" min="0" className="input w-full" />
             </div>
           </div>
@@ -528,7 +528,7 @@ export default function Products() {
           <div className="bg-slate-800/50 rounded-lg p-4 text-xs text-slate-400 space-y-1">
             <p className="font-medium text-slate-300">CSV Format (header row required):</p>
             <p className="font-mono">sku, name, costPrice, sellingPrice, wholesalePrice, mrp, unit, minStock, barcode, location</p>
-            <p>Prices are in Rs. (e.g. 150.00). Existing SKUs will be skipped.</p>
+            <p>Prices are in ₹ (e.g. 150.00). Existing SKUs will be skipped.</p>
             <button onClick={handleDownloadTemplate} className="mt-2 flex items-center gap-1.5 text-indigo-400 hover:text-indigo-300 font-medium">
               <FileDown size={12} /> Download blank template
             </button>

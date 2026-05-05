@@ -97,7 +97,7 @@ describe('Dashboard Page (Phase 4.3)', () => {
   it('revenue > 0 displays formatted currency', () => {
     vi.mocked(trpc.reports.dashboard.useQuery).mockReturnValue({
       data: {
-        totalRevenue: 250000, // Rs. 2500.00
+        totalRevenue: 250000, // ₹ 2500.00
         totalPurchases: 150000,
         grossProfit: 100000,
         netProfit: 80000,
@@ -111,9 +111,9 @@ describe('Dashboard Page (Phase 4.3)', () => {
 
     renderDashboard()
 
-    expect(screen.getByText('Rs. 2,500.00')).toBeInTheDocument()
-    expect(screen.getByText('Rs. 1,500.00')).toBeInTheDocument()
-    expect(screen.getByText('Rs. 1,000.00')).toBeInTheDocument()
+    expect(screen.getByText('₹ 2,500.00')).toBeInTheDocument()
+    expect(screen.getByText('₹ 1,500.00')).toBeInTheDocument()
+    expect(screen.getByText('₹ 1,000.00')).toBeInTheDocument()
     expect(screen.getByText('15')).toBeInTheDocument()
   })
 

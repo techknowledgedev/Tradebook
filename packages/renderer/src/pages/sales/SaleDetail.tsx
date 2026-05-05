@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck, MessageCircle, BellRing, Lock } from 'lucide-react'
+import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck, MessageCircle, BellRing, Lock, Clock3 } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, fmtDate, parseAmount, todayISO } from '@tradebook/shared'
@@ -69,6 +69,58 @@ export default function SaleDetail() {
   const { data: customers } = trpc.customers.list.useQuery({ page: 1, perPage: 200, search: '', sortBy: 'name', sortDir: 'asc' })
   const { data: settings  } = trpc.settings.get.useQuery()
   const { data: existingChallan } = trpc.deliveryChallans.byInvoiceId.useQuery({ invoiceId }, { enabled: invoiceId > 0 })
+  const { data: timeline = [] } = trpc.auditLogs.saleTimeline.useQuery({ invoiceId }, { enabled: invoiceId > 0 })
+
+  const invoiceBusinessInfo = () => ({
+    name:               settings?.businessName    ?? '',
+    address:            settings?.businessAddress  ?? '',
+    phone:              settings?.businessPhone    ?? '',
+    email:              settings?.businessEmail    ?? '',
+    taxId:              settings?.businessTaxId    ?? '',
+    udyamNumber:        (settings as Record<string, unknown>)?.udyamNumber as string | undefined || undefined,
+    currencySymbol:     settings?.currencySymbol   ?? '₹',
+    invoiceTerms:       settings?.invoiceTerms     ?? '',
+    logo:               (settings as { businessLogoBase64?: string })?.businessLogoBase64 ?? undefined,
+    bankName:           (settings as Record<string, unknown>)?.bankName          as string | undefined || undefined,
+    bankAccountNumber:  (settings as Record<string, unknown>)?.bankAccountNumber as string | undefined || undefined,
+    bankIfscCode:       (settings as Record<string, unknown>)?.bankIfscCode      as string | undefined || undefined,
+    bankBranch:         (settings as Record<string, unknown>)?.bankBranch        as string | undefined || undefined,
+    invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
+    invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
+    invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
+  })
+
+  const invoicePdfData = (inv: NonNullable<typeof invoice>, customer?: { name?: string | null; address?: string | null; phone?: string | null; taxId?: string | null }) => ({
+    type:           'sale' as const,
+    invoiceNo:      inv.invoiceNo,
+    invoiceDate:    fmtDate(inv.invoiceDate),
+    dueDate:        inv.dueDate ? fmtDate(inv.dueDate) : undefined,
+    partyName:      customer?.name ?? undefined,
+    partyAddress:   customer?.address ?? undefined,
+    partyPhone:     customer?.phone ?? undefined,
+    partyTaxId:     customer?.taxId ?? undefined,
+    paymentMethod:  inv.paymentMethod,
+    subtotal:       inv.subtotal,
+    discountAmount: inv.discountAmount,
+    taxAmount:      inv.taxAmount,
+    total:          inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount,
+    amountPaid:     inv.amountPaid,
+    status:         Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid) <= 0 ? 'paid' as const : inv.amountPaid > 0 ? 'partial' as const : 'confirmed' as const,
+    notes:          inv.notes ?? undefined,
+    currency:       (inv as Record<string, unknown>).currency as string | undefined ?? 'INR',
+    exchangeRate:   (inv as Record<string, unknown>).exchangeRate as number | undefined ?? 1,
+    items:          inv.items.map((item) => ({
+      productName:    item.productName,
+      sku:            item.sku,
+      unit:           item.unit,
+      quantity:       item.quantity,
+      unitPrice:      item.sellingPrice,
+      discountAmount: item.discountAmount,
+      taxAmount:      item.taxAmount,
+      lineTotal:      item.lineTotal,
+      hsnCode:        (item as Record<string, unknown>).hsnCode as string ?? '',
+    })),
+  })
 
   const createChallanMut = trpc.deliveryChallans.create.useMutation({
     onSuccess: () => { utils.deliveryChallans.byInvoiceId.invalidate({ invoiceId }); setShowChallanModal(false); addToast({ type: 'success', title: 'Delivery challan created' }) },
@@ -82,58 +134,7 @@ export default function SaleDetail() {
   const handleDownloadPdf = (size: 'a4' | 'a5' = 'a4') => {
     if (!invoice) return
     const customer = customers?.rows.find((c) => c.id === invoice.customerId)
-    generateInvoicePdf(
-      {
-        type:           'sale',
-        invoiceNo:      invoice.invoiceNo,
-        invoiceDate:    fmtDate(invoice.invoiceDate),
-        dueDate:        invoice.dueDate ? fmtDate(invoice.dueDate) : undefined,
-        partyName:      customer?.name,
-        partyAddress:   customer?.address ?? undefined,
-        partyPhone:     customer?.phone ?? undefined,
-        partyTaxId:     customer?.taxId ?? undefined,
-        paymentMethod:  invoice.paymentMethod,
-        subtotal:       invoice.subtotal,
-        discountAmount: invoice.discountAmount,
-        taxAmount:      invoice.taxAmount,
-        total:          derivedTotal,
-        amountPaid:     invoice.amountPaid,
-        status:         balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'confirmed',
-        notes:          invoice.notes ?? undefined,
-        currency:       (invoice as Record<string, unknown>).currency as string | undefined ?? 'INR',
-        exchangeRate:   (invoice as Record<string, unknown>).exchangeRate as number | undefined ?? 1,
-        items:          invoice.items.map((item) => ({
-          productName:    item.productName,
-          sku:            item.sku,
-          unit:           item.unit,
-          quantity:       item.quantity,
-          unitPrice:      item.sellingPrice,
-          discountAmount: item.discountAmount,
-          taxAmount:      item.taxAmount,
-          lineTotal:      item.lineTotal,
-          hsnCode:        (item as Record<string, unknown>).hsnCode as string ?? '',
-        })),
-      },
-      {
-        name:           settings?.businessName    ?? '',
-        address:        settings?.businessAddress  ?? '',
-        phone:          settings?.businessPhone    ?? '',
-        email:          settings?.businessEmail    ?? '',
-        taxId:          settings?.businessTaxId    ?? '',
-        udyamNumber:    (settings as Record<string, unknown>)?.udyamNumber as string | undefined || undefined,
-        currencySymbol: settings?.currencySymbol   ?? 'Rs.',
-        invoiceTerms:   settings?.invoiceTerms     ?? '',
-        logo:           (settings as { businessLogoBase64?: string })?.businessLogoBase64 ?? undefined,
-        bankName:           (settings as Record<string, unknown>)?.bankName          as string | undefined || undefined,
-        bankAccountNumber:  (settings as Record<string, unknown>)?.bankAccountNumber as string | undefined || undefined,
-        bankIfscCode:       (settings as Record<string, unknown>)?.bankIfscCode      as string | undefined || undefined,
-        bankBranch:         (settings as Record<string, unknown>)?.bankBranch        as string | undefined || undefined,
-        invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
-        invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
-        invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
-      },
-      size,
-    )
+    generateInvoicePdf(invoicePdfData(invoice, customer), invoiceBusinessInfo(), size)
   }
 
   const handleThermalPrint = () => {
@@ -161,15 +162,35 @@ export default function SaleDetail() {
     }
   }
 
-  const handleShareWhatsApp = (inv: NonNullable<typeof invoice>, cust: { phone?: string | null; name?: string | null } | undefined) => {
+  const handleShareWhatsApp = async (inv: NonNullable<typeof invoice>, cust: { phone?: string | null; name?: string | null; address?: string | null; taxId?: string | null } | undefined) => {
     const phone   = cust?.phone ?? ''
     const bal = Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid)
-    const currSym = settings?.currencySymbol ?? 'Rs.'
+    const currSym = settings?.currencySymbol ?? '₹'
     const status  = bal <= 0 ? 'fully paid' : inv.amountPaid > 0 ? `partial (balance ${currSym} ${(bal / 100).toFixed(2)})` : 'unpaid'
     const biz     = settings?.businessName ? `\n${settings.businessName}` : ''
     const total   = (inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount) / 100
     const msg     = `Dear ${cust?.name ?? 'Customer'},\n\nYour invoice *${inv.invoiceNo}* dated ${fmtDate(inv.invoiceDate)} for *${currSym} ${total.toFixed(2)}* is *${status}*.\n\nThank you for your business!${biz}`
-    window.api?.shareWhatsApp(phone, msg)
+    const s = settings as Record<string, unknown> | undefined
+    const mode = s?.whatsappMode as string | undefined
+    const phoneNumberId = s?.whatsappPhoneNumberId as string | undefined || ''
+    const accessToken = s?.whatsappAccessToken as string | undefined || ''
+    if (mode === 'cloud_api' && phoneNumberId && accessToken && window.api?.sendWhatsAppDocument) {
+      const pdfBase64 = generateInvoicePdf(invoicePdfData(inv, cust), invoiceBusinessInfo(), 'a4', 'datauristring') as string
+      const result = await window.api.sendWhatsAppDocument({
+        phoneNumberId,
+        accessToken,
+        to: phone,
+        filename: `${inv.invoiceNo}.pdf`,
+        caption: msg,
+        pdfBase64,
+      })
+      if (result.ok) {
+        addToast({ type: 'success', title: 'WhatsApp sent', message: `Invoice PDF sent to ${phone}` })
+        return
+      }
+      addToast({ type: 'error', title: 'WhatsApp API failed', message: result.error ?? 'Opening manual WhatsApp instead.' })
+    }
+    await window.api?.shareWhatsApp(phone, msg)
   }
 
   const handleSendSmsReminder = async (inv: NonNullable<typeof invoice>, cust: { phone?: string | null; name?: string | null } | undefined) => {
@@ -186,7 +207,7 @@ export default function SaleDetail() {
     }
     const phone    = cust?.phone ?? ''
     const bal      = Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid)
-    const currSym  = settings?.currencySymbol ?? 'Rs.'
+    const currSym  = settings?.currencySymbol ?? '₹'
     const totalPaisa = inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount
     const status   = bal <= 0 ? 'paid' : inv.amountPaid > 0 ? 'partially paid' : 'unpaid'
     const msg      = tpl
@@ -248,7 +269,7 @@ export default function SaleDetail() {
   // show the correct post-discount amount instead of the formerly-stored pre-discount value.
   const derivedTotal   = invoice.items.reduce((s, i) => s + i.lineTotal, 0) - invoice.discountAmount
   const balance        = Math.max(0, derivedTotal - invoice.amountPaid)
-  const currSym        = settings?.currencySymbol ?? 'Rs.'
+  const currSym        = settings?.currencySymbol ?? '₹'
   const bizLogo        = (settings as { businessLogoBase64?: string })?.businessLogoBase64
   const customer       = customers?.rows.find((c) => c.id === invoice.customerId)
   const payStatus      = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
@@ -423,9 +444,9 @@ export default function SaleDetail() {
                       <p className="text-xs text-slate-500">{item.sku}</p>
                     </td>
                     <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{item.quantity} {item.unit}</td>
-                    <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{formatCurrency(item.sellingPrice, 'Rs.')}</td>
-                    <td className="px-4 py-3 text-right text-slate-400 tabular-nums">{item.discountAmount > 0 ? formatCurrency(item.discountAmount, 'Rs.') : '—'}</td>
-                    <td className="px-4 py-3 text-right font-medium text-white tabular-nums">{formatCurrency(item.lineTotal, 'Rs.')}</td>
+                    <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{formatCurrency(item.sellingPrice, '₹')}</td>
+                    <td className="px-4 py-3 text-right text-slate-400 tabular-nums">{item.discountAmount > 0 ? formatCurrency(item.discountAmount, '₹') : '—'}</td>
+                    <td className="px-4 py-3 text-right font-medium text-white tabular-nums">{formatCurrency(item.lineTotal, '₹')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -433,24 +454,24 @@ export default function SaleDetail() {
                 {invoice.discountAmount > 0 && (
                   <tr>
                     <td colSpan={4} className="px-4 py-2 text-right text-slate-400 text-xs">Discount</td>
-                    <td className="px-4 py-2 text-right text-rose-400 tabular-nums">−{formatCurrency(invoice.discountAmount, 'Rs.')}</td>
+                    <td className="px-4 py-2 text-right text-rose-400 tabular-nums">−{formatCurrency(invoice.discountAmount, '₹')}</td>
                   </tr>
                 )}
                 {invoice.taxAmount > 0 && (
                   <>
                     <tr>
                       <td colSpan={4} className="px-4 py-2 text-right text-slate-400 text-xs">CGST</td>
-                      <td className="px-4 py-2 text-right text-slate-300 tabular-nums">{formatCurrency(Math.floor(invoice.taxAmount / 2), 'Rs.')}</td>
+                      <td className="px-4 py-2 text-right text-slate-300 tabular-nums">{formatCurrency(Math.floor(invoice.taxAmount / 2), '₹')}</td>
                     </tr>
                     <tr>
                       <td colSpan={4} className="px-4 py-2 text-right text-slate-400 text-xs">SGST</td>
-                      <td className="px-4 py-2 text-right text-slate-300 tabular-nums">{formatCurrency(invoice.taxAmount - Math.floor(invoice.taxAmount / 2), 'Rs.')}</td>
+                      <td className="px-4 py-2 text-right text-slate-300 tabular-nums">{formatCurrency(invoice.taxAmount - Math.floor(invoice.taxAmount / 2), '₹')}</td>
                     </tr>
                   </>
                 )}
                 <tr>
                   <td colSpan={4} className="px-4 py-3 text-right font-semibold text-slate-300">Grand Total</td>
-                  <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(derivedTotal, 'Rs.')}</td>
+                  <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(derivedTotal, '₹')}</td>
                 </tr>
               </tfoot>
             </table>
@@ -475,6 +496,31 @@ export default function SaleDetail() {
               {customer.address && <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{customer.address}</p>}
             </div>
           )}
+          {/* Activity timeline */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="flex items-center gap-2 mb-4">
+              <Clock3 size={15} className="text-indigo-400" />
+              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Activity Timeline</h3>
+            </div>
+            {timeline.length === 0 ? (
+              <p className="text-slate-500 text-xs py-2">No timeline activity yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {timeline.slice(0, 8).map((item) => (
+                  <div key={item.id} className="flex gap-3">
+                    <span className={`mt-1 h-2 w-2 rounded-full shrink-0 ${item.type === 'payment' ? 'bg-emerald-400' : item.type === 'return' ? 'bg-amber-400' : 'bg-slate-400'}`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm text-slate-200 truncate">{item.title}</p>
+                        {item.amount !== undefined && <span className="text-xs tabular-nums text-slate-400 shrink-0">{formatCurrency(item.amount, currSym)}</span>}
+                      </div>
+                      <p className="text-xs text-slate-500">{fmtDate(item.createdAt)}{item.user ? ` · ${item.user}` : ''}{item.description ? ` · ${item.description}` : ''}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           {/* Payment history */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
@@ -742,8 +788,6 @@ export default function SaleDetail() {
             const cgst = Math.floor(invoice.taxAmount / 2)
             const sgst = invoice.taxAmount - cgst
             const taxableSubtotal = invoice.subtotal - invoice.discountAmount
-            const gstRate = (invoice as Record<string, unknown>).taxRate ? Number((invoice as Record<string, unknown>).taxRate) / 100 : 0
-            const halfRate = gstRate / 2
             return (
               <div className="pi-summary-grid">
                 <div className="pi-summary-left">
@@ -764,11 +808,11 @@ export default function SaleDetail() {
                     <span>{formatCurrency(taxableSubtotal, currSym)}</span>
                   </div>
                   <div className="pi-tax-row">
-                    <span>Add: CGST{halfRate > 0 ? ` @ ${halfRate.toFixed(2)}%` : ' @ 0%'}</span>
+                    <span>Add: CGST</span>
                     <span>{formatCurrency(cgst, currSym)}</span>
                   </div>
                   <div className="pi-tax-row">
-                    <span>Add: SGST{halfRate > 0 ? ` @ ${halfRate.toFixed(2)}%` : ' @ 0%'}</span>
+                    <span>Add: SGST</span>
                     <span>{formatCurrency(sgst, currSym)}</span>
                   </div>
                   <div className="pi-grand-row">

@@ -27,7 +27,7 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
     <div className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs shadow-xl">
       <p className="text-slate-400 mb-1">{label}</p>
       {payload.map((p) => (
-        <p key={p.name} style={{ color: p.color }}>{p.name}: {formatCurrency(p.value, 'Rs.')}</p>
+        <p key={p.name} style={{ color: p.color }}>{p.name}: {formatCurrency(p.value, '₹')}</p>
       ))}
     </div>
   )
@@ -109,7 +109,7 @@ export default function Analytics() {
                   <div key={r.customerId ?? i}>
                     <div className="flex items-center justify-between text-xs mb-1">
                       <span className="text-white font-medium truncate max-w-[55%]">{r.customerName}</span>
-                      <span className="text-slate-400 tabular-nums">{formatCurrency(r.totalRevenue, 'Rs.')} ({pct.toFixed(1)}%)</span>
+                      <span className="text-slate-400 tabular-nums">{formatCurrency(r.totalRevenue, '₹')} ({pct.toFixed(1)}%)</span>
                     </div>
                     <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                       <div className="h-full rounded-full bg-indigo-500" style={{ width: `${pct}%` }} />
@@ -123,7 +123,7 @@ export default function Analytics() {
               <KpiCard
                 label="Top Customer"
                 value={topCustomers?.[0]?.customerName ?? '—'}
-                sub={topCustomers?.[0] ? `${formatCurrency(topCustomers[0].totalRevenue, 'Rs.')} — ${topCustomers[0].invoiceCount} invoices` : undefined}
+                sub={topCustomers?.[0] ? `${formatCurrency(topCustomers[0].totalRevenue, '₹')} — ${topCustomers[0].invoiceCount} invoices` : undefined}
               />
             </div>
           </div>
@@ -176,8 +176,8 @@ export default function Analytics() {
                     {(margins ?? []).map((r) => (
                       <tr key={r.categoryName}>
                         <td className="py-2 text-white">{r.categoryName}</td>
-                        <td className="py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.revenue, 'Rs.')}</td>
-                        <td className={`py-2 text-right tabular-nums font-medium ${r.grossProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatCurrency(r.grossProfit, 'Rs.')}</td>
+                        <td className="py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.revenue, '₹')}</td>
+                        <td className={`py-2 text-right tabular-nums font-medium ${r.grossProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatCurrency(r.grossProfit, '₹')}</td>
                         <td className={`py-2 text-right tabular-nums font-bold ${r.marginPct >= 20 ? 'text-emerald-400' : r.marginPct >= 0 ? 'text-amber-400' : 'text-red-400'}`}>{r.marginPct}%</td>
                       </tr>
                     ))}
@@ -209,7 +209,7 @@ export default function Analytics() {
                     <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(v: number) => formatCurrency(v, 'Rs.')} />
+                <Tooltip formatter={(v: number) => formatCurrency(v, '₹')} />
                 <Legend wrapperStyle={{ fontSize: 12, color: '#94a3b8' }} />
               </PieChart>
             </ResponsiveContainer>
@@ -220,7 +220,7 @@ export default function Analytics() {
                     <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
                     <span className="text-slate-300 capitalize">{topMethodLabel(r.method ?? 'cash')}</span>
                   </div>
-                  <span className="text-white tabular-nums font-medium">{formatCurrency(r.total, 'Rs.')}</span>
+                  <span className="text-white tabular-nums font-medium">{formatCurrency(r.total, '₹')}</span>
                 </div>
               ))}
               {(payMethods ?? []).length === 0 && <p className="text-sm text-slate-500">No data for this period</p>}

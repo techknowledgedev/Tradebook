@@ -177,7 +177,7 @@ export default function Customers() {
                 <td className="px-4 py-3 text-slate-300">{row.phone || '—'}</td>
                 <td className="px-4 py-3 text-slate-300">{row.city || '—'}</td>
                 <td className="px-4 py-3 text-center"><Badge label={row.customerType ?? 'retail'} variant={typeVariant(row.customerType)} /></td>
-                <td className={`px-4 py-3 text-right tabular-nums font-medium ${(row.balance ?? 0) > 0 ? 'text-red-400' : 'text-slate-300'}`}>{formatCurrency(row.balance ?? 0, 'Rs.')}</td>
+                <td className={`px-4 py-3 text-right tabular-nums font-medium ${(row.balance ?? 0) > 0 ? 'text-red-400' : 'text-slate-300'}`}>{formatCurrency(row.balance ?? 0, '₹')}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
                     <button onClick={() => navigate(`/customers/${row.id}/ledger`)} className="p-1.5 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors" title="Ledger" aria-label={`Open ledger for ${row.name}`}><BookOpen size={14} /></button>

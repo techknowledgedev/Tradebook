@@ -216,7 +216,7 @@ export default function POS() {
                   </div>
                   <p className="text-sm font-medium text-white truncate">{p.name}</p>
                   <p className="text-xs text-slate-500 truncate">{p.sku}</p>
-                  <p className="text-sm font-bold text-indigo-400 mt-1 tabular-nums">{formatCurrency(p.sellingPrice, 'Rs.')}</p>
+                  <p className="text-sm font-bold text-indigo-400 mt-1 tabular-nums">{formatCurrency(p.sellingPrice, '₹')}</p>
                   {outOfStock && <p className="text-xs text-red-400 mt-1">Out of stock</p>}
                   {!outOfStock && <p className="text-xs text-slate-500 mt-1">{p.quantity} {p.unit} in stock</p>}
                 </button>
@@ -250,7 +250,7 @@ export default function POS() {
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="min-w-0">
                     <p className="text-sm text-white truncate">{item.productName}</p>
-                    <p className="text-xs text-slate-400">{formatCurrency(item.sellingPrice, 'Rs.')} each</p>
+                    <p className="text-xs text-slate-400">{formatCurrency(item.sellingPrice, '₹')} each</p>
                   </div>
                   <button onClick={() => removeFromCart(item.productId)} className="text-slate-500 hover:text-red-400 flex-shrink-0 transition-colors">
                     <X size={14} />
@@ -262,7 +262,7 @@ export default function POS() {
                     <span className="text-sm font-medium text-white w-6 text-center tabular-nums">{item.quantity}</span>
                     <button onClick={() => updateQty(item.productId, +1)} className="w-6 h-6 rounded bg-slate-700 hover:bg-slate-600 flex items-center justify-center text-white transition-colors"><Plus size={12} /></button>
                   </div>
-                  <span className="text-sm font-bold text-white tabular-nums">{formatCurrency((item.sellingPrice - item.discount) * item.quantity, 'Rs.')}</span>
+                  <span className="text-sm font-bold text-white tabular-nums">{formatCurrency((item.sellingPrice - item.discount) * item.quantity, '₹')}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Percent size={10} className="text-slate-500 flex-shrink-0" />
@@ -286,24 +286,24 @@ export default function POS() {
           {cartDiscount > 0 && (
             <div className="flex justify-between text-sm">
               <span className="text-slate-400">Subtotal</span>
-              <span className="text-slate-300 tabular-nums">{formatCurrency(cartSubtotal, 'Rs.')}</span>
+              <span className="text-slate-300 tabular-nums">{formatCurrency(cartSubtotal, '₹')}</span>
             </div>
           )}
           {cartDiscount > 0 && (
             <div className="flex justify-between text-sm">
               <span className="text-slate-400">Discount</span>
-              <span className="text-red-400 tabular-nums">−{formatCurrency(cartDiscount, 'Rs.')}</span>
+              <span className="text-red-400 tabular-nums">−{formatCurrency(cartDiscount, '₹')}</span>
             </div>
           )}
           {cartTax > 0 && (
             <div className="flex justify-between text-sm">
               <span className="text-slate-400">Tax</span>
-              <span className="text-slate-300 tabular-nums">{formatCurrency(cartTax, 'Rs.')}</span>
+              <span className="text-slate-300 tabular-nums">{formatCurrency(cartTax, '₹')}</span>
             </div>
           )}
           <div className="flex justify-between text-lg font-bold">
             <span className="text-slate-300">Total</span>
-            <span className="text-white tabular-nums">{formatCurrency(cartTotal, 'Rs.')}</span>
+            <span className="text-white tabular-nums">{formatCurrency(cartTotal, '₹')}</span>
           </div>
 
           {showCheckout ? (
@@ -320,7 +320,7 @@ export default function POS() {
               {cashAmount > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-400">Change</span>
-                  <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(change, 'Rs.')}</span>
+                  <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(change, '₹')}</span>
                 </div>
               )}
               <div className="flex gap-2">
@@ -376,8 +376,8 @@ export default function POS() {
                 <tr key={c.productId}>
                   <td className="py-1.5 text-slate-300">{c.productName}</td>
                   <td className="py-1.5 text-center text-slate-300">{c.quantity}</td>
-                  <td className="py-1.5 text-right text-slate-300 tabular-nums">{formatCurrency(c.sellingPrice - c.discount, 'Rs.')}</td>
-                  <td className="py-1.5 text-right text-white tabular-nums">{formatCurrency((c.sellingPrice - c.discount) * c.quantity, 'Rs.')}</td>
+                  <td className="py-1.5 text-right text-slate-300 tabular-nums">{formatCurrency(c.sellingPrice - c.discount, '₹')}</td>
+                  <td className="py-1.5 text-right text-white tabular-nums">{formatCurrency((c.sellingPrice - c.discount) * c.quantity, '₹')}</td>
                 </tr>
               ))}
             </tbody>
@@ -386,27 +386,27 @@ export default function POS() {
             {cartDiscount > 0 && (
               <div className="flex justify-between">
                 <span className="text-slate-400">Discount</span>
-                <span className="text-red-400 tabular-nums">−{formatCurrency(cartDiscount, 'Rs.')}</span>
+                <span className="text-red-400 tabular-nums">−{formatCurrency(cartDiscount, '₹')}</span>
               </div>
             )}
             {cartTax > 0 && (
               <div className="flex justify-between">
                 <span className="text-slate-400">Tax</span>
-                <span className="text-slate-300 tabular-nums">{formatCurrency(cartTax, 'Rs.')}</span>
+                <span className="text-slate-300 tabular-nums">{formatCurrency(cartTax, '₹')}</span>
               </div>
             )}
             <div className="flex justify-between font-bold">
               <span className="text-slate-300">Total</span>
-              <span className="text-white tabular-nums">{formatCurrency(cartTotal, 'Rs.')}</span>
+              <span className="text-white tabular-nums">{formatCurrency(cartTotal, '₹')}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Cash</span>
-              <span className="text-slate-300 tabular-nums">{formatCurrency(cashAmount, 'Rs.')}</span>
+              <span className="text-slate-300 tabular-nums">{formatCurrency(cashAmount, '₹')}</span>
             </div>
             {change > 0 && (
               <div className="flex justify-between">
                 <span className="text-slate-400">Change</span>
-                <span className="text-emerald-400 tabular-nums">{formatCurrency(change, 'Rs.')}</span>
+                <span className="text-emerald-400 tabular-nums">{formatCurrency(change, '₹')}</span>
               </div>
             )}
           </div>
@@ -466,8 +466,8 @@ export default function POS() {
               <tr key={c.productId}>
                 <td className="th-item-name">{c.productName}</td>
                 <td className="th-td-right">{c.quantity}</td>
-                <td className="th-td-right">{formatCurrency(c.sellingPrice - c.discount, 'Rs.')}</td>
-                <td className="th-td-right">{formatCurrency((c.sellingPrice - c.discount) * c.quantity, 'Rs.')}</td>
+                <td className="th-td-right">{formatCurrency(c.sellingPrice - c.discount, '₹')}</td>
+                <td className="th-td-right">{formatCurrency((c.sellingPrice - c.discount) * c.quantity, '₹')}</td>
               </tr>
             ))}
           </tbody>
@@ -476,14 +476,14 @@ export default function POS() {
 
         <div className="th-totals">
           {cartDiscount > 0 && (
-            <div className="th-total-row"><span>Discount</span><span className="th-total-val">- {formatCurrency(cartDiscount, 'Rs.')}</span></div>
+            <div className="th-total-row"><span>Discount</span><span className="th-total-val">- {formatCurrency(cartDiscount, '₹')}</span></div>
           )}
           {cartTax > 0 && (
-            <div className="th-total-row"><span>Tax</span><span className="th-total-val">{formatCurrency(cartTax, 'Rs.')}</span></div>
+            <div className="th-total-row"><span>Tax</span><span className="th-total-val">{formatCurrency(cartTax, '₹')}</span></div>
           )}
-          <div className="th-total-row th-grand"><span>GRAND TOTAL</span><span className="th-total-val">{formatCurrency(cartTotal, 'Rs.')}</span></div>
-          <div className="th-total-row"><span>Cash Received</span><span className="th-total-val">{formatCurrency(cashAmount, 'Rs.')}</span></div>
-          {change > 0 && <div className="th-total-row"><span>Change</span><span className="th-total-val">{formatCurrency(change, 'Rs.')}</span></div>}
+          <div className="th-total-row th-grand"><span>GRAND TOTAL</span><span className="th-total-val">{formatCurrency(cartTotal, '₹')}</span></div>
+          <div className="th-total-row"><span>Cash Received</span><span className="th-total-val">{formatCurrency(cashAmount, '₹')}</span></div>
+          {change > 0 && <div className="th-total-row"><span>Change</span><span className="th-total-val">{formatCurrency(change, '₹')}</span></div>}
         </div>
         <hr className="th-divider" />
 

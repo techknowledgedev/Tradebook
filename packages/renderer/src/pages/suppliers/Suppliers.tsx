@@ -144,7 +144,7 @@ export default function Suppliers() {
                 <td className="px-4 py-3 text-slate-300">{row.phone || '—'}</td>
                 <td className="px-4 py-3 text-slate-300">{row.city || '—'}</td>
                 <td className="px-4 py-3 text-right tabular-nums">
-                  <span className={row.balance > 0 ? 'text-red-400' : 'text-slate-300'}>{formatCurrency(row.balance, 'Rs.')}</span>
+                  <span className={row.balance > 0 ? 'text-red-400' : 'text-slate-300'}>{formatCurrency(row.balance, '₹')}</span>
                 </td>
                 <td className="px-4 py-3 text-center"><Badge label={row.isActive ? 'Active' : 'Inactive'} variant={row.isActive ? 'green' : 'gray'} /></td>
                 <td className="px-4 py-3">

@@ -174,11 +174,11 @@ export default function SaleReturn() {
                       />
                     </td>
                     <td className="px-4 py-3 text-right text-slate-300 text-xs tabular-nums">
-                      {formatCurrency(parseAmount(field.unitPrice) , 'Rs.')}
+                      {formatCurrency(parseAmount(field.unitPrice) , '₹')}
                     </td>
                     <td className="px-4 py-3 text-right font-medium tabular-nums">
                       <span className={lineTotal > 0 ? 'text-amber-400' : 'text-slate-600'}>
-                        {formatCurrency(lineTotal, 'Rs.')}
+                        {formatCurrency(lineTotal, '₹')}
                       </span>
                     </td>
                   </tr>
@@ -191,7 +191,7 @@ export default function SaleReturn() {
                   Total Return Amount
                 </td>
                 <td className="px-4 py-3 text-right font-bold text-amber-400 tabular-nums">
-                  {formatCurrency(Math.round(totalReturn), 'Rs.')}
+                  {formatCurrency(Math.round(totalReturn), '₹')}
                 </td>
               </tr>
             </tfoot>

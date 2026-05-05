@@ -83,7 +83,7 @@ describe('Expenses Page (Phase 4.12)', () => {
     } as any)
 
     renderExpenses()
-    // Total: 50000 + 10000 = 60000 => Rs. 600.00
+    // Total: 50000 + 10000 = 60000 => ₹ 600.00
     expect(screen.getByText(/Total: Rs\. 600\.00/)).toBeInTheDocument()
   })
 

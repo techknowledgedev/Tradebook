@@ -28,7 +28,7 @@ export default function Dashboard() {
   const kpis = [
     {
       label:  'Revenue (Period)',
-      value:  data ? formatCurrency(data.totalRevenue, 'Rs.') : '—',
+      value:  data ? formatCurrency(data.totalRevenue, '₹') : '—',
       icon:   TrendingUp,
       color:  'text-emerald-400',
       bg:     'bg-emerald-500/10',
@@ -36,7 +36,7 @@ export default function Dashboard() {
     },
     {
       label:  'Gross Profit',
-      value:  data ? formatCurrency(data.grossProfit, 'Rs.') : '—',
+      value:  data ? formatCurrency(data.grossProfit, '₹') : '—',
       icon:   data && data.grossProfit < 0 ? TrendingDown : TrendingUp,
       color:  data && data.grossProfit < 0 ? 'text-red-400' : 'text-teal-400',
       bg:     data && data.grossProfit < 0 ? 'bg-red-500/10'  : 'bg-teal-500/10',
@@ -44,7 +44,7 @@ export default function Dashboard() {
     },
     {
       label:  'Net Profit',
-      value:  data ? formatCurrency(data.netProfit, 'Rs.') : '—',
+      value:  data ? formatCurrency(data.netProfit, '₹') : '—',
       icon:   data && data.netProfit < 0 ? TrendingDown : TrendingUp,
       color:  data && data.netProfit < 0 ? 'text-red-400' : 'text-indigo-400',
       bg:     data && data.netProfit < 0 ? 'bg-red-500/10' : 'bg-indigo-500/10',
@@ -52,7 +52,7 @@ export default function Dashboard() {
     },
     {
       label:  'Purchases (Period)',
-      value:  data ? formatCurrency(data.totalPurchases, 'Rs.') : '—',
+      value:  data ? formatCurrency(data.totalPurchases, '₹') : '—',
       icon:   ShoppingCart,
       color:  'text-blue-400',
       bg:     'bg-blue-500/10',
@@ -60,7 +60,7 @@ export default function Dashboard() {
     },
     {
       label:  'Expenses (Period)',
-      value:  data ? formatCurrency(data.totalExpenses, 'Rs.') : '—',
+      value:  data ? formatCurrency(data.totalExpenses, '₹') : '—',
       icon:   Wallet,
       color:  'text-orange-400',
       bg:     'bg-orange-500/10',
@@ -76,7 +76,7 @@ export default function Dashboard() {
     },
     {
       label:  'Avg. Order Value',
-      value:  data ? formatCurrency(data.averageOrder, 'Rs.') : '—',
+      value:  data ? formatCurrency(data.averageOrder, '₹') : '—',
       icon:   BarChart2,
       color:  'text-pink-400',
       bg:     'bg-pink-500/10',
@@ -180,7 +180,7 @@ export default function Dashboard() {
                   <YAxis tickFormatter={(v) => fmtCompact(v)} tick={{ fontSize: 10, fill: '#64748b' }} width={55} />
                   <Tooltip
                     contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 12 }}
-                    formatter={(v: number) => [formatCurrency(v, 'Rs.'), 'Revenue']}
+                    formatter={(v: number) => [formatCurrency(v, '₹'), 'Revenue']}
                   />
                   <Area type="monotone" dataKey="Revenue" stroke="#6366f1" strokeWidth={2} fill="url(#revGrad)" />
                 </AreaChart>
@@ -202,7 +202,7 @@ export default function Dashboard() {
                   <YAxis type="category" dataKey="name" tick={{ fontSize: 9, fill: '#94a3b8' }} width={80} />
                   <Tooltip
                     contentStyle={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, fontSize: 11 }}
-                    formatter={(v: number) => [formatCurrency(v, 'Rs.'), 'Revenue']}
+                    formatter={(v: number) => [formatCurrency(v, '₹'), 'Revenue']}
                   />
                   <Bar dataKey="revenue" fill="#6366f1" radius={[0, 4, 4, 0]} />
                 </BarChart>

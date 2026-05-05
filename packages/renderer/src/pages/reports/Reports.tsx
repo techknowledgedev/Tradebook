@@ -18,7 +18,7 @@ import { generateReportPdf } from '@/utils/pdfExport'
 type Tab = 'overview' | 'pl' | 'sales' | 'purchases' | 'aging' | 'inventory' | 'tax' | 'expenses' | 'cash' | 'balance' | 'gst-filing'
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'overview',    label: 'Overview'       },
+  { id: 'overview',    label: 'Analytics'      },
   { id: 'pl',          label: 'P & L'          },
   { id: 'sales',       label: 'Sales'          },
   { id: 'purchases',   label: 'Purchases'      },
@@ -47,7 +47,7 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
     <div className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs shadow-xl">
       <p className="text-slate-400 mb-1">{label}</p>
       {payload.map((p) => (
-        <p key={p.name} style={{ color: p.color }}>{p.name}: {formatCurrency(p.value, 'Rs.')}</p>
+        <p key={p.name} style={{ color: p.color }}>{p.name}: {formatCurrency(p.value, '₹')}</p>
       ))}
     </div>
   )
@@ -69,10 +69,10 @@ function OverviewTab() {
     <div className="space-y-6">
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <KpiCard label="Sales This Month"    value={formatCurrency(dash?.totalRevenue ?? 0, 'Rs.')} sub={`${dash?.invoiceCount ?? 0} invoices`} />
-        <KpiCard label="Purchases This Month" value={formatCurrency(dash?.totalPurchases ?? 0, 'Rs.')} />
-        <KpiCard label="Expenses This Month" value={formatCurrency(dash?.totalExpenses ?? 0, 'Rs.')} />
-        <KpiCard label="Net Profit (est.)"   value={formatCurrency(dash?.netProfit ?? 0, 'Rs.')} />
+        <KpiCard label="Sales This Month"    value={formatCurrency(dash?.totalRevenue ?? 0, '₹')} sub={`${dash?.invoiceCount ?? 0} invoices`} />
+        <KpiCard label="Purchases This Month" value={formatCurrency(dash?.totalPurchases ?? 0, '₹')} />
+        <KpiCard label="Expenses This Month" value={formatCurrency(dash?.totalExpenses ?? 0, '₹')} />
+        <KpiCard label="Net Profit (est.)"   value={formatCurrency(dash?.netProfit ?? 0, '₹')} />
       </div>
 
       {/* Sales Trend */}
@@ -89,7 +89,7 @@ function OverviewTab() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748b' }} />
-              <YAxis tickFormatter={(v) => formatCurrency(v, 'Rs.')} tick={{ fontSize: 10, fill: '#64748b' }} width={80} />
+              <YAxis tickFormatter={(v) => formatCurrency(v, '₹')} tick={{ fontSize: 10, fill: '#64748b' }} width={80} />
               <Tooltip content={<CustomTooltip />} />
               <Legend wrapperStyle={{ fontSize: 11, color: '#94a3b8' }} />
               <Area type="monotone" dataKey="Revenue" stroke="#6366f1" fill="url(#cSales)" strokeWidth={2} />
@@ -105,7 +105,7 @@ function OverviewTab() {
           <ResponsiveContainer width="100%" height={200}>
               <BarChart data={(topProds ?? []).map((p) => ({ name: p.productName, Revenue: p.totalRevenue }))} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" horizontal={false} />
-              <XAxis type="number" tickFormatter={(v) => formatCurrency(v, 'Rs.')} tick={{ fontSize: 9, fill: '#64748b' }} />
+              <XAxis type="number" tickFormatter={(v) => formatCurrency(v, '₹')} tick={{ fontSize: 9, fill: '#64748b' }} />
               <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 10, fill: '#94a3b8' }} />
               <Tooltip content={<CustomTooltip />} />
               <Bar dataKey="Revenue" fill="#6366f1" radius={[0, 4, 4, 0]} />
@@ -161,17 +161,17 @@ function SalesTab() {
       invoiceNo: r.invoiceNo,
       date:      r.invoiceDate,
       customer:  customers?.rows.find((c) => c.id === r.customerId)?.name ?? 'Walk-in',
-      total:     formatCurrency(r.total,                  bizSettings?.currencySymbol ?? 'Rs.'),
-      discount:  r.discountAmount > 0 ? formatCurrency(r.discountAmount, bizSettings?.currencySymbol ?? 'Rs.') : '—',
-      paid:      formatCurrency(r.amountPaid,             bizSettings?.currencySymbol ?? 'Rs.'),
-      balance:   formatCurrency(r.total - r.amountPaid,   bizSettings?.currencySymbol ?? 'Rs.'),
+      total:     formatCurrency(r.total,                  bizSettings?.currencySymbol ?? '₹'),
+      discount:  r.discountAmount > 0 ? formatCurrency(r.discountAmount, bizSettings?.currencySymbol ?? '₹') : '—',
+      paid:      formatCurrency(r.amountPaid,             bizSettings?.currencySymbol ?? '₹'),
+      balance:   formatCurrency(r.total - r.amountPaid,   bizSettings?.currencySymbol ?? '₹'),
       status:    r.status,
     })),
     [
-      { label: 'Total Revenue:',    value: formatCurrency(totalRevenue,  bizSettings?.currencySymbol ?? 'Rs.') },
-      { label: 'Total Discounts:',  value: formatCurrency(totalDiscount, bizSettings?.currencySymbol ?? 'Rs.') },
-      { label: 'Total Collected:',  value: formatCurrency(totalPaid,     bizSettings?.currencySymbol ?? 'Rs.') },
-      { label: 'Outstanding Balance:', value: formatCurrency(totalBalance, bizSettings?.currencySymbol ?? 'Rs.') },
+      { label: 'Total Revenue:',    value: formatCurrency(totalRevenue,  bizSettings?.currencySymbol ?? '₹') },
+      { label: 'Total Discounts:',  value: formatCurrency(totalDiscount, bizSettings?.currencySymbol ?? '₹') },
+      { label: 'Total Collected:',  value: formatCurrency(totalPaid,     bizSettings?.currencySymbol ?? '₹') },
+      { label: 'Outstanding Balance:', value: formatCurrency(totalBalance, bizSettings?.currencySymbol ?? '₹') },
     ],
     bizSettings?.businessName,
     (bizSettings as { businessLogoBase64?: string })?.businessLogoBase64,
@@ -183,8 +183,8 @@ function SalesTab() {
         <DateFilter from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
         <div className="ml-auto flex items-center gap-3 flex-wrap">
           <span className="text-sm text-slate-400">
-            Revenue: <span className="text-white font-medium">{formatCurrency(totalRevenue, 'Rs.')}</span>
-            {totalBalance > 0 && <span className="ml-3 text-amber-400">Outstanding: {formatCurrency(totalBalance, 'Rs.')}</span>}
+            Revenue: <span className="text-white font-medium">{formatCurrency(totalRevenue, '₹')}</span>
+            {totalBalance > 0 && <span className="ml-3 text-amber-400">Outstanding: {formatCurrency(totalBalance, '₹')}</span>}
           </span>
           <button onClick={hasFeature(licensePay,'data-export') ? handleCsvExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
             {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
@@ -203,15 +203,15 @@ function SalesTab() {
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center">
           <p className="text-xs text-slate-400 mb-1">Revenue</p>
-          <p className="text-lg font-bold text-white tabular-nums">{formatCurrency(totalRevenue, 'Rs.')}</p>
+          <p className="text-lg font-bold text-white tabular-nums">{formatCurrency(totalRevenue, '₹')}</p>
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center">
           <p className="text-xs text-slate-400 mb-1">Collected</p>
-          <p className="text-lg font-bold text-emerald-400 tabular-nums">{formatCurrency(totalPaid, 'Rs.')}</p>
+          <p className="text-lg font-bold text-emerald-400 tabular-nums">{formatCurrency(totalPaid, '₹')}</p>
         </div>
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center">
           <p className="text-xs text-slate-400 mb-1">Outstanding</p>
-          <p className={`text-lg font-bold tabular-nums ${totalBalance > 0 ? 'text-amber-400' : 'text-slate-400'}`}>{formatCurrency(totalBalance, 'Rs.')}</p>
+          <p className={`text-lg font-bold tabular-nums ${totalBalance > 0 ? 'text-amber-400' : 'text-slate-400'}`}>{formatCurrency(totalBalance, '₹')}</p>
         </div>
       </div>
 
@@ -225,7 +225,7 @@ function SalesTab() {
                 <Pie data={byStatus} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
                   {byStatus.map((_, i) => <Cell key={i} fill={STATUS_COLORS[i % STATUS_COLORS.length]} />)}
                 </Pie>
-                <Tooltip formatter={(v: number) => formatCurrency(v, 'Rs.')} />
+                <Tooltip formatter={(v: number) => formatCurrency(v, '₹')} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -250,9 +250,9 @@ function SalesTab() {
                 <tr key={r.id} className="hover:bg-slate-900/50">
                   <td className="px-3 py-2 font-mono text-indigo-400">{r.invoiceNo}</td>
                   <td className="px-3 py-2 text-slate-300 truncate max-w-[120px]">{customers?.rows.find((c) => c.id === r.customerId)?.name ?? 'Walk-in'}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-white">{formatCurrency(r.total, 'Rs.')}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-white">{formatCurrency(r.total, '₹')}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    <span className={r.total - r.amountPaid > 0 ? 'text-amber-400' : 'text-slate-500'}>{formatCurrency(r.total - r.amountPaid, 'Rs.')}</span>
+                    <span className={r.total - r.amountPaid > 0 ? 'text-amber-400' : 'text-slate-500'}>{formatCurrency(r.total - r.amountPaid, '₹')}</span>
                   </td>
                   <td className="px-3 py-2 text-center"><Badge label={r.status} variant={statusVariant(r.status)} /></td>
                 </tr>
@@ -302,15 +302,15 @@ function PurchasesTab() {
       invoiceNo: r.invoiceNo,
       date:      r.invoiceDate,
       supplier:  suppliers?.rows.find((s) => s.id === r.supplierId)?.name ?? '—',
-      total:     formatCurrency(r.total,                  bizSettings?.currencySymbol ?? 'Rs.'),
-      paid:      formatCurrency(r.amountPaid,             bizSettings?.currencySymbol ?? 'Rs.'),
-      balance:   formatCurrency(r.total - r.amountPaid,   bizSettings?.currencySymbol ?? 'Rs.'),
+      total:     formatCurrency(r.total,                  bizSettings?.currencySymbol ?? '₹'),
+      paid:      formatCurrency(r.amountPaid,             bizSettings?.currencySymbol ?? '₹'),
+      balance:   formatCurrency(r.total - r.amountPaid,   bizSettings?.currencySymbol ?? '₹'),
       status:    r.status,
     })),
     [
-      { label: 'Total Purchases:', value: formatCurrency(totalCost,    bizSettings?.currencySymbol ?? 'Rs.') },
-      { label: 'Total Paid:',      value: formatCurrency(totalPaid,    bizSettings?.currencySymbol ?? 'Rs.') },
-      { label: 'Outstanding:',     value: formatCurrency(totalBalance, bizSettings?.currencySymbol ?? 'Rs.') },
+      { label: 'Total Purchases:', value: formatCurrency(totalCost,    bizSettings?.currencySymbol ?? '₹') },
+      { label: 'Total Paid:',      value: formatCurrency(totalPaid,    bizSettings?.currencySymbol ?? '₹') },
+      { label: 'Outstanding:',     value: formatCurrency(totalBalance, bizSettings?.currencySymbol ?? '₹') },
     ],
     bizSettings?.businessName,
     (bizSettings as { businessLogoBase64?: string })?.businessLogoBase64,
@@ -322,8 +322,8 @@ function PurchasesTab() {
         <DateFilter from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
         <div className="ml-auto flex items-center gap-3">
           <span className="text-sm text-slate-400">
-            Total: <span className="text-white font-medium">{formatCurrency(totalCost, 'Rs.')}</span>
-            {totalBalance > 0 && <span className="ml-3 text-amber-400">Payable: {formatCurrency(totalBalance, 'Rs.')}</span>}
+            Total: <span className="text-white font-medium">{formatCurrency(totalCost, '₹')}</span>
+            {totalBalance > 0 && <span className="ml-3 text-amber-400">Payable: {formatCurrency(totalBalance, '₹')}</span>}
           </span>
           <button onClick={hasFeature(licensePay,'data-export') ? handleCsvExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
             {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
@@ -355,10 +355,10 @@ function PurchasesTab() {
                 <td className="px-4 py-2.5 font-mono text-indigo-400">{r.invoiceNo}</td>
                 <td className="px-4 py-2.5 text-slate-300">{r.invoiceDate}</td>
                 <td className="px-4 py-2.5 text-slate-300">{suppliers?.rows.find((s) => s.id === r.supplierId)?.name ?? '—'}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-white font-medium">{formatCurrency(r.total, 'Rs.')}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(r.amountPaid, 'Rs.')}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums text-white font-medium">{formatCurrency(r.total, '₹')}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(r.amountPaid, '₹')}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">
-                  <span className={r.total - r.amountPaid > 0 ? 'text-amber-400' : 'text-slate-500'}>{formatCurrency(r.total - r.amountPaid, 'Rs.')}</span>
+                  <span className={r.total - r.amountPaid > 0 ? 'text-amber-400' : 'text-slate-500'}>{formatCurrency(r.total - r.amountPaid, '₹')}</span>
                 </td>
                 <td className="px-4 py-2.5 text-center"><Badge label={r.status} variant={statusVariant(r.status)} /></td>
               </tr>
@@ -382,7 +382,7 @@ function ExpensesTab() {
 
   const byCategory = cats.map((c) => ({ name: c.name, amount: rows.filter((r) => r.categoryId === c.id).reduce((s, r) => s + r.amount, 0) })).filter((x) => x.amount > 0)
   const total = rows.reduce((s, r) => s + r.amount, 0)
-  const sym   = bizSettings?.currencySymbol ?? 'Rs.'
+  const sym   = bizSettings?.currencySymbol ?? '₹'
   const COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f97316', '#eab308', '#22c55e', '#06b6d4']
 
   const handleExport = () => downloadCsv(rows.map((r) => ({ date: r.paidAt, description: r.description, category: cats.find((c) => c.id === r.categoryId)?.name ?? '', amount: r.amount / 100, method: r.method })), `expenses-${dateFrom}-${dateTo}`)
@@ -414,7 +414,7 @@ function ExpensesTab() {
       <div className="flex gap-3 items-center flex-wrap">
         <DateFilter from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
         <div className="ml-auto flex items-center gap-3">
-          <span className="text-sm text-slate-400">Total: <span className="text-white font-medium">{formatCurrency(total, 'Rs.')}</span></span>
+          <span className="text-sm text-slate-400">Total: <span className="text-white font-medium">{formatCurrency(total, '₹')}</span></span>
           <button onClick={hasFeature(licensePay,'data-export') ? handleExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
             {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
@@ -431,7 +431,7 @@ function ExpensesTab() {
               <BarChart data={byCategory}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748b' }} />
-                <YAxis tickFormatter={(v) => formatCurrency(v, 'Rs.')} tick={{ fontSize: 10, fill: '#64748b' }} width={80} />
+                <YAxis tickFormatter={(v) => formatCurrency(v, '₹')} tick={{ fontSize: 10, fill: '#64748b' }} width={80} />
                 <Tooltip content={<CustomTooltip />} />
                 <Bar dataKey="amount" name="Amount" fill="#ec4899" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -444,7 +444,7 @@ function ExpensesTab() {
                 <Pie data={byCategory} dataKey="amount" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
                   {byCategory.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie>
-                <Tooltip formatter={(v: number) => formatCurrency(v, 'Rs.')} />
+                <Tooltip formatter={(v: number) => formatCurrency(v, '₹')} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -469,7 +469,7 @@ function ExpensesTab() {
                 <td className="px-4 py-2.5 text-white">{r.description}</td>
                 <td className="px-4 py-2.5 text-slate-400">{cats.find((c) => c.id === r.categoryId)?.name ?? '—'}</td>
                 <td className="px-4 py-2.5 text-slate-400 capitalize">{r.method.replace(/_/g, ' ')}</td>
-                <td className="px-4 py-2.5 text-right font-medium text-white tabular-nums">{formatCurrency(r.amount, 'Rs.')}</td>
+                <td className="px-4 py-2.5 text-right font-medium text-white tabular-nums">{formatCurrency(r.amount, '₹')}</td>
               </tr>
             ))}
           </tbody>
@@ -496,7 +496,7 @@ function PLTab() {
     { label: 'Net Profit',         value: data.netProfit,      bold: true, separator: true, color: data.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400' },
   ] : []
 
-  const sym = bizSettings?.currencySymbol ?? 'Rs.'
+  const sym = bizSettings?.currencySymbol ?? '₹'
 
   const handlePdfExport = () => {
     if (!data) return
@@ -553,12 +553,12 @@ function PLTab() {
               {rows.map((r) => (
                 <div key={r.label} className={`flex items-center justify-between px-5 py-3 ${r.separator ? 'bg-slate-800/40' : ''}`}>
                   <span className={`text-sm ${r.bold ? 'font-semibold text-white' : 'text-slate-400'}`}>{r.label}</span>
-                  <span className={`text-sm font-medium tabular-nums ${r.color ?? 'text-white'}`}>{formatCurrency(Math.abs(r.value), 'Rs.')}{r.value < 0 ? ' (dr)' : ''}</span>
+                  <span className={`text-sm font-medium tabular-nums ${r.color ?? 'text-white'}`}>{formatCurrency(Math.abs(r.value), '₹')}{r.value < 0 ? ' (dr)' : ''}</span>
                 </div>
               ))}
               <div className="flex items-center justify-between px-5 py-3">
                 <span className="text-xs text-slate-500">Tax Collected</span>
-                <span className="text-xs text-slate-500 tabular-nums">{formatCurrency(data.taxCollected, 'Rs.')}</span>
+                <span className="text-xs text-slate-500 tabular-nums">{formatCurrency(data.taxCollected, '₹')}</span>
               </div>
               {data.revenue > 0 && (
                 <div className="flex items-center justify-between px-5 py-3 bg-slate-800/20">
@@ -579,7 +579,7 @@ function PLTab() {
                 <BarChart data={data.monthlyBreakdown.map((r) => ({ month: r.month, Revenue: r.revenue }))}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#64748b' }} />
-                  <YAxis tickFormatter={(v) => formatCurrency(v, 'Rs.')} tick={{ fontSize: 10, fill: '#64748b' }} width={80} />
+                  <YAxis tickFormatter={(v) => formatCurrency(v, '₹')} tick={{ fontSize: 10, fill: '#64748b' }} width={80} />
                   <Tooltip content={<CustomTooltip />} />
                   <Bar dataKey="Revenue" fill="#6366f1" radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -642,7 +642,7 @@ function AgingTab() {
         {summary.map((s) => (
           <div key={s.bucket} className="bg-slate-900 border border-slate-800 rounded-xl p-4 text-center">
             <p className="text-xs text-slate-500 mb-1">{s.bucket === 'current' ? 'Current' : `${s.bucket} days`}</p>
-            <p className={`text-lg font-bold tabular-nums ${bucketColor[s.bucket as Bucket]}`}>{formatCurrency(s.total, 'Rs.')}</p>
+            <p className={`text-lg font-bold tabular-nums ${bucketColor[s.bucket as Bucket]}`}>{formatCurrency(s.total, '₹')}</p>
             <p className="text-xs text-slate-500 mt-1">{s.count} invoice{s.count !== 1 ? 's' : ''}</p>
           </div>
         ))}
@@ -669,8 +669,8 @@ function AgingTab() {
                   <td className="px-4 py-2.5 text-slate-200">{view === 'customers' ? (r as typeof custData[0]).customerName ?? '—' : (r as typeof suppData[0]).supplierName ?? '—'}</td>
                   <td className="px-4 py-2.5 font-mono text-indigo-400">{r.invoiceNo}</td>
                   <td className="px-4 py-2.5 text-slate-400">{fmtDate(r.invoiceDate)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-white">{formatCurrency(r.total, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-amber-400 font-medium">{formatCurrency(r.balance, 'Rs.')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-white">{formatCurrency(r.total, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-amber-400 font-medium">{formatCurrency(r.balance, '₹')}</td>
                   <td className="px-4 py-2.5 text-center">
                     {r.daysOverdue === 0 ? <span className="text-slate-400">Current</span> : <span className={`font-medium ${bucketColor[r.bucket as Bucket]}`}>{r.daysOverdue}d</span>}
                   </td>
@@ -709,7 +709,7 @@ function InventoryTab() {
   })
   const totalCost   = rows.reduce((s, r) => s + r.stockValue, 0)
   const totalRetail = rows.reduce((s, r) => s + r.retailValue, 0)
-  const sym = bizSettings?.currencySymbol ?? 'Rs.'
+  const sym = bizSettings?.currencySymbol ?? '₹'
 
   const handlePdfExport = () => generateReportPdf(
     'Inventory Valuation',
@@ -764,8 +764,8 @@ function InventoryTab() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-4">
-          <span className="text-sm text-slate-400">Cost Value: <span className="text-white font-bold tabular-nums">{formatCurrency(totalCost, 'Rs.')}</span></span>
-          <span className="text-sm text-slate-400">Retail Value: <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(totalRetail, 'Rs.')}</span></span>
+          <span className="text-sm text-slate-400">Cost Value: <span className="text-white font-bold tabular-nums">{formatCurrency(totalCost, '₹')}</span></span>
+          <span className="text-sm text-slate-400">Retail Value: <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(totalRetail, '₹')}</span></span>
           <button onClick={hasFeature(licensePay,'data-export') ? () => downloadCsv(data.map((r) => ({ sku: r.sku, name: r.productName, qty: r.quantity, unit: r.unit, costPrice: r.costPrice / 100, stockValue: r.stockValue / 100, retailValue: r.retailValue / 100, lowStock: r.isLowStock })), 'inventory-valuation') : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={data.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
             {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
           </button>
@@ -799,9 +799,9 @@ function InventoryTab() {
                   </td>
                   <td className="px-4 py-2.5 text-slate-400">{r.categoryName ?? '—'}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{r.quantity} {r.unit}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.costPrice, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums font-medium text-white">{formatCurrency(r.stockValue, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(r.retailValue, 'Rs.')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.costPrice, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums font-medium text-white">{formatCurrency(r.stockValue, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(r.retailValue, '₹')}</td>
                   <td className="px-4 py-2.5 text-center">
                     {r.isLowStock
                       ? <Badge label="Low" variant="red" />
@@ -813,8 +813,8 @@ function InventoryTab() {
             <tfoot className="bg-slate-900 border-t border-slate-800">
               <tr>
                 <td colSpan={4} className="px-4 py-2.5 text-slate-400">{rows.length} product{rows.length !== 1 ? 's' : ''}</td>
-                <td className="px-4 py-2.5 text-right font-bold text-white tabular-nums">{formatCurrency(totalCost, 'Rs.')}</td>
-                <td className="px-4 py-2.5 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(totalRetail, 'Rs.')}</td>
+                <td className="px-4 py-2.5 text-right font-bold text-white tabular-nums">{formatCurrency(totalCost, '₹')}</td>
+                <td className="px-4 py-2.5 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(totalRetail, '₹')}</td>
                 <td />
               </tr>
             </tfoot>
@@ -834,7 +834,7 @@ function TaxTab() {
   const [dateTo,   setDateTo]   = useState(todayISO())
   const { data, isLoading } = trpc.reports.taxCollected.useQuery({ from: dateFrom, to: dateTo }, { enabled: isUnlocked })
   const { data: bizSettings } = trpc.settings.get.useQuery()
-  const sym = bizSettings?.currencySymbol ?? 'Rs.'
+  const sym = bizSettings?.currencySymbol ?? '₹'
 
   const handlePdfExport = () => {
     if (!data) return
@@ -847,7 +847,10 @@ function TaxTab() {
         { header: 'Tax Rate',      key: 'taxRate',     align: 'right', width: 20 },
         { header: 'Qty Sold',      key: 'qty',         align: 'right', width: 18 },
         { header: 'Taxable Sales', key: 'lineTotal',   align: 'right', width: 28 },
-        { header: 'Tax Amount',    key: 'taxAmount',   align: 'right', width: 28 },
+        { header: 'CGST',          key: 'cgst',        align: 'right', width: 22 },
+        { header: 'SGST',          key: 'sgst',        align: 'right', width: 22 },
+        { header: 'IGST',          key: 'igst',        align: 'right', width: 22 },
+        { header: 'Tax Amount',    key: 'taxAmount',   align: 'right', width: 24 },
       ],
       data.rows.map((r) => ({
         productName: r.productName,
@@ -855,11 +858,17 @@ function TaxTab() {
         taxRate:     `${(r.taxRate / 100).toFixed(1)}%`,
         qty:         `${r.qty}`,
         lineTotal:   formatCurrency(r.lineTotal,  sym),
+        cgst:        formatCurrency(r.cgst,       sym),
+        sgst:        formatCurrency(r.sgst,       sym),
+        igst:        formatCurrency(r.igst,       sym),
         taxAmount:   formatCurrency(r.taxAmount,  sym),
       })),
       [
-        { label: 'Total Taxable Sales:', value: formatCurrency(data.totalSales, sym) },
-        { label: 'Total Tax Collected:', value: formatCurrency(data.totalTax,   sym) },
+        { label: 'Total Taxable Sales:', value: formatCurrency(data.totalTaxable ?? data.totalSales - data.totalTax, sym) },
+        { label: 'CGST:',                value: formatCurrency(data.totalCgst, sym) },
+        { label: 'SGST:',                value: formatCurrency(data.totalSgst, sym) },
+        { label: 'IGST:',                value: formatCurrency(data.totalIgst, sym) },
+        { label: 'Total Tax Collected:', value: formatCurrency(data.totalTax,  sym) },
       ],
       bizSettings?.businessName,
       (bizSettings as { businessLogoBase64?: string })?.businessLogoBase64,
@@ -874,9 +883,9 @@ function TaxTab() {
         <DateFilter from={dateFrom} to={dateTo} onFrom={setDateFrom} onTo={setDateTo} />
         {data && (
           <div className="ml-auto flex items-center gap-4">
-            <span className="text-sm text-slate-400">Taxable Sales: <span className="text-white font-bold tabular-nums">{formatCurrency(data.totalSales, 'Rs.')}</span></span>
-            <span className="text-sm text-slate-400">Tax Collected: <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(data.totalTax, 'Rs.')}</span></span>
-            <button onClick={hasFeature(licensePay,'data-export') ? () => downloadCsv(data.rows.map((r) => ({ product: r.productName, sku: r.sku, taxRate: (r.taxRate / 100).toFixed(1) + '%', qty: r.qty, sales: r.lineTotal / 100, tax: r.taxAmount / 100 })), `tax-${dateFrom}-${dateTo}`) : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
+            <span className="text-sm text-slate-400">Taxable Sales: <span className="text-white font-bold tabular-nums">{formatCurrency(data.totalSales, '₹')}</span></span>
+            <span className="text-sm text-slate-400">Tax Collected: <span className="text-emerald-400 font-bold tabular-nums">{formatCurrency(data.totalTax, '₹')}</span></span>
+            <button onClick={hasFeature(licensePay,'data-export') ? () => downloadCsv(data.rows.map((r) => ({ product: r.productName, sku: r.sku, taxRate: (r.taxRate / 100).toFixed(1) + '%', qty: r.qty, taxable: r.taxableValue / 100, cgst: r.cgst / 100, sgst: r.sgst / 100, igst: r.igst / 100, tax: r.taxAmount / 100 })), `tax-${dateFrom}-${dateTo}`) : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
               {hasFeature(licensePay,'data-export') ? <Download className="w-3 h-3" /> : <Lock className="w-3 h-3" />} CSV
             </button>
             <button onClick={hasFeature(licensePay,'data-export') ? handlePdfExport : () => addToast({type:'error',title:'Premium Feature',message:'Data export requires a premium license.'})} disabled={data.rows.length === 0} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white disabled:opacity-40 ${!hasFeature(licensePay,'data-export') ? 'opacity-50 cursor-not-allowed' : ''}`} title={!hasFeature(licensePay,'data-export') ? 'Premium: data export' : undefined}>
@@ -896,19 +905,25 @@ function TaxTab() {
                 <th className="text-right px-4 py-2.5 font-medium text-slate-400">Tax Rate</th>
                 <th className="text-right px-4 py-2.5 font-medium text-slate-400">Qty Sold</th>
                 <th className="text-right px-4 py-2.5 font-medium text-slate-400">Taxable Sales</th>
+                <th className="text-right px-4 py-2.5 font-medium text-slate-400">CGST</th>
+                <th className="text-right px-4 py-2.5 font-medium text-slate-400">SGST</th>
+                <th className="text-right px-4 py-2.5 font-medium text-slate-400">IGST</th>
                 <th className="text-right px-4 py-2.5 font-medium text-slate-400">Tax Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {(data?.rows ?? []).length === 0 && <tr><td colSpan={6} className="text-center py-8 text-slate-500">No taxable items in this period</td></tr>}
+              {(data?.rows ?? []).length === 0 && <tr><td colSpan={9} className="text-center py-8 text-slate-500">No taxable items in this period</td></tr>}
               {(data?.rows ?? []).map((r, i) => (
                 <tr key={i} className="hover:bg-slate-900/50">
                   <td className="px-4 py-2.5 text-white">{r.productName}</td>
                   <td className="px-4 py-2.5 text-slate-400 font-mono">{r.sku}</td>
                   <td className="px-4 py-2.5 text-right text-slate-300 tabular-nums">{(r.taxRate / 100).toFixed(1)}%</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{r.qty}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.lineTotal, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums font-medium text-emerald-400">{formatCurrency(r.taxAmount, 'Rs.')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.cgst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.sgst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">{formatCurrency(r.igst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums font-medium text-emerald-400">{formatCurrency(r.taxAmount, '₹')}</td>
                 </tr>
               ))}
             </tbody>
@@ -916,8 +931,11 @@ function TaxTab() {
               <tfoot className="bg-slate-900 border-t border-slate-800">
                 <tr>
                   <td colSpan={4} className="px-4 py-2.5 text-slate-400">{data.rows.length} product{data.rows.length !== 1 ? 's' : ''}</td>
-                  <td className="px-4 py-2.5 text-right font-bold text-white tabular-nums">{formatCurrency(data.totalSales, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(data.totalTax, 'Rs.')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-white tabular-nums">{formatCurrency(data.totalTaxable, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-slate-300 tabular-nums">{formatCurrency(data.totalCgst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-slate-300 tabular-nums">{formatCurrency(data.totalSgst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-slate-300 tabular-nums">{formatCurrency(data.totalIgst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-emerald-400 tabular-nums">{formatCurrency(data.totalTax, '₹')}</td>
                 </tr>
               </tfoot>
             )}
@@ -935,7 +953,7 @@ function DailyCashTab() {
   const [date, setDate] = useState(todayISO())
   const { data, isLoading } = trpc.reports.dailyCash.useQuery({ date })
   const { data: bizSettings } = trpc.settings.get.useQuery()
-  const sym = bizSettings?.currencySymbol ?? 'Rs.'
+  const sym = bizSettings?.currencySymbol ?? '₹'
 
   const handleExport = () => {
     if (!data) return
@@ -1015,22 +1033,22 @@ function DailyCashTab() {
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
             <p className="text-xs text-slate-400 mb-1">Sales</p>
-            <p className="text-2xl font-bold text-white">{formatCurrency(data.salesTotal, 'Rs.')}</p>
+            <p className="text-2xl font-bold text-white">{formatCurrency(data.salesTotal, '₹')}</p>
             <p className="text-xs text-slate-500 mt-1">{data.salesCount} invoices</p>
           </div>
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
             <p className="text-xs text-slate-400 mb-1">Cash Received</p>
-            <p className="text-2xl font-bold text-emerald-400">{formatCurrency(data.cashReceived, 'Rs.')}</p>
-            <p className="text-xs text-slate-500 mt-1">Change: {formatCurrency(data.changeGiven, 'Rs.')}</p>
+            <p className="text-2xl font-bold text-emerald-400">{formatCurrency(data.cashReceived, '₹')}</p>
+            <p className="text-xs text-slate-500 mt-1">Change: {formatCurrency(data.changeGiven, '₹')}</p>
           </div>
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
             <p className="text-xs text-slate-400 mb-1">Expenses</p>
-            <p className="text-2xl font-bold text-red-400">{formatCurrency(data.expenseTotal, 'Rs.')}</p>
+            <p className="text-2xl font-bold text-red-400">{formatCurrency(data.expenseTotal, '₹')}</p>
             <p className="text-xs text-slate-500 mt-1">{data.expenseCount} items</p>
           </div>
           <div className="bg-indigo-900/40 border border-indigo-800 rounded-xl p-5 md:col-span-3">
             <p className="text-xs text-slate-400 mb-1">Net Cash (In Hand)</p>
-            <p className={`text-3xl font-bold tabular-nums ${data.netCash >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatCurrency(data.netCash, 'Rs.')}</p>
+            <p className={`text-3xl font-bold tabular-nums ${data.netCash >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{formatCurrency(data.netCash, '₹')}</p>
           </div>
         </div>
       )}
@@ -1057,9 +1075,9 @@ function DailyCashTab() {
                   <td className="px-4 py-2.5 font-mono text-indigo-400">{t.invoiceNo}</td>
                   <td className="px-4 py-2.5 text-slate-300">{t.customerName ?? '—'}</td>
                   <td className="px-4 py-2.5 text-slate-400 capitalize">{t.method}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-white">{formatCurrency(t.total, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(t.cashReceived, 'Rs.')}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-400">{t.changeGiven > 0 ? formatCurrency(t.changeGiven, 'Rs.') : '—'}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-white">{formatCurrency(t.total, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(t.cashReceived, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-400">{t.changeGiven > 0 ? formatCurrency(t.changeGiven, '₹') : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1085,7 +1103,7 @@ function DailyCashTab() {
                 <tr key={i} className="hover:bg-slate-900/50">
                   <td className="px-4 py-2.5 text-white">{e.description}</td>
                   <td className="px-4 py-2.5 text-slate-400 capitalize">{e.method}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-red-400">{formatCurrency(e.amount, 'Rs.')}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-red-400">{formatCurrency(e.amount, '₹')}</td>
                 </tr>
               ))}
             </tbody>
@@ -1102,7 +1120,7 @@ function BalanceSheetTab() {
   const addToast = useUIStore((s) => s.addToast)
   const { data, isLoading } = trpc.reports.balanceSheet.useQuery()
   const { data: bizSettings } = trpc.settings.get.useQuery()
-  const sym = bizSettings?.currencySymbol ?? 'Rs.'
+  const sym = bizSettings?.currencySymbol ?? '₹'
 
   const handleExport = () => {
     if (!data) return
@@ -1172,19 +1190,19 @@ function BalanceSheetTab() {
             <div className="divide-y divide-slate-800">
               <div className="flex justify-between px-5 py-3">
                 <span className="text-sm text-slate-400">Inventory Value</span>
-                <span className="text-sm tabular-nums text-white">{formatCurrency(data.assets.inventoryValue, 'Rs.')}</span>
+                <span className="text-sm tabular-nums text-white">{formatCurrency(data.assets.inventoryValue, '₹')}</span>
               </div>
               <div className="flex justify-between px-5 py-3">
                 <span className="text-sm text-slate-400">Customer Receivables</span>
-                <span className="text-sm tabular-nums text-white">{formatCurrency(data.assets.receivables, 'Rs.')}</span>
+                <span className="text-sm tabular-nums text-white">{formatCurrency(data.assets.receivables, '₹')}</span>
               </div>
               <div className="flex justify-between px-5 py-3">
                 <span className="text-sm text-slate-400">Opening Balances Owed</span>
-                <span className="text-sm tabular-nums text-white">{formatCurrency(data.assets.openingBalances, 'Rs.')}</span>
+                <span className="text-sm tabular-nums text-white">{formatCurrency(data.assets.openingBalances, '₹')}</span>
               </div>
               <div className="flex justify-between px-5 py-3 bg-emerald-900/20">
                 <span className="text-sm font-bold text-emerald-300">Total Assets</span>
-                <span className="text-sm font-bold tabular-nums text-emerald-300">{formatCurrency(data.assets.total, 'Rs.')}</span>
+                <span className="text-sm font-bold tabular-nums text-emerald-300">{formatCurrency(data.assets.total, '₹')}</span>
               </div>
             </div>
           </div>
@@ -1197,15 +1215,15 @@ function BalanceSheetTab() {
             <div className="divide-y divide-slate-800">
               <div className="flex justify-between px-5 py-3">
                 <span className="text-sm text-slate-400">Supplier Payables</span>
-                <span className="text-sm tabular-nums text-white">{formatCurrency(data.liabilities.payables, 'Rs.')}</span>
+                <span className="text-sm tabular-nums text-white">{formatCurrency(data.liabilities.payables, '₹')}</span>
               </div>
               <div className="flex justify-between px-5 py-3">
                 <span className="text-sm text-slate-400">Opening Balances Owed</span>
-                <span className="text-sm tabular-nums text-white">{formatCurrency(data.liabilities.openingBalances, 'Rs.')}</span>
+                <span className="text-sm tabular-nums text-white">{formatCurrency(data.liabilities.openingBalances, '₹')}</span>
               </div>
               <div className="flex justify-between px-5 py-3 bg-red-900/20">
                 <span className="text-sm font-bold text-red-300">Total Liabilities</span>
-                <span className="text-sm font-bold tabular-nums text-red-300">{formatCurrency(data.liabilities.total, 'Rs.')}</span>
+                <span className="text-sm font-bold tabular-nums text-red-300">{formatCurrency(data.liabilities.total, '₹')}</span>
               </div>
             </div>
           </div>
@@ -1217,7 +1235,7 @@ function BalanceSheetTab() {
             </div>
             <div className="flex flex-col items-center justify-center py-10">
               <p className={`text-4xl font-bold tabular-nums ${data.equity >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                {formatCurrency(Math.abs(data.equity), 'Rs.')}
+                {formatCurrency(Math.abs(data.equity), '₹')}
               </p>
               <p className="text-xs text-slate-500 mt-2">{data.equity >= 0 ? 'Assets exceed liabilities' : 'Liabilities exceed assets'}</p>
               <p className="text-xs font-mono text-slate-600 mt-4">{data.assets.total} − {data.liabilities.total}</p>
@@ -1264,7 +1282,7 @@ function SimpleInvoiceTable({ rows, loading }: { rows: InvoiceRow[]; loading: bo
             <tr key={r.id} className="hover:bg-slate-900/50">
               <td className="px-4 py-2.5 font-mono text-indigo-400">{r.no}</td>
               <td className="px-4 py-2.5 text-slate-300">{r.date}</td>
-              <td className="px-4 py-2.5 text-right font-medium text-white tabular-nums">{formatCurrency(r.total, 'Rs.')}</td>
+              <td className="px-4 py-2.5 text-right font-medium text-white tabular-nums">{formatCurrency(r.total, '₹')}</td>
               <td className="px-4 py-2.5 text-center">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ${r.status === 'paid' ? 'bg-green-900/30 text-green-400 ring-green-800' : r.status === 'cancelled' ? 'bg-red-900/30 text-red-400 ring-red-800' : 'bg-yellow-900/30 text-yellow-400 ring-yellow-800'}`}>{r.status}</span>
               </td>
@@ -1306,6 +1324,9 @@ function GstFilingTab() {
         'Customer Name':  r.customerName,
         'GSTIN':          r.gstin,
         'Taxable Value':  (r.taxableValue / 100).toFixed(2),
+        'CGST':           (r.cgst / 100).toFixed(2),
+        'SGST':           (r.sgst / 100).toFixed(2),
+        'IGST':           (r.igst / 100).toFixed(2),
         'Tax Amount':     (r.taxAmount / 100).toFixed(2),
         'Invoice Value':  (r.invoiceValue / 100).toFixed(2),
       })),
@@ -1323,6 +1344,7 @@ function GstFilingTab() {
         'Taxable Value':  (r.taxableValue / 100).toFixed(2),
         'CGST':           (r.cgst / 100).toFixed(2),
         'SGST':           (r.sgst / 100).toFixed(2),
+        'IGST':           (r.igst / 100).toFixed(2),
         'Total Tax':      (r.totalTax / 100).toFixed(2),
         'Invoice Value':  (r.totalValue / 100).toFixed(2),
       })),
@@ -1361,11 +1383,14 @@ function GstFilingTab() {
       {data && !isLoading && (
         <div className="space-y-6">
           {/* Summary */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4">
             <KpiCard label="Total Invoices"   value={String(data.summary.invoiceCount)} />
-            <KpiCard label="Taxable Value"    value={formatCurrency(data.summary.totalTaxable, 'Rs.')} />
-            <KpiCard label="Total GST"        value={formatCurrency(data.summary.totalTax, 'Rs.')} />
-            <KpiCard label="Invoice Value"    value={formatCurrency(data.summary.totalValue, 'Rs.')} />
+            <KpiCard label="Taxable Value"    value={formatCurrency(data.summary.totalTaxable, '₹')} />
+            <KpiCard label="CGST"             value={formatCurrency(data.summary.totalCgst, '₹')} />
+            <KpiCard label="SGST"             value={formatCurrency(data.summary.totalSgst, '₹')} />
+            <KpiCard label="IGST"             value={formatCurrency(data.summary.totalIgst, '₹')} />
+            <KpiCard label="Total GST"        value={formatCurrency(data.summary.totalTax, '₹')} />
+            <KpiCard label="Invoice Value"    value={formatCurrency(data.summary.totalValue, '₹')} />
           </div>
 
           {/* B2B Invoices */}
@@ -1386,6 +1411,9 @@ function GstFilingTab() {
                       <th className="text-left px-4 py-2 text-slate-400 font-medium">Customer</th>
                       <th className="text-left px-4 py-2 text-slate-400 font-medium">GSTIN</th>
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">CGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">SGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">IGST</th>
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">Tax</th>
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">Total</th>
                     </tr>
@@ -1397,9 +1425,12 @@ function GstFilingTab() {
                         <td className="px-4 py-2 text-slate-300">{fmtDate(r.invoiceDate)}</td>
                         <td className="px-4 py-2 text-slate-300">{r.customerName}</td>
                         <td className="px-4 py-2 text-slate-400 font-mono text-xs">{r.gstin}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, 'Rs.')}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.taxAmount, 'Rs.')}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(r.invoiceValue, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.cgst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.sgst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.igst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.taxAmount, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(r.invoiceValue, '₹')}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1426,6 +1457,7 @@ function GstFilingTab() {
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable</th>
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">CGST</th>
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">SGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">IGST</th>
                       <th className="text-right px-4 py-2 text-slate-400 font-medium">Total Tax</th>
                     </tr>
                   </thead>
@@ -1435,10 +1467,11 @@ function GstFilingTab() {
                         <td className="px-4 py-2 text-white font-mono">{r.hsnCode}</td>
                         <td className="px-4 py-2 text-right text-slate-300">{(r.taxRate / 100).toFixed(0)}%</td>
                         <td className="px-4 py-2 text-right tabular-nums text-slate-300">{r.totalQty.toFixed(2)}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, 'Rs.')}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.cgst, 'Rs.')}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.sgst, 'Rs.')}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(r.totalTax, 'Rs.')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.cgst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.sgst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.igst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(r.totalTax, '₹')}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1450,7 +1483,7 @@ function GstFilingTab() {
           {/* B2C summary */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl px-5 py-4">
             <h3 className="text-sm font-semibold text-slate-300 mb-1">B2C Summary</h3>
-            <p className="text-xs text-slate-500">{data.b2c.length} invoices to unregistered customers &nbsp;·&nbsp; Taxable: {formatCurrency(data.b2c.reduce((s, r) => s + r.taxableValue, 0), 'Rs.')} &nbsp;·&nbsp; Tax: {formatCurrency(data.b2c.reduce((s, r) => s + r.taxAmount, 0), 'Rs.')}</p>
+            <p className="text-xs text-slate-500">{data.b2c.length} invoices to unregistered customers &nbsp;·&nbsp; Taxable: {formatCurrency(data.b2c.reduce((s, r) => s + r.taxableValue, 0), '₹')} &nbsp;·&nbsp; CGST: {formatCurrency(data.b2c.reduce((s, r) => s + r.cgst, 0), '₹')} &nbsp;·&nbsp; SGST: {formatCurrency(data.b2c.reduce((s, r) => s + r.sgst, 0), '₹')} &nbsp;·&nbsp; IGST: {formatCurrency(data.b2c.reduce((s, r) => s + r.igst, 0), '₹')}</p>
           </div>
         </div>
       )}
@@ -1492,5 +1525,3 @@ export default function Reports() {
     </div>
   )
 }
-
-

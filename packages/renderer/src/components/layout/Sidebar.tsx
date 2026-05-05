@@ -3,7 +3,7 @@ import {
   LayoutDashboard, ShoppingCart, PackageSearch,
   Users, Truck, Warehouse, Package, BarChart3,
   Settings, ChevronLeft, ChevronRight, CreditCard, Monitor, ClipboardList,
-  TrendingUp, RotateCcw, Star, Tag, ChevronDown,
+  RotateCcw, Star, Tag, ChevronDown,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useUIStore }  from '@/stores/ui.store'
@@ -65,7 +65,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/expenses',  icon: CreditCard, label: 'Expenses' },
       { to: '/reports',   icon: BarChart3,  label: 'Reports' },
-      { to: '/analytics', icon: TrendingUp, label: 'Analytics' },
     ],
   },
   {

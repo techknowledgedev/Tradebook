@@ -53,6 +53,10 @@ const settingsSchema = z.object({
   smsApiKey:          z.string().max(200).default(''),
   smsSenderId:        z.string().max(20).default(''),
   smsTemplate:        z.string().max(500).default(''),
+  // WhatsApp delivery
+  whatsappMode:          z.enum(['manual', 'cloud_api']).default('manual'),
+  whatsappPhoneNumberId: z.string().max(100).default(''),
+  whatsappAccessToken:   z.string().max(500).default(''),
   // Invoice template customisation
   invoiceTemplate:    z.enum(['classic', 'modern', 'minimal']).default('classic'),
   invoiceAccentColor: z.string().regex(/^#[0-9a-f]{6}$/i).default('#8B7355'),
@@ -62,7 +66,7 @@ const settingsSchema = z.object({
 })
 type SettingsForm = z.infer<typeof settingsSchema>
 
-type Section = 'business' | 'invoicing' | 'preferences' | 'printers' | 'sms' | 'templates' | 'cloud-backup' | 'branches' | 'users' | 'audit-log' | 'backup' | 'help' | 'about' | 'license'
+type Section = 'business' | 'invoicing' | 'preferences' | 'printers' | 'sms' | 'whatsapp' | 'templates' | 'cloud-backup' | 'branches' | 'users' | 'audit-log' | 'backup' | 'help' | 'about' | 'license'
 
 const NAV_SETTINGS = [
   { id: 'business'    as Section, icon: Building2,    label: 'Business Profile'  },
@@ -72,6 +76,7 @@ const NAV_SETTINGS = [
 ]
 
 const NAV_PREMIUM: { id: Section; icon: React.ElementType; label: string; featureId: string }[] = [
+  { id: 'whatsapp'     as Section, icon: MessageSquare, label: 'WhatsApp',         featureId: 'whatsapp'     },
   { id: 'sms'          as Section, icon: MessageSquare, label: 'SMS Gateway',       featureId: 'sms'          },
   { id: 'templates'    as Section, icon: Palette,       label: 'Invoice Templates', featureId: 'templates'    },
   { id: 'cloud-backup' as Section, icon: Cloud,         label: 'Cloud Backup',      featureId: 'cloud-backup' },
@@ -90,7 +95,7 @@ const NAV_SUPPORT = [
   { id: 'license' as Section, icon: Key,        label: 'License'       },
 ]
 
-const FORM_SECTIONS: Section[] = ['business', 'invoicing', 'preferences', 'sms', 'templates', 'cloud-backup']
+const FORM_SECTIONS: Section[] = ['business', 'invoicing', 'preferences', 'whatsapp', 'sms', 'templates', 'cloud-backup']
 
 export default function Settings() {
   const addToast       = useUIStore((s) => s.addToast)
@@ -152,6 +157,9 @@ export default function Settings() {
         smsApiKey:          (data as Record<string, unknown>).smsApiKey          as string ?? '',
         smsSenderId:        (data as Record<string, unknown>).smsSenderId        as string ?? '',
         smsTemplate:        (data as Record<string, unknown>).smsTemplate        as string ?? '',
+        whatsappMode:          ((data as Record<string, unknown>).whatsappMode as 'manual' | 'cloud_api' | undefined) ?? 'manual',
+        whatsappPhoneNumberId: (data as Record<string, unknown>).whatsappPhoneNumberId as string ?? '',
+        whatsappAccessToken:   (data as Record<string, unknown>).whatsappAccessToken   as string ?? '',
         invoiceTemplate:    ((data as Record<string, unknown>).invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined) ?? 'classic',
         invoiceAccentColor: ((data as Record<string, unknown>).invoiceAccentColor as string | undefined) ?? '#8B7355',
         invoiceFont:        ((data as Record<string, unknown>).invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined) ?? 'helvetica',
@@ -546,6 +554,44 @@ export default function Settings() {
               </div>
             )}
 
+            {/* ── WhatsApp Delivery ────────────────────────────────────── */}
+            {section === 'whatsapp' && (
+              <div className="space-y-5">
+                <SectionHeader title="WhatsApp" subtitle="Send quotation and invoice PDFs manually or through WhatsApp Business Cloud API." />
+                {!hasFeature(licensePay, 'whatsapp') ? (
+                  <PremiumGatePanel featureName="WhatsApp Invoice Sharing" featureId="whatsapp" price="₹999" onActivate={() => setSection('license')} />
+                ) : (<>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Delivery Mode</p>
+                  <Field label="Mode">
+                    <select {...register('whatsappMode')} className="input w-full">
+                      <option value="manual">Manual - open WhatsApp chat</option>
+                      <option value="cloud_api">API - send PDF automatically</option>
+                    </select>
+                  </Field>
+                  <div className="rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2 text-xs text-slate-400">
+                    Manual mode needs no API key and opens WhatsApp with a ready message. The user must attach the PDF manually. API mode can send the PDF automatically after you add valid WhatsApp Business Cloud API credentials.
+                  </div>
+                </div>
+                {watch('whatsappMode') === 'cloud_api' && (
+                  <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">WhatsApp Business Cloud API</p>
+                    <Field label="Phone Number ID">
+                      <input {...register('whatsappPhoneNumberId')} className="input w-full font-mono text-sm" placeholder="Meta WhatsApp Phone Number ID" />
+                    </Field>
+                    <Field label="Access Token">
+                      <input {...register('whatsappAccessToken')} type="password" autoComplete="off" className="input w-full font-mono text-sm" placeholder="Permanent or long-lived access token" />
+                    </Field>
+                    <div className="text-xs text-slate-500 space-y-1">
+                      <p>Customer numbers must include country code, for example 919876543210.</p>
+                      <p>Meta may require an approved business account, opted-in customers, and a valid messaging window or approved template.</p>
+                    </div>
+                  </div>
+                )}
+                </>)}
+              </div>
+            )}
+
             {/* ── SMS Gateway ──────────────────────────────────────────── */}
             {section === 'sms' && (
               <div className="space-y-5">
@@ -781,6 +827,7 @@ const HELP_TOPICS = [
       'Add your products in the Products section with price, stock and HSN code.',
       'Create customers in the Customers section before making sales.',
       'Use POS for quick counter sales or Sales for detailed invoices.',
+      'Activate the quotation license before using customer estimates and stock reservation.',
     ],
   },
   {
@@ -825,7 +872,7 @@ const HELP_TOPICS = [
     color: 'text-indigo-400',
     bg: 'bg-indigo-500/10 border-indigo-500/20',
     items: [
-      'Sales Summary, Profit & Loss, GST Report available under Reports.',
+      'Sales Summary, Profit & Loss, GST Report, and Advanced Analytics are available under Reports.',
       'Export any report as a PDF or CSV using the Download buttons.',
       'Filter reports by date range, payment status, and customer.',
     ],
@@ -854,8 +901,10 @@ const HELP_TOPICS = [
       'Invoice Templates: Customise invoice layout, colours, and font under Premium → Invoice Templates.',
       'Cloud Backup: Connect your own Google Drive for encrypted backups under Premium → Cloud Backup.',
       'Multi-currency: Select a foreign currency when creating a sale or purchase invoice.',
-      'Analytics: Unlock the full Reports → Overview dashboard with charts and KPIs.',
-      'GST Filing: Inventory Valuation and Tax report tabs require the gst-filing license.',
+      'Quotation Module: Create estimates, reserve stock on accepted quotes, share PDFs, and convert them to invoices.',
+      'WhatsApp Sharing: Add your own WhatsApp Business Cloud API credentials to send invoice and quotation PDFs.',
+      'Analytics: Unlock the Reports → Analytics tab with charts and KPIs.',
+      'GST Filing: GSTR exports and filing tables require the gst-filing license.',
       'A feature lock icon (🔒) on a sidebar item means the feature is not yet activated.',
     ],
   },
@@ -953,12 +1002,14 @@ const APP_FEATURES = [
   'Point-of-Sale (POS) with barcode support',
   'Real-time inventory tracking & low-stock alerts',
   'Customer & Supplier ledger with payment history',
+  'Customer and invoice activity timelines',
+  'Premium quotation module with stock reservation',
   'Expenses tracking & categorisation',
-  'Sales, Profit/Loss, GST and inventory reports',
+  'Sales, Profit/Loss, GST, accounting and analytics reports',
   'Multi-user with role-based access control',
   'Branch management for multi-location businesses',
   'Automatic & manual database backup/restore',
-  'CGST/SGST split, HSN code, Udyam/MSME support',
+  'CGST/SGST/IGST split, HSN code, Udyam/MSME support',
   'Works offline — standalone desktop app (Electron)',
 ]
 

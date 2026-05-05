@@ -1,6 +1,8 @@
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
+type PdfOutputMode = 'save' | 'datauristring'
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmt(paisa: number, symbol: string): string {
   return `${symbol} ${(Math.abs(paisa) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -97,7 +99,7 @@ export interface BusinessInfo {
  *   - Bank Details (left) | Authorised Signatory (right)
  *   - Terms & Conditions row
  */
-export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessInfo, size: 'a4' | 'a5' = 'a4'): void {
+export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessInfo, size: 'a4' | 'a5' = 'a4', output: PdfOutputMode = 'save'): string | void {
   const isA5     = size === 'a5'
   const fontFace = business.invoiceFont ?? 'helvetica'
   const doc      = new jsPDF('p', 'mm', size)
@@ -107,7 +109,7 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   ;(doc as any).setFont = (name: string, style?: string) => _origSF(fontFace, style)
   const W      = isA5 ? 148 : 210
   const margin = isA5 ? 10 : 14
-  const sym    = business.currencySymbol ?? 'Rs.'
+  const sym    = business.currencySymbol ?? '₹'
 
   // ── Template palette (based on template + accentColor setting) ──────────────
   const tpl         = business.invoiceTemplate ?? 'classic'
@@ -452,6 +454,7 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
     doc.text(termsLines, margin + 5 + termsLabelW, y + termsH * 0.58)
   }
 
+  if (output === 'datauristring') return doc.output('datauristring') as string
   doc.save(`${invoice.invoiceNo}.pdf`)
 }
 
@@ -659,11 +662,11 @@ export interface QuotationPdfData {
   items:          QuotationItem[]
 }
 
-export function generateQuotationPdf(quotation: QuotationPdfData, business: BusinessInfo): void {
+export function generateQuotationPdf(quotation: QuotationPdfData, business: BusinessInfo, output: PdfOutputMode = 'save'): string | void {
   const doc    = new jsPDF('p', 'mm', 'a4')
   const W      = 210
   const margin = 14
-  const sym    = business.currencySymbol ?? 'Rs.'
+  const sym    = business.currencySymbol ?? '₹'
   const cW     = W - margin * 2
 
   const BROWN: [number, number, number] = [139, 115, 85]
@@ -797,6 +800,7 @@ export function generateQuotationPdf(quotation: QuotationPdfData, business: Busi
   doc.setFontSize(7); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
   doc.text('Authorised Signatory', W - margin - 60, y + 14)
 
+  if (output === 'datauristring') return doc.output('datauristring') as string
   doc.save(`${quotation.quotationNo}.pdf`)
 }
 

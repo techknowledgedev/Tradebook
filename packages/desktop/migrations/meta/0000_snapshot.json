@@ -1907,7 +1907,7 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'PKR'"
+          "default": "'INR'"
         },
         "currency_symbol": {
           "name": "currency_symbol",
@@ -1915,7 +1915,7 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'Rs.'"
+          "default": "'₹'"
         },
         "tax_label": {
           "name": "tax_label",

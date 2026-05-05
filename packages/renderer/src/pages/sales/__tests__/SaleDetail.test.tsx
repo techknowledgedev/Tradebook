@@ -18,12 +18,21 @@ vi.mock('@/trpc', () => ({
     },
     customers: { list: { useQuery: vi.fn() } },
     settings:  { get:  { useQuery: vi.fn() } },
+    deliveryChallans: {
+      byInvoiceId: { useQuery: vi.fn() },
+      create:      { useMutation: vi.fn() },
+      update:      { useMutation: vi.fn() },
+    },
+    auditLogs: {
+      saleTimeline: { useQuery: vi.fn() },
+    },
     useUtils: vi.fn(),
   },
 }))
 
 vi.mock('@/stores/ui.store', () => ({ useUIStore: vi.fn() }))
-vi.mock('@/utils/pdfExport', () => ({ generateInvoicePdf: vi.fn() }))
+vi.mock('@/utils/pdfExport', () => ({ generateInvoicePdf: vi.fn(), generateChallanPdf: vi.fn() }))
+vi.mock('@/hooks/useLicense', () => ({ useLicense: () => ({ payload: { features: ['whatsapp', 'sms'] } }), hasFeature: () => true }))
 
 const mockInvoice = {
   id: 1,
@@ -63,12 +72,17 @@ describe('SaleDetail Page (Phase 4.5)', () => {
     vi.mocked(trpc.useUtils).mockReturnValue({
       saleInvoices: { byId: { invalidate: vi.fn() }, list: { invalidate: vi.fn() } },
       payments:     { listBySale: { invalidate: vi.fn() } },
+      deliveryChallans: { byInvoiceId: { invalidate: vi.fn() } },
     } as any)
     vi.mocked(trpc.saleInvoices.delete.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.payments.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+    vi.mocked(trpc.deliveryChallans.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+    vi.mocked(trpc.deliveryChallans.update.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+    vi.mocked(trpc.deliveryChallans.byInvoiceId.useQuery).mockReturnValue({ data: null, isLoading: false } as any)
+    vi.mocked(trpc.auditLogs.saleTimeline.useQuery).mockReturnValue({ data: [], isLoading: false } as any)
     vi.mocked(trpc.payments.listBySale.useQuery).mockReturnValue({ data: [], isLoading: false } as any)
     vi.mocked(trpc.customers.list.useQuery).mockReturnValue({ data: mockCustomers, isLoading: false } as any)
-    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { currencySymbol: 'Rs.', businessName: 'Test Biz' }, isLoading: false } as any)
+    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { currencySymbol: '₹', businessName: 'Test Biz' }, isLoading: false } as any)
   })
 
   const renderPage = (id = '1') =>

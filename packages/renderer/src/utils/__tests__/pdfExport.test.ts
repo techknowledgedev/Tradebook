@@ -7,12 +7,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // ── Use vi.hoisted so mocks are available before vi.mock runs (hoisting) ─────
 const {
-  mockSave, mockAddImage, mockSetDrawColor, mockLine, MockJsPDF
+  mockSave, mockAddImage, mockSetDrawColor, mockLine, mockOutput, MockJsPDF
 } = vi.hoisted(() => {
   const mockSave         = vi.fn()
   const mockAddImage     = vi.fn()
   const mockSetDrawColor = vi.fn()
   const mockLine         = vi.fn()
+  const mockOutput       = vi.fn(() => 'data:application/pdf;base64,PDFDATA')
 
   // Regular function (not arrow) so it can be used as a constructor with `new`
   function MockJsPDF(this: Record<string, unknown>) {
@@ -27,15 +28,16 @@ const {
     this.roundedRect        = vi.fn()
     this.addImage           = mockAddImage
     this.splitTextToSize    = vi.fn((t: string) => [t])
+    this.getTextWidth       = vi.fn((t: string) => t.length * 2)
     this.line               = mockLine
     this.lastAutoTable      = { finalY: 120 }
     this.save               = mockSave
-    this.output             = vi.fn()
+    this.output             = mockOutput
     this.getNumberOfPages   = vi.fn(() => 1)
     this.setPage            = vi.fn()
   }
 
-  return { mockSave, mockAddImage, mockSetDrawColor, mockLine, MockJsPDF }
+  return { mockSave, mockAddImage, mockSetDrawColor, mockLine, mockOutput, MockJsPDF }
 })
 
 vi.mock('jspdf', () => ({ default: MockJsPDF }))
@@ -80,7 +82,7 @@ const BUSINESS: BusinessInfo = {
   name:           'Acme Corp',
   address:        '123 Main St',
   phone:          '0300-1234567',
-  currencySymbol: 'Rs.',
+  currencySymbol: '₹',
   invoiceTerms:   'Thank you!',
 }
 
@@ -112,20 +114,25 @@ describe('5.1 generateInvoicePdf', () => {
     expect(filename.endsWith('.pdf')).toBe(true)
   })
 
-  it('sets default draw color to slate-100 (nearly invisible borders)', () => {
-    generateInvoicePdf(INVOICE, BUSINESS)
-    // First call to setDrawColor should be slate-100: rgb(240,244,248)
-    const firstCall = mockSetDrawColor.mock.calls[0]
-    expect(firstCall).toEqual([240, 244, 248])
+  it('can return a PDF data URI without saving', () => {
+    const uri = generateInvoicePdf(INVOICE, BUSINESS, 'a4', 'datauristring')
+    expect(uri).toBe('data:application/pdf;base64,PDFDATA')
+    expect(mockOutput).toHaveBeenCalledWith('datauristring')
+    expect(mockSave).not.toHaveBeenCalled()
   })
 
-  it('draws separator line above TOTAL in slate-300 color', () => {
+  it('sets default draw color to the classic invoice accent', () => {
     generateInvoicePdf(INVOICE, BUSINESS)
-    // setDrawColor is called for the separator; look for slate-300 = (203,213,225)
-    const slate300Call = mockSetDrawColor.mock.calls.find(
-      (args: number[]) => args[0] === 203 && args[1] === 213 && args[2] === 225
+    const firstCall = mockSetDrawColor.mock.calls[0]
+    expect(firstCall).toEqual([139, 115, 85])
+  })
+
+  it('draws separator lines in the invoice accent color', () => {
+    generateInvoicePdf(INVOICE, BUSINESS)
+    const accentCall = mockSetDrawColor.mock.calls.find(
+      (args: number[]) => args[0] === 139 && args[1] === 115 && args[2] === 85
     )
-    expect(slate300Call).toBeDefined()
+    expect(accentCall).toBeDefined()
   })
 
   it('calls addImage when logo (base64) is provided', () => {

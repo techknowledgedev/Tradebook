@@ -12,6 +12,9 @@ vi.mock('@/trpc', () => ({
       create:  { useMutation: vi.fn() },
       restore: { useMutation: vi.fn() },
     },
+    settings: {
+      get: { useQuery: vi.fn() },
+    },
   },
 }))
 
@@ -23,6 +26,7 @@ describe('Backup Page (Phase 4.19)', () => {
       const store = { addToast: vi.fn() }
       return sel ? sel(store) : store
     })
+    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: {}, isLoading: false } as any)
     vi.mocked(trpc.backup.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.backup.restore.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   })

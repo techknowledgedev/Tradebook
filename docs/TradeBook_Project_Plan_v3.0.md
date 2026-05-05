@@ -382,8 +382,8 @@ export const settings = sqliteTable('settings', {
   businessEmail:       text('business_email').default(''),
   businessTaxId:       text('business_tax_id').default(''),    // GST/NTN/VAT number
   businessLogo:        blob('business_logo'),
-  currencyCode:        text('currency_code').notNull().default('PKR'),
-  currencySymbol:      text('currency_symbol').notNull().default('Rs.'),
+  currencyCode:        text('currency_code').notNull().default('INR'),
+  currencySymbol:      text('currency_symbol').notNull().default('₹'),
   taxLabel:            text('tax_label').notNull().default('Tax'),
   defaultTaxRate:      integer('default_tax_rate').notNull().default(0),   // stored as basis points (1750 = 17.50%)
   invoicePrefix:       text('invoice_prefix').notNull().default('INV'),

@@ -61,19 +61,19 @@ describe('firstDayOfMonth', () => {
 
 describe('fmtCompact', () => {
   it('formats thousands with K suffix', () => {
-    // 100000 paisa = Rs.1000
+    // 100000 paisa = ₹1000
     expect(fmtCompact(100000)).toBe('1.0K')
   })
   it('formats millions with M suffix', () => {
-    // 100000000 paisa = Rs.1,000,000
+    // 100000000 paisa = ₹1,000,000
     expect(fmtCompact(100000000)).toBe('1.0M')
   })
   it('formats billions with B suffix', () => {
-    // 100000000000 paisa = Rs.1,000,000,000
+    // 100000000000 paisa = ₹1,000,000,000
     expect(fmtCompact(100000000000)).toBe('1.0B')
   })
   it('formats small amounts without suffix', () => {
-    // 9999 paisa = Rs.99.99
+    // 9999 paisa = ₹99.99
     expect(fmtCompact(9999)).toBe('99.99')
   })
   it('formats zero', () => {

@@ -5,12 +5,13 @@ import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
 import {
   purchaseInvoices, purchaseInvoiceItems,
-  products, productStocks, payments, inventoryTransactions, auditLogs, suppliers,
+  products, productStocks, payments, inventoryTransactions, auditLogs, suppliers, accountingEntries,
 } from '../../schema/tables'
 import {
   createPurchaseInvoiceSchema, updatePurchaseInvoiceSchema, paginationSchema,
 } from '../../schema/validators'
 import { applyDiscount, calcLineTotals } from '../../utils/money'
+import { purchaseJournal, replaceJournalEntries } from './accounting'
 
 export const purchaseInvoicesRouter = router({
   list: protectedProcedure
@@ -152,6 +153,18 @@ export const purchaseInvoicesRouter = router({
           newData: JSON.stringify({ invoiceNo, total, status }),
         })
 
+        await replaceJournalEntries(tx, purchaseJournal({
+          invoiceId:    invoice!.id,
+          invoiceNo,
+          invoiceDate:  header.invoiceDate,
+          total,
+          taxAmount,
+          shippingCost: header.shippingCost ?? 0,
+          amountPaid,
+          branchId:     invoice!.branchId,
+          createdBy:    ctx.user.id,
+        }))
+
         return { ...invoice!, invoiceNo }
       })
     }),
@@ -217,6 +230,7 @@ export const purchaseInvoicesRouter = router({
           entityId: input.id,
           oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total }),
         })
+        await tx.delete(accountingEntries).where(eq(accountingEntries.entryGroupId, `purchase_invoice:${input.id}`))
 
         return { success: true }
       })

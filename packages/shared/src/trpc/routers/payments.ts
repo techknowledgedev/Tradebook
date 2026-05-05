@@ -4,6 +4,7 @@ import { eq, and, isNull, sql } from 'drizzle-orm'
 import { router, protectedProcedure } from '../init'
 import { payments, saleInvoices, purchaseInvoices, auditLogs, customers, suppliers } from '../../schema/tables'
 import { createPaymentSchema } from '../../schema/validators'
+import { purchasePaymentJournal, replaceJournalEntries, salePaymentJournal } from './accounting'
 
 export const paymentsRouter = router({
   listBySale: protectedProcedure
@@ -49,7 +50,7 @@ export const paymentsRouter = router({
         // Update invoice amountPaid + status
         if (input.referenceType === 'sale') {
           const [inv] = await tx
-            .select({ total: saleInvoices.total, amountPaid: saleInvoices.amountPaid, customerId: saleInvoices.customerId, deletedAt: saleInvoices.deletedAt })
+            .select({ total: saleInvoices.total, amountPaid: saleInvoices.amountPaid, customerId: saleInvoices.customerId, deletedAt: saleInvoices.deletedAt, branchId: saleInvoices.branchId })
             .from(saleInvoices)
             .where(and(
               eq(saleInvoices.id, input.referenceId),
@@ -73,9 +74,18 @@ export const paymentsRouter = router({
               .set({ balance: sql`${customers.balance} - ${input.amount}`, updatedAt: new Date().toISOString() })
               .where(eq(customers.id, inv.customerId))
           }
+          await replaceJournalEntries(tx, salePaymentJournal({
+            paymentId: payment!.id,
+            paidAt: input.paidAt,
+            amount: input.amount,
+            method: input.method,
+            invoiceId: input.referenceId,
+            branchId: inv.branchId,
+            createdBy: ctx.user.id,
+          }))
         } else {
           const [inv] = await tx
-            .select({ total: purchaseInvoices.total, amountPaid: purchaseInvoices.amountPaid, supplierId: purchaseInvoices.supplierId, deletedAt: purchaseInvoices.deletedAt })
+            .select({ total: purchaseInvoices.total, amountPaid: purchaseInvoices.amountPaid, supplierId: purchaseInvoices.supplierId, deletedAt: purchaseInvoices.deletedAt, branchId: purchaseInvoices.branchId })
             .from(purchaseInvoices)
             .where(and(
               eq(purchaseInvoices.id, input.referenceId),
@@ -99,6 +109,15 @@ export const paymentsRouter = router({
               .set({ balance: sql`${suppliers.balance} - ${input.amount}`, updatedAt: new Date().toISOString() })
               .where(eq(suppliers.id, inv.supplierId))
           }
+          await replaceJournalEntries(tx, purchasePaymentJournal({
+            paymentId: payment!.id,
+            paidAt: input.paidAt,
+            amount: input.amount,
+            method: input.method,
+            invoiceId: input.referenceId,
+            branchId: inv.branchId,
+            createdBy: ctx.user.id,
+          }))
         }
 
         // emit audit log entry

@@ -4,7 +4,7 @@ import {
   LogOut, Moon, Sun, Monitor, Search, ChevronRight,
   Settings, Bell, LayoutDashboard, ShoppingCart,
   PackageSearch, Users, Truck, Warehouse, Package, BarChart3,
-  CreditCard, TrendingUp, RotateCcw, ClipboardList, Star,
+  CreditCard, RotateCcw, ClipboardList, Star,
 } from 'lucide-react'
 import { useAuthStore }  from '@/stores/auth.store'
 import { useUIStore }    from '@/stores/ui.store'
@@ -25,7 +25,6 @@ const ROUTE_LABELS: Record<string, { label: string; icon?: React.ElementType }> 
   '/inventory':    { label: 'Inventory',       icon: Warehouse },
   '/expenses':     { label: 'Expenses',        icon: CreditCard },
   '/reports':      { label: 'Reports',         icon: BarChart3 },
-  '/analytics':    { label: 'Analytics',       icon: TrendingUp },
   '/premium':      { label: 'Premium Features',icon: Star },
   '/settings':     { label: 'Settings',        icon: Settings },
 }

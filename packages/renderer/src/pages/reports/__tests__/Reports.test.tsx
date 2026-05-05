@@ -29,6 +29,10 @@ vi.mock('@/trpc', () => ({
 
 vi.mock('@/utils/csvExport', () => ({ downloadCsv: vi.fn() }))
 vi.mock('@/utils/pdfExport', () => ({ generateReportPdf: vi.fn(), generateInvoicePdf: vi.fn() }))
+vi.mock('@/hooks/useLicense', () => ({
+  useLicense: () => ({ payload: { features: ['analytics', 'gst-filing', 'data-export'] } }),
+  hasFeature: (_payload: unknown, feature: string) => ['analytics', 'gst-filing', 'data-export'].includes(feature),
+}))
 
 // Mock recharts to avoid canvas issues in jsdom
 vi.mock('recharts', () => ({
@@ -69,7 +73,7 @@ describe('Reports Page (Phase 4.13)', () => {
     vi.mocked(trpc.suppliers.list.useQuery).mockReturnValue({ data: { rows: [], total: 0 }, isLoading: false } as any)
     vi.mocked(trpc.expenses.list.useQuery).mockReturnValue({ data: { rows: [], total: 0 }, isLoading: false } as any)
     vi.mocked(trpc.expenses.categories.list.useQuery).mockReturnValue({ data: [], isLoading: false } as any)
-    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { currencySymbol: 'Rs.', businessName: 'Test' }, isLoading: false } as any)
+    vi.mocked(trpc.settings.get.useQuery).mockReturnValue({ data: { currencySymbol: '₹', businessName: 'Test' }, isLoading: false } as any)
   })
 
   const renderPage = () => render(<BrowserRouter><Reports /></BrowserRouter>)
@@ -81,7 +85,7 @@ describe('Reports Page (Phase 4.13)', () => {
 
   it('shows tab buttons', () => {
     renderPage()
-    expect(screen.getByRole('button', { name: /overview/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /analytics/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /p & l/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /sales/i })).toBeInTheDocument()
   })

@@ -20,6 +20,7 @@ import { quotationsRouter }       from './routers/quotations'
 import { deliveryChallansRouter } from './routers/delivery-challans'
 import { recurringRouter }        from './routers/recurring'
 import { stockTransfersRouter }   from './routers/stock-transfers'
+import { accountingRouter }       from './routers/accounting'
 
 export const appRouter = router({
   auth:             authRouter,
@@ -43,6 +44,7 @@ export const appRouter = router({
   deliveryChallans: deliveryChallansRouter,
   recurring:        recurringRouter,
   stockTransfers:   stockTransfersRouter,
+  accounting:       accountingRouter,
 })
 
 export type AppRouter = typeof appRouter

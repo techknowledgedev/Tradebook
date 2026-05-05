@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, Printer, Send, CheckCircle, XCircle, RefreshCw, Trash2, Pencil, Plus } from 'lucide-react'
+import { ArrowLeft, Printer, Send, CheckCircle, XCircle, RefreshCw, Trash2, Pencil, Plus, MessageCircle, Lock } from 'lucide-react'
 import { trpc }       from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, fmtDate, formatAmount, parseAmount, todayISO } from '@tradebook/shared'
@@ -12,6 +12,8 @@ import Spinner       from '@/components/ui/Spinner'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Modal         from '@/components/ui/Modal'
 import { generateQuotationPdf } from '@/utils/pdfExport'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
+import UpgradePrompt from '@/components/ui/UpgradePrompt'
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 function qtVariant(s: string): 'green' | 'blue' | 'red' | 'gray' {
@@ -123,11 +125,11 @@ function QtLineRow({ index, register, control, setValue, remove }: {
       </div>
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <label className="block text-[10px] text-slate-500 mb-1">Unit Price (Rs.)</label>
+          <label className="block text-[10px] text-slate-500 mb-1">Unit Price (₹)</label>
           <input {...register(`items.${index}.salePrice`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
-          <label className="block text-[10px] text-slate-500 mb-1">Discount (Rs.)</label>
+          <label className="block text-[10px] text-slate-500 mb-1">Discount (₹)</label>
           <input {...register(`items.${index}.discount`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
@@ -136,7 +138,7 @@ function QtLineRow({ index, register, control, setValue, remove }: {
         </div>
         <div className="flex-1 text-right">
           <label className="block text-[10px] text-slate-500 mb-1">Line Total</label>
-          <p className="text-sm font-semibold text-white py-2">{formatCurrency(lineTotal, 'Rs.')}</p>
+          <p className="text-sm font-semibold text-white py-2">{formatCurrency(lineTotal, '₹')}</p>
         </div>
       </div>
     </div>
@@ -144,11 +146,12 @@ function QtLineRow({ index, register, control, setValue, remove }: {
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function QuotationDetail() {
+function QuotationDetailInner() {
   const { id }   = useParams<{ id: string }>()
   const navigate = useNavigate()
   const addToast = useUIStore((s) => s.addToast)
   const utils    = trpc.useUtils()
+  const { payload: licensePay } = useLicense()
 
   const [deleteOpen,  setDeleteOpen]  = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
@@ -265,15 +268,49 @@ export default function QuotationDetail() {
   if (!quotation) return <div className="text-slate-400 text-center py-20">Quotation not found</div>
 
   const isEditable = quotation.status === 'draft' || quotation.status === 'sent'
+  const customer = customers?.rows.find((c) => c.id === quotation.customerId)
+
+  const quotationBusinessInfo = () => ({
+    name:           settings?.businessName    ?? 'My Business',
+    address:        settings?.businessAddress ?? '',
+    phone:          settings?.businessPhone   ?? '',
+    email:          settings?.businessEmail   ?? '',
+    taxId:          settings?.businessTaxId   ?? '',
+    currencySymbol: settings?.currencySymbol  ?? '₹',
+    invoiceTerms:   settings?.invoiceTerms    ?? '',
+    logo:           (settings as { businessLogoBase64?: string } | undefined)?.businessLogoBase64 ?? undefined,
+  })
 
   const handlePrint = () => {
-    generateQuotationPdf(quotation, {
-      name:    settings?.businessName    ?? 'My Business',
-      address: settings?.businessAddress ?? '',
-      phone:   settings?.businessPhone   ?? '',
-      email:   settings?.businessEmail   ?? '',
-      taxId:   settings?.businessTaxId   ?? '',
-    })
+    generateQuotationPdf(quotation, quotationBusinessInfo())
+  }
+
+  const handleShareWhatsApp = async () => {
+    const phone = customer?.phone ?? ''
+    const currSym = settings?.currencySymbol ?? '₹'
+    const biz = settings?.businessName ? `\n${settings.businessName}` : ''
+    const msg = `Dear ${customer?.name ?? quotation.customerName ?? 'Customer'},\n\nPlease find quotation *${quotation.quotationNo}* dated ${fmtDate(quotation.quotationDate)} for *${currSym} ${(quotation.total / 100).toFixed(2)}*.${quotation.validUntil ? `\nValid until: ${fmtDate(quotation.validUntil)}` : ''}\n\nThank you!${biz}`
+    const s = settings as Record<string, unknown> | undefined
+    const mode = s?.whatsappMode as string | undefined
+    const phoneNumberId = s?.whatsappPhoneNumberId as string | undefined || ''
+    const accessToken = s?.whatsappAccessToken as string | undefined || ''
+    if (mode === 'cloud_api' && phoneNumberId && accessToken && window.api?.sendWhatsAppDocument) {
+      const pdfBase64 = generateQuotationPdf(quotation, quotationBusinessInfo(), 'datauristring') as string
+      const result = await window.api.sendWhatsAppDocument({
+        phoneNumberId,
+        accessToken,
+        to: phone,
+        filename: `${quotation.quotationNo}.pdf`,
+        caption: msg,
+        pdfBase64,
+      })
+      if (result.ok) {
+        addToast({ type: 'success', title: 'WhatsApp sent', message: `Quotation PDF sent to ${phone}` })
+        return
+      }
+      addToast({ type: 'error', title: 'WhatsApp API failed', message: result.error ?? 'Opening manual WhatsApp instead.' })
+    }
+    await window.api?.shareWhatsApp(phone, msg)
   }
 
   return (
@@ -334,6 +371,17 @@ export default function QuotationDetail() {
           className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
           <Printer size={13} /> PDF / Print
         </button>
+        {hasFeature(licensePay, 'whatsapp') ? (
+          <button onClick={handleShareWhatsApp}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors">
+            <MessageCircle size={13} /> WhatsApp
+          </button>
+        ) : (
+          <button disabled title="Premium feature"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-500 bg-slate-800 rounded-lg cursor-not-allowed">
+            <Lock size={13} /> WhatsApp
+          </button>
+        )}
         {/* Delete pushed right */}
         {isEditable && (
           <div className="ml-auto">
@@ -384,10 +432,10 @@ export default function QuotationDetail() {
                 <td className="px-4 py-3 text-slate-500 text-xs">{i + 1}</td>
                 <td className="px-4 py-3 text-white font-medium">{item.productName}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-slate-300">{item.quantity}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(item.sellingPrice, 'Rs.')}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-400">{item.discountAmount > 0 ? `− ${formatCurrency(item.discountAmount, 'Rs.')}` : '—'}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-slate-400">{item.taxAmount > 0 ? formatCurrency(item.taxAmount, 'Rs.') : '—'}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-white font-semibold">{formatCurrency(item.lineTotal, 'Rs.')}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(item.sellingPrice, '₹')}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-slate-400">{item.discountAmount > 0 ? `− ${formatCurrency(item.discountAmount, '₹')}` : '—'}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-slate-400">{item.taxAmount > 0 ? formatCurrency(item.taxAmount, '₹') : '—'}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-white font-semibold">{formatCurrency(item.lineTotal, '₹')}</td>
               </tr>
             ))}
           </tbody>
@@ -397,10 +445,10 @@ export default function QuotationDetail() {
       {/* Totals */}
       <div className="flex justify-end">
         <div className="w-64 space-y-2 text-sm bg-slate-900 rounded-xl border border-slate-800 p-5">
-          <div className="flex justify-between text-slate-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(quotation.subtotal, 'Rs.')}</span></div>
-          {quotation.discountAmount > 0 && <div className="flex justify-between text-yellow-400"><span>Discount</span><span className="tabular-nums">− {formatCurrency(quotation.discountAmount, 'Rs.')}</span></div>}
-          {quotation.taxAmount > 0 && <div className="flex justify-between text-slate-400"><span>Tax</span><span className="tabular-nums">{formatCurrency(quotation.taxAmount, 'Rs.')}</span></div>}
-          <div className="flex justify-between text-white font-bold text-base pt-2 border-t border-slate-800"><span>Total</span><span className="tabular-nums">{formatCurrency(quotation.total, 'Rs.')}</span></div>
+          <div className="flex justify-between text-slate-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(quotation.subtotal, '₹')}</span></div>
+          {quotation.discountAmount > 0 && <div className="flex justify-between text-yellow-400"><span>Discount</span><span className="tabular-nums">− {formatCurrency(quotation.discountAmount, '₹')}</span></div>}
+          {quotation.taxAmount > 0 && <div className="flex justify-between text-slate-400"><span>Tax</span><span className="tabular-nums">{formatCurrency(quotation.taxAmount, '₹')}</span></div>}
+          <div className="flex justify-between text-white font-bold text-base pt-2 border-t border-slate-800"><span>Total</span><span className="tabular-nums">{formatCurrency(quotation.total, '₹')}</span></div>
         </div>
       </div>
 
@@ -454,7 +502,7 @@ export default function QuotationDetail() {
               <label className="block text-xs font-medium text-slate-400">Discount</label>
               <div className="flex gap-2">
                 <select {...register('discountType')} className="input w-28">
-                  <option value="fixed">Rs.</option>
+                  <option value="fixed">₹</option>
                   <option value="percent">%</option>
                 </select>
                 <input {...register('discountValue')} type="number" step="0.01" min="0" className="input flex-1 text-right" />
@@ -467,10 +515,10 @@ export default function QuotationDetail() {
           </div>
 
           <div className="rounded-lg bg-slate-900 p-4 space-y-1.5 text-sm">
-            <div className="flex justify-between text-slate-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(editSubtotal, 'Rs.')}</span></div>
-            {editDisc > 0 && <div className="flex justify-between text-yellow-400"><span>Discount</span><span className="tabular-nums">− {formatCurrency(editDisc, 'Rs.')}</span></div>}
-            {editTax > 0 && <div className="flex justify-between text-slate-400"><span>Tax</span><span className="tabular-nums">{formatCurrency(editTax, 'Rs.')}</span></div>}
-            <div className="flex justify-between text-white font-bold text-base pt-1 border-t border-slate-800"><span>Total</span><span className="tabular-nums">{formatCurrency(editTotal, 'Rs.')}</span></div>
+            <div className="flex justify-between text-slate-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(editSubtotal, '₹')}</span></div>
+            {editDisc > 0 && <div className="flex justify-between text-yellow-400"><span>Discount</span><span className="tabular-nums">− {formatCurrency(editDisc, '₹')}</span></div>}
+            {editTax > 0 && <div className="flex justify-between text-slate-400"><span>Tax</span><span className="tabular-nums">{formatCurrency(editTax, '₹')}</span></div>}
+            <div className="flex justify-between text-white font-bold text-base pt-1 border-t border-slate-800"><span>Total</span><span className="tabular-nums">{formatCurrency(editTotal, '₹')}</span></div>
           </div>
 
           <div className="flex justify-end gap-3 pt-2">
@@ -511,4 +559,16 @@ export default function QuotationDetail() {
       />
     </div>
   )
+}
+
+export default function QuotationDetail() {
+  const { payload } = useLicense()
+  if (!hasFeature(payload, 'quotations')) {
+    return (
+      <div className="p-6">
+        <UpgradePrompt featureName="Quotation Module" featureId="quotations" price="₹999" variant="card" />
+      </div>
+    )
+  }
+  return <QuotationDetailInner />
 }

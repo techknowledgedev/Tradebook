@@ -65,6 +65,6 @@ async function seedDefaults(db: ReturnType<typeof drizzle<typeof schema>>): Prom
   }
   const [existingSettings] = await db.select({ id: settings.id }).from(settings).limit(1)
   if (!existingSettings) {
-    await db.insert(settings).values({ id: 1, businessName: 'My Business', currencyCode: 'PKR', currencySymbol: 'Rs.' })
+    await db.insert(settings).values({ id: 1, businessName: 'My Business', currencyCode: 'INR', currencySymbol: '₹' })
   }
 }

@@ -84,6 +84,12 @@ const api = {
   shareWhatsApp: (phone: string, message: string): Promise<void> =>
     ipcRenderer.invoke('share:whatsapp', phone, message),
 
+  /** Send a PDF document through WhatsApp Business Cloud API. */
+  sendWhatsAppDocument: (payload: {
+    phoneNumberId: string; accessToken: string; to: string; filename: string; caption: string; pdfBase64: string
+  }): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('whatsapp:send-document', payload),
+
   /**
    * Send an SMS via Fast2SMS REST API (called from main process to avoid CORS).
    */

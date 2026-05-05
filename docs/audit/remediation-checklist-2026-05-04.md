@@ -36,11 +36,11 @@ Status legend: `[ ]` pending, `[~]` in progress, `[x]` fixed/implemented, `[!]` 
 
 ## Missing Features / Business Logic Gaps
 
-- [ ] Double-entry accounting ledger.
+- [x] Double-entry accounting ledger.
 - [x] Sale invoice edit/reconciliation with stock adjustment.
 - [x] Branch stock transfers and per-branch stock model.
 - [x] Opening balances included in aging reports.
-- [ ] GST CGST/SGST/IGST split support.
+- [x] GST CGST/SGST/IGST split support.
 - [x] Quotation stock reservation.
 - [x] Customer/supplier balance maintenance.
 
@@ -48,7 +48,7 @@ Status legend: `[ ]` pending, `[~]` in progress, `[x]` fixed/implemented, `[!]` 
 
 - [x] Add database indexes for branch/date/status/deletedAt filters.
 - [x] Move aging bucket calculations into SQL and add filters.
-- [ ] Keep list screens server-paginated or virtualized.
+- [x] Keep list screens server-paginated or virtualized.
 - [x] Batch bulk-import existence checks.
 - [x] Exclude heavy/blob fields from list queries.
 
@@ -64,10 +64,10 @@ Status legend: `[ ]` pending, `[~]` in progress, `[x]` fixed/implemented, `[!]` 
 ## Premium Features
 
 - [x] Branch-aware stock transfers and inventory valuation.
-- [ ] GST-ready reports with CGST/SGST/IGST split.
-- [ ] WhatsApp/SMS payment reminders.
+- [x] GST-ready reports with CGST/SGST/IGST split.
+- [x] WhatsApp/SMS payment reminders and document delivery.
 - [x] Quotation stock reservation and expiry automation.
-- [ ] Invoice/customer audit timeline.
+- [x] Invoice/customer audit timeline.
 
 ## Verification Log
 
@@ -106,3 +106,26 @@ Status legend: `[ ]` pending, `[~]` in progress, `[x]` fixed/implemented, `[!]` 
 - 2026-05-05: `corepack pnpm --filter @tradebook/server typecheck` passed.
 - 2026-05-05: `corepack pnpm --filter @tradebook/renderer typecheck` passed.
 - 2026-05-05: `corepack pnpm --filter @tradebook/desktop typecheck` passed.
+- 2026-05-05: Implemented optional WhatsApp Business Cloud API PDF delivery for invoice and quotation PDFs, with no-API manual WhatsApp fallback.
+- 2026-05-05: `corepack pnpm --filter @tradebook/shared exec tsc --noEmit --tsBuildInfoFile .\tradebook-shared.tsbuildinfo` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/server typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/renderer typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/desktop typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/shared test -- quotations stock-transfers products inventory` passed: 4 files, 35 tests.
+- 2026-05-05: `corepack pnpm --filter @tradebook/renderer test -- pdfExport` passed: 1 file, 12 tests.
+- 2026-05-05: Implemented branch-scoped sale/customer activity timelines from audit logs, payments, and sale returns.
+- 2026-05-05: Implemented GST state-code-aware CGST/SGST/IGST split for tax report and GSTR-1 exports; confirmed primary list screens use server pagination.
+- 2026-05-05: `corepack pnpm --filter @tradebook/shared exec tsc --noEmit --tsBuildInfoFile .\tradebook-shared.tsbuildinfo` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/server typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/renderer typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/desktop typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/shared test -- reports audit` passed: 1 file, 8 tests.
+- 2026-05-05: `corepack pnpm --filter @tradebook/renderer test -- Reports AuditLog SaleDetail` passed: 3 files, 15 tests.
+- 2026-05-05: Implemented double-entry accounting journal table, migrations, analytics-protected accounting router, and balanced postings for sale invoices, purchase invoices, and sale/purchase payments.
+- 2026-05-05: Hid GST percentage labels from printed invoice tax rows, merged analytics navigation into Reports, gated quotations as a premium feature, and removed product image invoice upsell from the premium catalogue.
+- 2026-05-05: Switched default currency/country posture to India by setting INR/₹ defaults across schema seeds, migrations, UI fallbacks, tests, and docs; built Windows x64 distributable.
+- 2026-05-05: `corepack pnpm --filter @tradebook/shared exec tsc --noEmit --tsBuildInfoFile .\tradebook-shared.tsbuildinfo` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/server typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/desktop typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/renderer typecheck` passed.
+- 2026-05-05: `corepack pnpm --filter @tradebook/shared test -- sale-invoices purchase-invoices payments reports` passed: 4 files, 49 tests.

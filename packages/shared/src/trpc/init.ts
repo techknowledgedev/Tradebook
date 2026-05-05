@@ -40,6 +40,7 @@ export const adminProcedure      = t.procedure.use(isAdminOrOwner)
  */
 export function requireFeature(featureId: string) {
   return t.middleware(({ ctx, next }) => {
+    if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED' })
     const features = ctx.licenseFeatures ?? []
     if (!features.includes('all') && !features.includes(featureId)) {
       throw new TRPCError({
@@ -47,6 +48,6 @@ export function requireFeature(featureId: string) {
         message: `Feature '${featureId}' requires a premium license.`,
       })
     }
-    return next({ ctx })
+    return next({ ctx: { ...ctx, user: ctx.user } })
   })
 }

@@ -78,7 +78,7 @@ export default function PurchaseDetail() {
         phone:          settings?.businessPhone   ?? '',
         email:          settings?.businessEmail   ?? '',
         taxId:          settings?.businessTaxId   ?? '',
-        currencySymbol: settings?.currencySymbol  ?? 'Rs.',
+        currencySymbol: settings?.currencySymbol  ?? '₹',
         invoiceTerms:   settings?.invoiceTerms    ?? '',
         logo:           (settings as { businessLogoBase64?: string })?.businessLogoBase64 ?? undefined,
         invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate    as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
@@ -131,7 +131,7 @@ export default function PurchaseDetail() {
   // Re-derive total from line items to correctly handle old invoices where discount wasn't applied
   const derivedTotal = invoice.items.reduce((s, i) => s + i.lineTotal, 0) - invoice.discountAmount + invoice.shippingCost
   const balance      = Math.max(0, derivedTotal - invoice.amountPaid)
-  const currSym      = settings?.currencySymbol ?? 'Rs.'
+  const currSym      = settings?.currencySymbol ?? '₹'
   const bizLogo      = (settings as { businessLogoBase64?: string })?.businessLogoBase64
   const supplier     = suppliers?.rows.find((s) => s.id === invoice.supplierId)
   const payStatus    = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
@@ -232,9 +232,9 @@ export default function PurchaseDetail() {
                       <p className="text-xs text-slate-500">{item.sku}</p>
                     </td>
                     <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{item.quantity} {item.unit}</td>
-                    <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{formatCurrency(item.costPrice, 'Rs.')}</td>
-                    <td className="px-4 py-3 text-right text-slate-400 tabular-nums">{item.discountAmount > 0 ? formatCurrency(item.discountAmount, 'Rs.') : '—'}</td>
-                    <td className="px-4 py-3 text-right font-medium text-white tabular-nums">{formatCurrency(item.lineTotal, 'Rs.')}</td>
+                    <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{formatCurrency(item.costPrice, '₹')}</td>
+                    <td className="px-4 py-3 text-right text-slate-400 tabular-nums">{item.discountAmount > 0 ? formatCurrency(item.discountAmount, '₹') : '—'}</td>
+                    <td className="px-4 py-3 text-right font-medium text-white tabular-nums">{formatCurrency(item.lineTotal, '₹')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -242,18 +242,18 @@ export default function PurchaseDetail() {
                 {invoice.discountAmount > 0 && (
                   <tr>
                     <td colSpan={4} className="px-4 py-2 text-right text-slate-400 text-xs">Discount</td>
-                    <td className="px-4 py-2 text-right text-rose-400 tabular-nums">−{formatCurrency(invoice.discountAmount, 'Rs.')}</td>
+                    <td className="px-4 py-2 text-right text-rose-400 tabular-nums">−{formatCurrency(invoice.discountAmount, '₹')}</td>
                   </tr>
                 )}
                 {invoice.shippingCost > 0 && (
                   <tr>
                     <td colSpan={4} className="px-4 py-2 text-right text-slate-400 text-xs">Shipping</td>
-                    <td className="px-4 py-2 text-right text-slate-300 tabular-nums">{formatCurrency(invoice.shippingCost, 'Rs.')}</td>
+                    <td className="px-4 py-2 text-right text-slate-300 tabular-nums">{formatCurrency(invoice.shippingCost, '₹')}</td>
                   </tr>
                 )}
                 <tr>
                   <td colSpan={4} className="px-4 py-3 text-right font-semibold text-slate-300">Grand Total</td>
-                  <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(derivedTotal, 'Rs.')}</td>
+                  <td className="px-4 py-3 text-right font-bold text-white tabular-nums">{formatCurrency(derivedTotal, '₹')}</td>
                 </tr>
               </tfoot>
             </table>

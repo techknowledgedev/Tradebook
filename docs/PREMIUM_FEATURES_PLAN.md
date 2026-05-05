@@ -30,7 +30,7 @@
 ### ✅ A1. Gate existing features behind `requireFeature()`
 
 **Status:** Completed  
-**License IDs:** `csv-import`, `gst-filing`, `analytics`, `barcode`  
+**License IDs:** `csv-import`, `gst-filing`, `analytics`, `barcode`, `quotations`  
 **Files changed:** `packages/shared/src/trpc/routers/products.ts`, `reports.ts`
 
 - `products.bulkImport` → `requireFeature('csv-import')`
@@ -94,18 +94,18 @@
 
 ---
 
-### ✅ B2. Advanced Analytics Dashboard
+### ✅ B2. Advanced Reports & Analytics
 
 **Status:** Completed  
 **License ID:** `analytics`  
-**Files changed:** `packages/shared/src/trpc/routers/reports.ts`, new `renderer/src/pages/analytics/Analytics.tsx`, `renderer/src/App.tsx`, `renderer/src/components/layout/Sidebar.tsx`
+**Files changed:** `packages/shared/src/trpc/routers/reports.ts`, `renderer/src/pages/reports/Reports.tsx`, `renderer/src/App.tsx`, `renderer/src/components/layout/Sidebar.tsx`
 
 Three new tRPC procedures (all gated):
 - `reports.customerRevenue` — top customers by revenue with progress bars
 - `reports.profitMargins` — profit margin % by product category (bar chart + table)
 - `reports.paymentMethodTrend` — revenue by payment method (pie chart)
 
-New `/analytics` page accessible from sidebar.
+Analytics now lives inside Reports as the Analytics tab. The old `/analytics` route redirects to `/reports`.
 
 ---
 
@@ -185,7 +185,7 @@ New `/analytics` page accessible from sidebar.
 
 | # | Feature | License ID | Complexity | Status |
 |---|---------|-----------|-----------|--------|
-| 1 | Gate existing features | `analytics`, `csv-import`, `gst-filing`, `barcode` | Low | ✅ Done |
+| 1 | Gate existing features | `analytics`, `csv-import`, `gst-filing`, `barcode`, `quotations` | Low | ✅ Done |
 | 2 | WhatsApp sharing | `whatsapp` | Low | ✅ Done |
 | 3 | Barcode in POS | `barcode` | Low | ✅ Done |
 | 4 | Customer CSV import | `csv-import` | Low | ✅ Done |
@@ -208,7 +208,7 @@ New `/analytics` page accessible from sidebar.
 | Barcode POS | `packages/shared/src/trpc/routers/products.ts`, `renderer/pages/pos/POS.tsx` |
 | Customer import | `packages/shared/src/trpc/routers/customers.ts`, `renderer/pages/customers/Customers.tsx` |
 | GST reports | `packages/shared/src/trpc/routers/reports.ts`, `renderer/pages/reports/Reports.tsx` |
-| Analytics | `packages/shared/src/trpc/routers/reports.ts`, `renderer/pages/analytics/Analytics.tsx` |
+| Analytics | `packages/shared/src/trpc/routers/reports.ts`, `renderer/pages/reports/Reports.tsx` |
 | SMS | `packages/shared/src/schema/tables.ts`, `packages/desktop/src/main/index.ts`, `renderer/pages/settings/Settings.tsx` |
 | Recurring | `packages/shared/src/schema/tables.ts`, `routers/recurring.ts`, `renderer/pages/sales/RecurringInvoices.tsx` |
 | Templates | `packages/renderer/src/utils/pdfExport.ts`, `renderer/pages/settings/Settings.tsx` |

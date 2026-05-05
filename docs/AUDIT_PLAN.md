@@ -87,7 +87,7 @@ All test tasks declared so `turbo run test` works from root.
 | parseAmount float | `"99.99"` | `9999` | Off-by-one in totals |
 | parseAmount rounding | `"99.999"` | `10000` | Paisa rounding |
 | formatAmount | `10000` | `"100.00"` | Display wrong |
-| formatCurrency | `10000, "Rs."` | `"Rs. 100.00"` | Invoice amounts wrong |
+| formatCurrency | `10000, "₹"` | `"₹ 100.00"` | Invoice amounts wrong |
 | applyDiscount fixed | `subtotal=10000, fixed, value=500` | `discountAmount=500, total=9500` | Invoice total wrong |
 | applyDiscount percent | `subtotal=10000, percent, value=1000` (10%) | `discountAmount=1000, total=9000` | Percent discount wrong |
 | applyDiscount percent basis points | `subtotal=10000, percent, value=1750` (17.5%) | `discountAmount=1750` | Tax rate confusion |
@@ -110,9 +110,9 @@ All test tasks declared so `turbo run test` works from root.
 | fmtDateTime | `"2025-01-15T10:30:00Z"` | `"15 Jan 2025, 10:30"` |
 | todayISO | — | matches `/^\d{4}-\d{2}-\d{2}$/` |
 | firstDayOfMonth | — | day = "01" |
-| fmtCompact thousands | `100000` (Rs.1000) | `"1.0K"` |
-| fmtCompact millions | `100000000` (Rs.1M) | `"1.0M"` |
-| fmtCompact small | `9999` (Rs.99.99) | `"99.99"` |
+| fmtCompact thousands | `100000` (₹1000) | `"1.0K"` |
+| fmtCompact millions | `100000000` (₹1M) | `"1.0M"` |
+| fmtCompact small | `9999` (₹99.99) | `"99.99"` |
 | pluralise singular | `1, "item"` | `"item"` |
 | pluralise plural | `2, "item"` | `"items"` |
 
@@ -594,22 +594,22 @@ export async function createTestDb() {
 *Manual test matrix — execute in the installed Electron app.*
 
 ### 6.1 Complete Sale Cycle
-1. Create product (SKU: TEST-001, stock: 10, price: Rs.500)
+1. Create product (SKU: TEST-001, stock: 10, price: ₹500)
 2. Create sale invoice: 2× TEST-001
-3. Verify: invoice total = Rs.1,000
+3. Verify: invoice total = ₹1,000
 4. Verify: product stock = 8
-5. Record payment of Rs.500
-6. Verify: status = "partial", balance = Rs.500
-7. Record remaining Rs.500
-8. Verify: status = "paid", balance = Rs.0
+5. Record payment of ₹500
+6. Verify: status = "partial", balance = ₹500
+7. Record remaining ₹500
+8. Verify: status = "paid", balance = ₹0
 9. Process return of 1× TEST-001
 10. Verify: product stock = 9
 
 ### 6.2 Complete Purchase Cycle
 1. Create supplier
-2. Create purchase invoice: 50× TEST-001 @ Rs.200
+2. Create purchase invoice: 50× TEST-001 @ ₹200
 3. Verify: product stock = 9 + 50 = 59
-4. Verify: costPrice updated to Rs.200 on product
+4. Verify: costPrice updated to ₹200 on product
 5. Record partial payment
 6. Record final payment → status = "paid"
 

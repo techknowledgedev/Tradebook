@@ -15,6 +15,8 @@ import Badge         from '@/components/ui/Badge'
 import EmptyState    from '@/components/ui/EmptyState'
 import Spinner       from '@/components/ui/Spinner'
 import SearchInput   from '@/components/ui/SearchInput'
+import UpgradePrompt from '@/components/ui/UpgradePrompt'
+import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 // ── Status badge variant ──────────────────────────────────────────────────────
 function qtStatus(s: string): 'green' | 'yellow' | 'blue' | 'red' | 'gray' {
@@ -128,11 +130,11 @@ function QtLineRow({ index, register, control, setValue, remove }: {
       </div>
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <label className="block text-[10px] text-slate-500 mb-1">Unit Price (Rs.)</label>
+          <label className="block text-[10px] text-slate-500 mb-1">Unit Price (₹)</label>
           <input {...register(`items.${index}.salePrice`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
-          <label className="block text-[10px] text-slate-500 mb-1">Discount (Rs.)</label>
+          <label className="block text-[10px] text-slate-500 mb-1">Discount (₹)</label>
           <input {...register(`items.${index}.discount`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
@@ -141,7 +143,7 @@ function QtLineRow({ index, register, control, setValue, remove }: {
         </div>
         <div className="flex-1 text-right">
           <label className="block text-[10px] text-slate-500 mb-1">Line Total</label>
-          <p className="text-sm font-semibold text-white py-2">{formatCurrency(lineTotal, 'Rs.')}</p>
+          <p className="text-sm font-semibold text-white py-2">{formatCurrency(lineTotal, '₹')}</p>
         </div>
       </div>
     </div>
@@ -149,7 +151,7 @@ function QtLineRow({ index, register, control, setValue, remove }: {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export default function Quotations() {
+function QuotationsInner() {
   const addToast = useUIStore((s) => s.addToast)
   const navigate = useNavigate()
   const utils    = trpc.useUtils()
@@ -291,7 +293,7 @@ export default function Quotations() {
                 <td className="px-4 py-3 text-slate-300">{fmtDate(row.quotationDate)}</td>
                 <td className="px-4 py-3 text-slate-400">{row.validUntil ? fmtDate(row.validUntil) : '—'}</td>
                 <td className="px-4 py-3 text-slate-300">{row.customerName || <span className="text-slate-600">Walk-in</span>}</td>
-                <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(row.total, 'Rs.')}</td>
+                <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(row.total, '₹')}</td>
                 <td className="px-4 py-3 text-center">
                   <Badge label={row.status} variant={qtStatus(row.status)} />
                 </td>
@@ -382,7 +384,7 @@ export default function Quotations() {
               <label className="block text-xs font-medium text-slate-400">Discount</label>
               <div className="flex gap-2">
                 <select {...register('discountType')} className="input w-28">
-                  <option value="fixed">Rs.</option>
+                  <option value="fixed">₹</option>
                   <option value="percent">%</option>
                 </select>
                 <input {...register('discountValue')} type="number" step="0.01" min="0" className="input flex-1 text-right" />
@@ -396,10 +398,10 @@ export default function Quotations() {
 
           {/* Totals */}
           <div className="rounded-lg bg-slate-900 p-4 space-y-1.5 text-sm">
-            <div className="flex justify-between text-slate-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(subtotal, 'Rs.')}</span></div>
-            {discountAmount > 0 && <div className="flex justify-between text-yellow-400"><span>Discount</span><span className="tabular-nums">− {formatCurrency(discountAmount, 'Rs.')}</span></div>}
-            {taxTotal > 0 && <div className="flex justify-between text-slate-400"><span>Tax</span><span className="tabular-nums">{formatCurrency(taxTotal, 'Rs.')}</span></div>}
-            <div className="flex justify-between text-white font-bold text-base pt-1 border-t border-slate-800"><span>Total</span><span className="tabular-nums">{formatCurrency(grandTotal, 'Rs.')}</span></div>
+            <div className="flex justify-between text-slate-400"><span>Subtotal</span><span className="tabular-nums">{formatCurrency(subtotal, '₹')}</span></div>
+            {discountAmount > 0 && <div className="flex justify-between text-yellow-400"><span>Discount</span><span className="tabular-nums">− {formatCurrency(discountAmount, '₹')}</span></div>}
+            {taxTotal > 0 && <div className="flex justify-between text-slate-400"><span>Tax</span><span className="tabular-nums">{formatCurrency(taxTotal, '₹')}</span></div>}
+            <div className="flex justify-between text-white font-bold text-base pt-1 border-t border-slate-800"><span>Total</span><span className="tabular-nums">{formatCurrency(grandTotal, '₹')}</span></div>
           </div>
 
           <div className="flex justify-end gap-3 pt-2">
@@ -425,4 +427,16 @@ export default function Quotations() {
       />
     </div>
   )
+}
+
+export default function Quotations() {
+  const { payload } = useLicense()
+  if (!hasFeature(payload, 'quotations')) {
+    return (
+      <div className="p-6">
+        <UpgradePrompt featureName="Quotation Module" featureId="quotations" price="₹999" variant="card" />
+      </div>
+    )
+  }
+  return <QuotationsInner />
 }

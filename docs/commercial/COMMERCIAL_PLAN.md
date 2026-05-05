@@ -31,7 +31,8 @@ All premium features ship inside the main app binary, locked behind an RSA-signe
 | `whatsapp` | WhatsApp Invoice Sharing | ₹999 | Planned |
 | `sms` | SMS Payment Reminders | ₹999 | Planned |
 | `barcode` | Barcode Scanner Integration | ₹999 | In Progress |
-| `analytics` | Advanced Analytics Dashboard | ₹999 | Planned |
+| `analytics` | Advanced Reports & Analytics | ₹999 | Implemented |
+| `quotations` | Quotation Module | ₹999 | Implemented |
 | `templates` | Custom Invoice Templates | ₹999 | Planned |
 | `csv-import` | Bulk Product CSV Import | ₹999 | Planned |
 | `multi-currency` | Multi-Currency per Invoice | ₹999 | Planned |
@@ -44,7 +45,7 @@ All premium features ship inside the main app binary, locked behind an RSA-signe
 | Bundle | Includes | Price |
 |---|---|---|
 | Essential Pack | whatsapp + sms + barcode | ₹2,499 (save ₹498) |
-| Business Pack | Essential + analytics + templates + csv-import | ₹3,999 (save ₹1,995) |
+| Business Pack | Essential + analytics + quotations + templates + csv-import | ₹4,999 (save ₹995) |
 | All-Inclusive | All 10 features | ₹4,999 (save ₹4,991) |
 
 ---

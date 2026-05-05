@@ -201,7 +201,7 @@ function LineRow({ index, register, control, setValue, remove }: {
         </div>
         <div>
           <label className="block text-[10px] text-slate-500 mb-1">Amount</label>
-          <p className="input w-full text-sm font-semibold text-white tabular-nums bg-slate-700/40 cursor-default select-none">{formatCurrency(Math.round(lineTotal), 'Rs.')}</p>
+          <p className="input w-full text-sm font-semibold text-white tabular-nums bg-slate-700/40 cursor-default select-none">{formatCurrency(Math.round(lineTotal), '₹')}</p>
         </div>
       </div>
     </div>
@@ -332,8 +332,8 @@ export default function Purchases() {
                   <td className="px-4 py-3 font-mono text-xs text-indigo-400">{row.invoiceNo}</td>
                   <td className="px-4 py-3 text-slate-300">{fmtDate(row.invoiceDate)}</td>
                   <td className="px-4 py-3 text-slate-300">{sup?.name ?? '—'}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-white font-medium">{formatCurrency(row.total, 'Rs.')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(row.amountPaid, 'Rs.')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-white font-medium">{formatCurrency(row.total, '₹')}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{formatCurrency(row.amountPaid, '₹')}</td>
                   <td className="px-4 py-3 text-center"><Badge label={row.status} variant={statusVariant(row.status)} /></td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1 justify-end">
@@ -448,15 +448,15 @@ export default function Purchases() {
             <div className="w-64 text-sm">
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Subtotal</span>
-                <span className="text-white tabular-nums">{formatCurrency(subtotal, 'Rs.')}</span>
+                <span className="text-white tabular-nums">{formatCurrency(subtotal, '₹')}</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Tax</span>
-                <span className="text-white tabular-nums">{formatCurrency(taxTotal, 'Rs.')}</span>
+                <span className="text-white tabular-nums">{formatCurrency(taxTotal, '₹')}</span>
               </div>
               <div className="flex justify-between py-1.5 border-t border-slate-700 mt-1">
                 <span className="font-semibold text-white">Total</span>
-                <span className="font-bold text-white tabular-nums text-base">{formatCurrency(grandTotal, 'Rs.')}</span>
+                <span className="font-bold text-white tabular-nums text-base">{formatCurrency(grandTotal, '₹')}</span>
               </div>
             </div>
           </div>

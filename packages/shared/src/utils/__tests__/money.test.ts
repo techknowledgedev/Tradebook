@@ -46,11 +46,11 @@ describe('formatAmount', () => {
 
 describe('formatCurrency', () => {
   it('prepends symbol and formats amount', () => {
-    expect(formatCurrency(10000, 'Rs.')).toContain('Rs.')
-    expect(formatCurrency(10000, 'Rs.')).toContain('100')
+    expect(formatCurrency(10000, '₹')).toContain('₹')
+    expect(formatCurrency(10000, '₹')).toContain('100')
   })
   it('includes two decimal places', () => {
-    expect(formatCurrency(10050, 'Rs.')).toContain('100.50')
+    expect(formatCurrency(10050, '₹')).toContain('100.50')
   })
   it('works with zero', () => {
     expect(formatCurrency(0, '$')).toContain('0.00')

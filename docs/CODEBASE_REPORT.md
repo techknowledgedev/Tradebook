@@ -346,8 +346,8 @@ This section lists every hardcoded value found in the codebase with the file loc
 | Value | Location | Notes |
 |---|---|---|
 | Business Name: `My Business` | `packages/desktop/src/db/adapter.ts` — settings seed | Changed at setup |
-| Currency Code: `PKR` | `packages/desktop/src/db/adapter.ts` — settings seed | Pakistan Rupee |
-| Currency Symbol: `Rs.` | `packages/desktop/src/db/adapter.ts` — settings seed | Rendered in all monetary fields |
+| Currency Code: `INR` | `packages/desktop/src/db/adapter.ts` — settings seed | Indian Rupee |
+| Currency Symbol: `₹` | `packages/desktop/src/db/adapter.ts` — settings seed | Rendered in all monetary fields |
 | Tax Label: `Tax` | `packages/desktop/src/db/adapter.ts` — settings seed | |
 | Default Tax Rate: `0` (0%) | `packages/desktop/src/db/adapter.ts` — settings seed | |
 | Invoice Prefix: `INV` | `packages/desktop/src/db/adapter.ts` — settings seed | |
@@ -587,7 +587,7 @@ From `docs/AUDIT_PLAN.md` and code review:
 
 ### Currency & Regional Settings
 - Currency is fully configurable per-business (code + symbol stored in `settings`)
-- Default is PKR / Rs. (Pakistan Rupee)
+- Default is INR / ₹ (Indian Rupee)
 - All monetary amounts stored as integers (paisa/cents) — format applied in UI
 - Date format is configurable (stored in settings)
 - Fiscal year start is configurable (MM-DD)

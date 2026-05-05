@@ -4,13 +4,28 @@ import { router, protectedProcedure, requireFeature } from '../init'
 import {
   saleInvoices, purchaseInvoices, expenses,
   saleInvoiceItems, purchaseInvoiceItems,
-  products, productStocks, customers, suppliers, categories,
+  products, productStocks, customers, suppliers, categories, settings,
 } from '../../schema/tables'
 import { reportDateRangeSchema } from '../../schema/validators'
 import type { AppContext } from '../context'
 
 function scopedBranchId(ctx: Pick<AppContext, 'user'>, requested?: number): number | undefined {
   return ctx.user?.branchId ?? requested
+}
+
+function gstStateCode(gstin?: string | null): string | null {
+  const cleaned = (gstin ?? '').trim().toUpperCase()
+  return /^\d{2}[A-Z0-9]{13}$/.test(cleaned) ? cleaned.slice(0, 2) : null
+}
+
+function splitGst(taxAmount: number, sellerGstin?: string | null, buyerGstin?: string | null): { cgst: number; sgst: number; igst: number } {
+  const sellerState = gstStateCode(sellerGstin)
+  const buyerState  = gstStateCode(buyerGstin)
+  if (sellerState && buyerState && sellerState !== buyerState) {
+    return { cgst: 0, sgst: 0, igst: taxAmount }
+  }
+  const cgst = Math.floor(taxAmount / 2)
+  return { cgst, sgst: taxAmount - cgst, igst: 0 }
 }
 
 export const reportsRouter = router({
@@ -456,17 +471,21 @@ export const reportsRouter = router({
       const { from, to } = input
       const branchId = scopedBranchId(ctx, input.branchId)
 
-      const rows = await ctx.db
+      const [business] = await ctx.db.select({ gstin: settings.businessTaxId }).from(settings).limit(1)
+
+      const lineRows = await ctx.db
         .select({
           productName: saleInvoiceItems.productName,
           sku:         saleInvoiceItems.sku,
           taxRate:     saleInvoiceItems.taxRate,
-          taxAmount:   sql<number>`sum(${saleInvoiceItems.taxAmount})`,
-          lineTotal:   sql<number>`sum(${saleInvoiceItems.lineTotal})`,
-          qty:         sql<number>`sum(${saleInvoiceItems.quantity})`,
+          taxAmount:   saleInvoiceItems.taxAmount,
+          lineTotal:   saleInvoiceItems.lineTotal,
+          qty:         saleInvoiceItems.quantity,
+          customerGstin: customers.taxId,
         })
         .from(saleInvoiceItems)
         .innerJoin(saleInvoices, eq(saleInvoiceItems.invoiceId, saleInvoices.id))
+        .leftJoin(customers, eq(saleInvoices.customerId, customers.id))
         .where(and(
           isNull(saleInvoices.deletedAt),
           ne(saleInvoices.status, 'cancelled'),
@@ -475,13 +494,53 @@ export const reportsRouter = router({
           sql`${saleInvoiceItems.taxRate} > 0`,
           branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
-        .groupBy(saleInvoiceItems.productName, saleInvoiceItems.sku, saleInvoiceItems.taxRate)
-        .orderBy(desc(sql`sum(${saleInvoiceItems.taxAmount})`))
+
+      const grouped = new Map<string, {
+        productName: string
+        sku: string
+        taxRate: number
+        taxAmount: number
+        lineTotal: number
+        taxableValue: number
+        qty: number
+        cgst: number
+        sgst: number
+        igst: number
+      }>()
+      for (const row of lineRows) {
+        const key = `${row.productName}\u0000${row.sku}\u0000${row.taxRate}`
+        const current = grouped.get(key) ?? {
+          productName: row.productName,
+          sku: row.sku,
+          taxRate: row.taxRate,
+          taxAmount: 0,
+          lineTotal: 0,
+          taxableValue: 0,
+          qty: 0,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+        }
+        const split = splitGst(row.taxAmount, business?.gstin, row.customerGstin)
+        current.taxAmount += row.taxAmount
+        current.lineTotal += row.lineTotal
+        current.taxableValue += row.lineTotal - row.taxAmount
+        current.qty += row.qty
+        current.cgst += split.cgst
+        current.sgst += split.sgst
+        current.igst += split.igst
+        grouped.set(key, current)
+      }
+      const rows = [...grouped.values()].sort((a, b) => b.taxAmount - a.taxAmount)
 
       const totalTax = rows.reduce((s, r) => s + r.taxAmount, 0)
       const totalSales = rows.reduce((s, r) => s + r.lineTotal, 0)
+      const totalTaxable = rows.reduce((s, r) => s + r.taxableValue, 0)
+      const totalCgst = rows.reduce((s, r) => s + r.cgst, 0)
+      const totalSgst = rows.reduce((s, r) => s + r.sgst, 0)
+      const totalIgst = rows.reduce((s, r) => s + r.igst, 0)
 
-      return { rows, totalTax, totalSales }
+      return { rows, totalTax, totalSales, totalTaxable, totalCgst, totalSgst, totalIgst }
     }),
 
   /** Daily cash register — all money-in/out transactions for a single day */
@@ -655,6 +714,7 @@ export const reportsRouter = router({
     .query(async ({ ctx, input }) => {
       const { from, to } = input
       const branchId = scopedBranchId(ctx, input.branchId)
+      const [business] = await ctx.db.select({ gstin: settings.businessTaxId }).from(settings).limit(1)
 
       // Fetch all confirmed / partial sale invoices in the range with customer info
       const invoices = await ctx.db
@@ -682,40 +742,54 @@ export const reportsRouter = router({
       // B2B: invoices to registered businesses (have GSTIN)
       const b2b = invoices
         .filter((i) => i.customerGstin && i.customerGstin.length >= 15)
-        .map((i) => ({
-          invoiceNo:    i.invoiceNo,
-          invoiceDate:  i.invoiceDate,
-          customerName: i.customerName ?? 'Unknown',
-          gstin:        i.customerGstin ?? '',
-          taxableValue: i.total - i.taxAmount,
-          taxAmount:    i.taxAmount,
-          invoiceValue: i.total,
-        }))
+        .map((i) => {
+          const split = splitGst(i.taxAmount, business?.gstin, i.customerGstin)
+          return {
+            invoiceNo:    i.invoiceNo,
+            invoiceDate:  i.invoiceDate,
+            customerName: i.customerName ?? 'Unknown',
+            gstin:        i.customerGstin ?? '',
+            taxableValue: i.total - i.taxAmount,
+            taxAmount:    i.taxAmount,
+            cgst:         split.cgst,
+            sgst:         split.sgst,
+            igst:         split.igst,
+            invoiceValue: i.total,
+          }
+        })
 
       // B2C: invoices to unregistered customers
       const b2c = invoices
         .filter((i) => !i.customerGstin || i.customerGstin.length < 15)
-        .map((i) => ({
-          invoiceNo:    i.invoiceNo,
-          invoiceDate:  i.invoiceDate,
-          customerName: i.customerName ?? 'Walk-in',
-          taxableValue: i.total - i.taxAmount,
-          taxAmount:    i.taxAmount,
-          invoiceValue: i.total,
-        }))
+        .map((i) => {
+          const split = splitGst(i.taxAmount, business?.gstin, i.customerGstin)
+          return {
+            invoiceNo:    i.invoiceNo,
+            invoiceDate:  i.invoiceDate,
+            customerName: i.customerName ?? 'Walk-in',
+            taxableValue: i.total - i.taxAmount,
+            taxAmount:    i.taxAmount,
+            cgst:         split.cgst,
+            sgst:         split.sgst,
+            igst:         split.igst,
+            invoiceValue: i.total,
+          }
+        })
 
       // HSN Summary: grouped by HSN code + tax rate
-      const hsnRows = await ctx.db
+      const hsnLineRows = await ctx.db
         .select({
           hsnCode:   saleInvoiceItems.hsnCode,
           taxRate:   saleInvoiceItems.taxRate,
-          totalQty:  sql<number>`sum(${saleInvoiceItems.quantity})`,
-          taxable:   sql<number>`sum(${saleInvoiceItems.lineTotal} - ${saleInvoiceItems.taxAmount})`,
-          taxAmt:    sql<number>`sum(${saleInvoiceItems.taxAmount})`,
-          lineTotal: sql<number>`sum(${saleInvoiceItems.lineTotal})`,
+          totalQty:  saleInvoiceItems.quantity,
+          taxable:   sql<number>`${saleInvoiceItems.lineTotal} - ${saleInvoiceItems.taxAmount}`,
+          taxAmt:    saleInvoiceItems.taxAmount,
+          lineTotal: saleInvoiceItems.lineTotal,
+          customerGstin: customers.taxId,
         })
         .from(saleInvoiceItems)
         .innerJoin(saleInvoices, eq(saleInvoiceItems.invoiceId, saleInvoices.id))
+        .leftJoin(customers, eq(saleInvoices.customerId, customers.id))
         .where(and(
           isNull(saleInvoices.deletedAt),
           ne(saleInvoices.status, 'cancelled'),
@@ -723,27 +797,54 @@ export const reportsRouter = router({
           lte(saleInvoices.invoiceDate, to),
           branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
         ))
-        .groupBy(saleInvoiceItems.hsnCode, saleInvoiceItems.taxRate)
-        .orderBy(saleInvoiceItems.hsnCode)
 
-      const hsnSummary = hsnRows.map((r) => ({
-        hsnCode:      r.hsnCode || 'N/A',
-        taxRate:      r.taxRate,
-        totalQty:     r.totalQty,
-        taxableValue: r.taxable,
-        cgst:         Math.round(r.taxAmt / 2),
-        sgst:         Math.round(r.taxAmt / 2),
-        totalTax:     r.taxAmt,
-        totalValue:   r.lineTotal,
-      }))
+      const hsnGroups = new Map<string, {
+        hsnCode: string
+        taxRate: number
+        totalQty: number
+        taxableValue: number
+        cgst: number
+        sgst: number
+        igst: number
+        totalTax: number
+        totalValue: number
+      }>()
+      for (const row of hsnLineRows) {
+        const hsnCode = row.hsnCode || 'N/A'
+        const key = `${hsnCode}\u0000${row.taxRate}`
+        const current = hsnGroups.get(key) ?? {
+          hsnCode,
+          taxRate: row.taxRate,
+          totalQty: 0,
+          taxableValue: 0,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          totalTax: 0,
+          totalValue: 0,
+        }
+        const split = splitGst(row.taxAmt, business?.gstin, row.customerGstin)
+        current.totalQty += row.totalQty
+        current.taxableValue += row.taxable
+        current.cgst += split.cgst
+        current.sgst += split.sgst
+        current.igst += split.igst
+        current.totalTax += row.taxAmt
+        current.totalValue += row.lineTotal
+        hsnGroups.set(key, current)
+      }
+      const hsnSummary = [...hsnGroups.values()].sort((a, b) => a.hsnCode.localeCompare(b.hsnCode))
 
       const totalTaxable = invoices.reduce((s, i) => s + i.total - i.taxAmount, 0)
       const totalTax     = invoices.reduce((s, i) => s + i.taxAmount, 0)
       const totalValue   = invoices.reduce((s, i) => s + i.total, 0)
+      const totalCgst = [...b2b, ...b2c].reduce((s, i) => s + i.cgst, 0)
+      const totalSgst = [...b2b, ...b2c].reduce((s, i) => s + i.sgst, 0)
+      const totalIgst = [...b2b, ...b2c].reduce((s, i) => s + i.igst, 0)
 
       return {
         period: { from, to },
-        summary: { invoiceCount: invoices.length, totalTaxable, totalTax, totalValue },
+        summary: { invoiceCount: invoices.length, totalTaxable, totalTax, totalCgst, totalSgst, totalIgst, totalValue },
         b2b,
         b2c,
         hsnSummary,

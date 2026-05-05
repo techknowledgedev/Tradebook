@@ -166,7 +166,7 @@ export default function RecurringInvoices() {
           </div>
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
             <p className="text-xs text-slate-400">Recurring Revenue / Cycle</p>
-            <p className="text-2xl font-bold text-indigo-400 mt-1 tabular-nums">{formatCurrency(totalRevenue, 'Rs.')}</p>
+            <p className="text-2xl font-bold text-indigo-400 mt-1 tabular-nums">{formatCurrency(totalRevenue, '₹')}</p>
           </div>
         </div>
       )}
@@ -203,7 +203,7 @@ export default function RecurringInvoices() {
                     <td className="px-4 py-3"><FreqBadge freq={s.frequency} /></td>
                     <td className="px-4 py-3 text-slate-300 tabular-nums">{fmtDate(s.nextDueDate)}</td>
                     <td className="px-4 py-3 text-slate-400 tabular-nums">{s.endDate ? fmtDate(s.endDate) : '—'}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-indigo-300 font-medium">{formatCurrency(amt, 'Rs.')}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-indigo-300 font-medium">{formatCurrency(amt, '₹')}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${s.isActive ? 'text-emerald-400 bg-emerald-900/30 border-emerald-800/40' : 'text-slate-500 bg-slate-800/50 border-slate-700/40'}`}>
                         {s.isActive ? 'Active' : 'Paused'}
@@ -292,7 +292,7 @@ export default function RecurringInvoices() {
                     <input {...register(`items.${i}.quantity`, { valueAsNumber: true })} type="number" min="0.01" step="0.01" placeholder="1" className="input w-full text-xs" />
                   </div>
                   <div className="col-span-3">
-                    {i === 0 && <p className="text-[10px] text-slate-500 mb-1">Price (Rs.)</p>}
+                    {i === 0 && <p className="text-[10px] text-slate-500 mb-1">Price (₹)</p>}
                     <input {...register(`items.${i}.sellingPrice`, { valueAsNumber: true })} type="number" min="0" placeholder="0" className="input w-full text-xs" />
                   </div>
                   <div className="col-span-2">

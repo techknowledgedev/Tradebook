@@ -36,9 +36,10 @@ export const settingsRouter = router({
     if (ctx.user.role === 'cashier' || ctx.user.role === 'viewer') {
       return {
         ...base,
-        smsApiKey:         undefined,
-        bankAccountNumber: undefined,
-        bankIfscCode:      undefined,
+        smsApiKey:            undefined,
+        whatsappAccessToken:  undefined,
+        bankAccountNumber:    undefined,
+        bankIfscCode:         undefined,
       }
     }
     return base
