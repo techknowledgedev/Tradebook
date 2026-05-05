@@ -5,6 +5,7 @@ import {
 import { join }       from 'path'
 import { writeFileSync, appendFileSync } from 'fs'
 import { optimizer }  from '@electron-toolkit/utils'
+import { createClient } from '@libsql/client'
 import { initDb }            from '../db/adapter'
 import { registerTrpcHandler } from '../trpc/handler'
 import { createMenu }         from './menu'
@@ -36,6 +37,23 @@ process.on('unhandledRejection', (reason) => {
 
 // Keep a global reference so GC doesn't close the window
 let mainWindow: BrowserWindow | null = null
+
+function isAllowedExternalUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:') return false
+    return [
+      'accounts.google.com',
+      'oauth2.googleapis.com',
+      'www.googleapis.com',
+      'wa.me',
+      'api.whatsapp.com',
+      'github.com',
+    ].includes(parsed.hostname)
+  } catch {
+    return false
+  }
+}
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -88,7 +106,7 @@ function createWindow(): void {
 
   // Open external links in the OS browser, not in the app
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https:') || url.startsWith('http:')) {
+    if (isAllowedExternalUrl(url)) {
       shell.openExternal(url)
     }
     return { action: 'deny' }
@@ -396,6 +414,23 @@ async function bootstrap(): Promise<void> {
       cachedRefreshToken = token
       writeFileSync(TOKEN_PATH, safeStorage.encryptString(token))
     }
+    async function validateRestoreDatabase(buffer: Buffer): Promise<void> {
+      const tmpPath = pjoin(app.getPath('userData'), `tradebook.restore.${Date.now()}.tmp.db`)
+      writeFileSync(tmpPath, buffer)
+      try {
+        const client = createClient({ url: `file:${tmpPath}` })
+        const result = await client.execute({
+          sql: "select name from sqlite_master where type = 'table' and name in ('settings', 'users', 'sale_invoices')",
+          args: [],
+        })
+        const names = new Set(result.rows.map((row) => String(row['name'])))
+        for (const table of ['settings', 'users', 'sale_invoices']) {
+          if (!names.has(table)) throw new Error(`Backup database is missing required table: ${table}`)
+        }
+      } finally {
+        try { unlinkSync(tmpPath) } catch { /* ignore temp cleanup failures */ }
+      }
+    }
     function clearToken(): void {
       cachedRefreshToken = null
       try { if (existsSync(TOKEN_PATH)) unlinkSync(TOKEN_PATH) } catch { /* ignore */ }
@@ -545,6 +580,7 @@ async function bootstrap(): Promise<void> {
       })
       if (!res.ok) throw new Error(`Drive download failed (${res.status})`)
       const buf = Buffer.from(await res.arrayBuffer())
+      await validateRestoreDatabase(buf)
       // Write to a "pending restore" path — actual swap happens on next app start
       const pendingPath = pjoin(app.getPath('userData'), 'tradebook.restore.db')
       writeFileSync(pendingPath, buf)

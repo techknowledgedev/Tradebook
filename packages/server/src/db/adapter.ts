@@ -29,7 +29,21 @@ export async function initDb(): Promise<void> {
   )
 
   await seedDefaults(_db)
-  console.log(`[DB] Ready — ${url}`)
+  console.log(`[DB] Ready - ${redactDatabaseUrl(url)}`)
+}
+
+function redactDatabaseUrl(url: string): string {
+  if (url.startsWith('file:')) return 'file:[redacted]'
+  try {
+    const parsed = new URL(url)
+    if (parsed.username) parsed.username = '[redacted]'
+    if (parsed.password) parsed.password = '[redacted]'
+    if (parsed.pathname) parsed.pathname = '/[redacted]'
+    parsed.search = ''
+    return parsed.toString()
+  } catch {
+    return '[redacted]'
+  }
 }
 
 async function seedDefaults(db: ReturnType<typeof drizzle<typeof schema>>): Promise<void> {

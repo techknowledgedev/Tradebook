@@ -2,10 +2,12 @@ import { useForm }      from 'react-hook-form'
 import { zodResolver }  from '@hookform/resolvers/zod'
 import { z }            from 'zod'
 import { useNavigate }  from 'react-router-dom'
+import { useState }     from 'react'
 import { trpc }         from '@/trpc'
 import { useAuthStore } from '@/stores/auth.store'
 import { useUIStore }   from '@/stores/ui.store'
 import AppLogo from '@/components/ui/AppLogo'
+import { webLogin }     from '@/auth/webAuth'
 
 const schema = z.object({
   username: z.string().min(1, 'Username is required'),
@@ -17,6 +19,7 @@ export default function Login() {
   const navigate  = useNavigate()
   const setAuth   = useAuthStore((s) => s.setAuth)
   const addToast  = useUIStore((s) => s.addToast)
+  const [webPending, setWebPending] = useState(false)
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -32,7 +35,24 @@ export default function Login() {
     },
   })
 
-  const onSubmit = (values: FormValues) => loginMutation.mutate(values)
+  const onSubmit = async (values: FormValues) => {
+    if (window.__ELECTRON__) {
+      loginMutation.mutate(values)
+      return
+    }
+    setWebPending(true)
+    try {
+      const { user, token } = await webLogin(values.username, values.password)
+      setAuth(user, token)
+      navigate('/', { replace: true })
+    } catch (err) {
+      addToast({ type: 'error', title: 'Login failed', message: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setWebPending(false)
+    }
+  }
+
+  const isPending = loginMutation.isPending || webPending
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-950 px-4">
@@ -115,7 +135,7 @@ export default function Login() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={isSubmitting || loginMutation.isPending}
+            disabled={isSubmitting || isPending}
             className="
               w-full py-2.5 px-4 rounded-lg text-sm font-semibold
               bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700
@@ -124,7 +144,7 @@ export default function Login() {
               focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-slate-900
             "
           >
-            {loginMutation.isPending ? (
+            {isPending ? (
               <span className="flex items-center justify-center gap-2">
                 <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 Signing in…

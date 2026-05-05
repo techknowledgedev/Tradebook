@@ -7,6 +7,7 @@ import { trpc }                 from '@/trpc'
 import { useUIStore }           from '@/stores/ui.store'
 import { formatCurrency, parseAmount, formatAmount } from '@tradebook/shared'
 import { downloadCsv }          from '@/utils/csvExport'
+import { parseCsv }             from '@/utils/csvParse'
 import Modal          from '@/components/ui/Modal'
 import ConfirmDialog  from '@/components/ui/ConfirmDialog'
 import Pagination     from '@/components/ui/Pagination'
@@ -94,14 +95,12 @@ export default function Products() {
     const reader = new FileReader()
     reader.onload = (ev) => {
       try {
-        const text  = ev.target?.result as string
-        const lines = text.replace(/\r/g, '').split('\n').filter(Boolean)
-        if (lines.length < 2) { setCsvError('CSV must have a header row and at least one data row'); return }
-        const headers = lines[0]!.split(',').map((h) => h.trim().toLowerCase())
-        const rows = lines.slice(1).map((line) => {
-          const vals = line.split(',')
-          return Object.fromEntries(headers.map((h, i) => [h, (vals[i] ?? '').trim()]))
-        })
+        const parsed = parseCsv(ev.target?.result as string)
+        if (parsed.length < 2) { setCsvError('CSV must have a header row and at least one data row'); return }
+        const headers = parsed[0]!.map((h) => h.trim().toLowerCase())
+        const rows = parsed.slice(1).map((vals) =>
+          Object.fromEntries(headers.map((h, i) => [h, vals[i] ?? ''])),
+        )
         setCsvError('')
         setCsvPreview(rows)
       } catch {
@@ -637,5 +636,4 @@ export default function Products() {
     </div>
   )
 }
-
 

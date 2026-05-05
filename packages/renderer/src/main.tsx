@@ -3,6 +3,7 @@ import ReactDOM      from 'react-dom/client'
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query'
 import { trpc, buildTrpcClient } from './trpc'
 import { useAuthStore }          from './stores/auth.store'
+import { refreshWebSession }     from './auth/webAuth'
 import App           from './App'
 import './i18n'
 import './styles/globals.css'
@@ -45,12 +46,23 @@ const queryClient = new QueryClient({
 
 const trpcClient = buildTrpcClient()
 
-try {
+async function bootstrapAuth() {
+  if (window.__ELECTRON__) return
+  try {
+    const { user, token } = await refreshWebSession()
+    useAuthStore.getState().setAuth(user, token)
+  } catch {
+    useAuthStore.getState().clearAuth()
+  }
+}
+
+function mountApp() {
+  try {
   const rootElement = document.getElementById('root')
   if (!rootElement) {
     throw new Error('Root element not found')
   }
-  
+
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
@@ -60,9 +72,9 @@ try {
       </trpc.Provider>
     </React.StrictMode>,
   )
-  
+
   console.log('React app mounted successfully')
-} catch (error) {
+  } catch (error) {
   console.error('Failed to mount React app:', error)
   document.body.innerHTML = `
     <div style="padding: 20px; font-family: system-ui; color: #ef4444;">
@@ -71,4 +83,7 @@ try {
       <p>Please check the error log at: <code>%APPDATA%/Roaming/@tradebook/desktop/error.log</code></p>
     </div>
   `
+  }
 }
+
+bootstrapAuth().finally(mountApp)

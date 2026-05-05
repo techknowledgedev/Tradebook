@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createTestDb, makeCtx, OWNER_USER, type TestDB } from '../../../test/db'
 import { purchaseInvoicesRouter } from '../purchase-invoices'
-import { users, products } from '../../../schema/tables'
+import { users, products, purchaseInvoices } from '../../../schema/tables'
+import { eq } from 'drizzle-orm'
 
 const lineItem = {
   productName: 'Widget',
@@ -186,7 +187,9 @@ describe('purchase-invoices router', () => {
     expect(result.success).toBe(true)
 
     const found = await caller.byId({ id: inv!.id })
-    expect(found!.deletedAt).not.toBeNull()
-    expect(found!.status).toBe('cancelled')
+    expect(found).toBeNull()
+    const [raw] = await db.select().from(purchaseInvoices).where(eq(purchaseInvoices.id, inv!.id)).limit(1)
+    expect(raw!.deletedAt).not.toBeNull()
+    expect(raw!.status).toBe('cancelled')
   })
 })

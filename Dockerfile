@@ -40,6 +40,9 @@ WORKDIR /app/packages/server
 RUN pnpm install --prod
 
 WORKDIR /app
+RUN addgroup -S tradebook && adduser -S tradebook -G tradebook \
+  && chown -R tradebook:tradebook /app
+USER tradebook
 
 ENV NODE_ENV=production
 ENV PORT=3000

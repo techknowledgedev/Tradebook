@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { TRPCError } from '@trpc/server'
 import { eq, and, isNull, desc, sql } from 'drizzle-orm'
 import { router, protectedProcedure } from '../init'
 import {
   quotations, quotationItems,
   customers, saleInvoices, saleInvoiceItems,
-  products, inventoryTransactions,
+  products, productStocks, inventoryTransactions,
 } from '../../schema/tables'
 import { createQuotationSchema, updateQuotationSchema, paginationSchema } from '../../schema/validators'
 import { applyDiscount } from '../../utils/money'
@@ -25,6 +26,100 @@ function calcQuotationLineTotals(item: {
   return { ...item, taxAmount, lineTotal: net + taxAmount }
 }
 
+async function reserveQuotationItems(
+  tx: any,
+  quotation: { branchId: number | null },
+  items: Array<{ productId?: number | null; quantity: number }>,
+): Promise<void> {
+  for (const item of items) {
+    if (!item.productId) continue
+    const [product] = await tx.select({ branchId: products.branchId }).from(products)
+      .where(eq(products.id, item.productId))
+      .limit(1)
+    const branchId = quotation.branchId ?? product?.branchId ?? null
+
+    if (branchId !== null) {
+      const [updatedStock] = await tx.update(productStocks)
+        .set({ reservedQty: sql`${productStocks.reservedQty} + ${item.quantity}`, updatedAt: new Date().toISOString() })
+        .where(and(
+          eq(productStocks.productId, item.productId),
+          eq(productStocks.branchId, branchId),
+          sql`${productStocks.quantity} - ${productStocks.reservedQty} >= ${item.quantity}`,
+        ))
+        .returning({ id: productStocks.id })
+      if (!updatedStock) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Insufficient available stock to reserve quotation items' })
+      }
+    }
+
+    const [updatedProduct] = await tx.update(products)
+      .set({ reservedQty: sql`${products.reservedQty} + ${item.quantity}`, updatedAt: new Date().toISOString() })
+      .where(and(
+        eq(products.id, item.productId),
+        sql`${products.quantity} - ${products.reservedQty} >= ${item.quantity}`,
+      ))
+      .returning({ id: products.id })
+    if (!updatedProduct) {
+      if (branchId !== null) {
+        await tx.update(productStocks)
+          .set({ reservedQty: sql`max(0, ${productStocks.reservedQty} - ${item.quantity})`, updatedAt: new Date().toISOString() })
+          .where(and(eq(productStocks.productId, item.productId), eq(productStocks.branchId, branchId)))
+      }
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Insufficient available stock to reserve quotation items' })
+    }
+  }
+}
+
+async function releaseQuotationItems(
+  tx: any,
+  quotation: { branchId: number | null },
+  items: Array<{ productId?: number | null; quantity: number }>,
+): Promise<void> {
+  for (const item of items) {
+    if (!item.productId) continue
+    const [product] = await tx.select({ branchId: products.branchId }).from(products)
+      .where(eq(products.id, item.productId))
+      .limit(1)
+    const branchId = quotation.branchId ?? product?.branchId ?? null
+
+    await tx.update(products)
+      .set({ reservedQty: sql`max(0, ${products.reservedQty} - ${item.quantity})`, updatedAt: new Date().toISOString() })
+      .where(eq(products.id, item.productId))
+
+    if (branchId !== null) {
+      await tx.update(productStocks)
+        .set({ reservedQty: sql`max(0, ${productStocks.reservedQty} - ${item.quantity})`, updatedAt: new Date().toISOString() })
+        .where(and(eq(productStocks.productId, item.productId), eq(productStocks.branchId, branchId)))
+    }
+  }
+}
+
+async function expireAcceptedQuotationReservations(
+  db: any,
+  branchId: number | null,
+  today = new Date().toISOString().slice(0, 10),
+): Promise<number> {
+  return db.transaction(async (tx: any) => {
+    const expired = await tx.select().from(quotations).where(and(
+      isNull(quotations.deletedAt),
+      eq(quotations.status, 'accepted'),
+      sql`${quotations.validUntil} IS NOT NULL`,
+      sql`${quotations.validUntil} < ${today}`,
+      branchId !== null ? eq(quotations.branchId, branchId) : undefined,
+    ))
+
+    for (const quotation of expired) {
+      const items = await tx.select().from(quotationItems).where(eq(quotationItems.quotationId, quotation.id))
+      await releaseQuotationItems(tx, quotation, items)
+      await tx.update(quotations)
+        .set({ status: 'rejected', updatedAt: new Date().toISOString(), version: sql`version + 1` })
+        .where(eq(quotations.id, quotation.id))
+    }
+
+    return expired.length
+  })
+}
+
 export const quotationsRouter = router({
   list: protectedProcedure
     .input(paginationSchema.extend({
@@ -32,12 +127,13 @@ export const quotationsRouter = router({
       status:     z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
+      await expireAcceptedQuotationReservations(ctx.db, ctx.user.branchId)
       const { page, perPage, search, sortDir, customerId, status } = input
       const offset = (page - 1) * perPage
       const conditions = [isNull(quotations.deletedAt)]
       if (customerId) conditions.push(eq(quotations.customerId, customerId))
       if (status) conditions.push(eq(quotations.status, status))
-      // HIGH-1: restrict non-admin users to their own branch
+      // restrict non-admin users to their own branch
       if (ctx.user.branchId !== null) conditions.push(eq(quotations.branchId, ctx.user.branchId))
       const where = and(...conditions)
       const [rows, countRows] = await Promise.all([
@@ -70,8 +166,13 @@ export const quotationsRouter = router({
   byId: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
+      await expireAcceptedQuotationReservations(ctx.db, ctx.user.branchId)
       const [quotation] = await ctx.db.select().from(quotations)
-        .where(and(eq(quotations.id, input.id), isNull(quotations.deletedAt))).limit(1)
+        .where(and(
+          eq(quotations.id, input.id),
+          isNull(quotations.deletedAt),
+          ctx.user.branchId !== null ? eq(quotations.branchId, ctx.user.branchId) : undefined,
+        )).limit(1)
       if (!quotation) return null
       const items = await ctx.db.select().from(quotationItems)
         .where(eq(quotationItems.quotationId, input.id))
@@ -97,6 +198,7 @@ export const quotationsRouter = router({
 
       const [quotation] = await ctx.db.insert(quotations).values({
         ...header,
+        branchId: ctx.user.branchId,
         quotationNo: `TEMP-${Date.now()}`,
         subtotal, discountAmount, taxAmount, total,
         status: 'draft',
@@ -132,30 +234,43 @@ export const quotationsRouter = router({
     .input(updateQuotationSchema)
     .mutation(async ({ ctx, input }) => {
       const { id, items, ...header } = input
-      if (items) {
-        const lineItems = items.map((item, i) => calcQuotationLineTotals({ ...item, sortOrder: item.sortOrder ?? i }))
-        const subtotal = lineItems.reduce((s, l) => s + l.lineTotal - l.taxAmount, 0)
-        const { discountAmount } = applyDiscount(subtotal, header.discountType ?? 'fixed', header.discountValue ?? 0)
-        const taxAmount = lineItems.reduce((s, l) => s + l.taxAmount, 0)
-        const total = subtotal - discountAmount + taxAmount
-        await ctx.db.delete(quotationItems).where(eq(quotationItems.quotationId, id!))
-        await ctx.db.insert(quotationItems).values(
-          lineItems.map((l) => ({
-            quotationId: id!, productId: l.productId, productName: l.productName,
-            sku: l.sku, unit: l.unit, quantity: l.quantity, sellingPrice: l.sellingPrice,
-            discountAmount: l.discountAmount, taxRate: l.taxRate, taxAmount: l.taxAmount,
-            lineTotal: l.lineTotal, sortOrder: l.sortOrder,
-          })),
-        )
-        await ctx.db.update(quotations)
-          .set({ ...header, subtotal, discountAmount, taxAmount, total, updatedAt: new Date().toISOString(), version: sql`version + 1` })
-          .where(eq(quotations.id, id!))
-      } else {
-        await ctx.db.update(quotations)
-          .set({ ...header, updatedAt: new Date().toISOString(), version: sql`version + 1` })
-          .where(eq(quotations.id, id!))
-      }
-      return { success: true }
+      return ctx.db.transaction(async (tx) => {
+        const [existing] = await tx.select().from(quotations)
+          .where(and(
+            eq(quotations.id, id),
+            isNull(quotations.deletedAt),
+            ctx.user.branchId !== null ? eq(quotations.branchId, ctx.user.branchId) : undefined,
+          )).limit(1)
+        if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Quotation not found' })
+
+        if (items) {
+          const oldItems = await tx.select().from(quotationItems).where(eq(quotationItems.quotationId, id))
+          if (existing.status === 'accepted') await releaseQuotationItems(tx, existing, oldItems)
+          const lineItems = items.map((item, i) => calcQuotationLineTotals({ ...item, sortOrder: item.sortOrder ?? i }))
+          if (existing.status === 'accepted') await reserveQuotationItems(tx, existing, lineItems)
+          const subtotal = lineItems.reduce((s, l) => s + l.lineTotal - l.taxAmount, 0)
+          const { discountAmount } = applyDiscount(subtotal, header.discountType ?? existing.discountType as 'fixed' | 'percent', header.discountValue ?? existing.discountValue)
+          const taxAmount = lineItems.reduce((s, l) => s + l.taxAmount, 0)
+          const total = subtotal - discountAmount + taxAmount
+          await tx.delete(quotationItems).where(eq(quotationItems.quotationId, id))
+          await tx.insert(quotationItems).values(
+            lineItems.map((l) => ({
+              quotationId: id, productId: l.productId, productName: l.productName,
+              sku: l.sku, unit: l.unit, quantity: l.quantity, sellingPrice: l.sellingPrice,
+              discountAmount: l.discountAmount, taxRate: l.taxRate, taxAmount: l.taxAmount,
+              lineTotal: l.lineTotal, sortOrder: l.sortOrder,
+            })),
+          )
+          await tx.update(quotations)
+            .set({ ...header, subtotal, discountAmount, taxAmount, total, updatedAt: new Date().toISOString(), version: sql`version + 1` })
+            .where(eq(quotations.id, id))
+        } else {
+          await tx.update(quotations)
+            .set({ ...header, updatedAt: new Date().toISOString(), version: sql`version + 1` })
+            .where(eq(quotations.id, id))
+        }
+        return { success: true }
+      })
     }),
 
   updateStatus: protectedProcedure
@@ -164,10 +279,29 @@ export const quotationsRouter = router({
       status: z.enum(['draft', 'sent', 'accepted', 'rejected', 'converted']),
     }))
     .mutation(async ({ ctx, input }) => {
-      await ctx.db.update(quotations)
-        .set({ status: input.status, updatedAt: new Date().toISOString() })
-        .where(eq(quotations.id, input.id))
-      return { success: true }
+      return ctx.db.transaction(async (tx) => {
+        const [quotation] = await tx.select().from(quotations)
+          .where(and(
+            eq(quotations.id, input.id),
+            isNull(quotations.deletedAt),
+            ctx.user.branchId !== null ? eq(quotations.branchId, ctx.user.branchId) : undefined,
+          )).limit(1)
+        if (!quotation) throw new TRPCError({ code: 'NOT_FOUND', message: 'Quotation not found' })
+        const items = await tx.select().from(quotationItems).where(eq(quotationItems.quotationId, input.id))
+
+        if (quotation.status !== 'accepted' && input.status === 'accepted') {
+          await reserveQuotationItems(tx, quotation, items)
+        }
+
+        if (quotation.status === 'accepted' && input.status !== 'accepted') {
+          await releaseQuotationItems(tx, quotation, items)
+        }
+
+        await tx.update(quotations)
+          .set({ status: input.status, updatedAt: new Date().toISOString() })
+          .where(eq(quotations.id, input.id))
+        return { success: true }
+      })
     }),
 
   convertToInvoice: protectedProcedure
@@ -178,19 +312,24 @@ export const quotationsRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const [quotation] = await ctx.db.select().from(quotations)
-        .where(and(eq(quotations.id, input.id), isNull(quotations.deletedAt))).limit(1)
-      if (!quotation) throw new Error('Quotation not found')
-      if (quotation.status === 'converted') throw new Error('Already converted to invoice')
+        .where(and(
+          eq(quotations.id, input.id),
+          isNull(quotations.deletedAt),
+          ctx.user.branchId !== null ? eq(quotations.branchId, ctx.user.branchId) : undefined,
+        )).limit(1)
+      if (!quotation) throw new TRPCError({ code: 'NOT_FOUND', message: 'Quotation not found' })
+      if (quotation.status === 'converted') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Already converted to invoice' })
 
       const items = await ctx.db.select().from(quotationItems)
         .where(eq(quotationItems.quotationId, input.id))
 
-      // CRIT-1: wrap all writes in a transaction; CRIT-2: atomic stock deduction
+      // wrap all writes in a transaction; atomic stock deduction
       return ctx.db.transaction(async (tx) => {
         // Create sale invoice
         const [invoice] = await tx.insert(saleInvoices).values({
           invoiceNo:      `TEMP-${Date.now()}`,
           customerId:     quotation.customerId,
+          branchId:       quotation.branchId,
           invoiceDate:    input.invoiceDate,
           invoiceType:    'retail',
           status:         'confirmed',
@@ -230,16 +369,29 @@ export const quotationsRouter = router({
           })),
         )
 
-        // CRIT-2: atomic stock deduction — no read-then-write race condition
+        // atomic stock deduction — no read-then-write race condition
         for (const item of items) {
           if (item.productId) {
+            if (quotation.status === 'accepted') {
+              await releaseQuotationItems(tx, quotation, [item])
+            }
             const [updated] = await tx.update(products)
               .set({
                 quantity:  sql`${products.quantity} - ${item.quantity}`,
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(products.id, item.productId))
-              .returning({ quantity: products.quantity })
+              .returning({ quantity: products.quantity, branchId: products.branchId })
+            if (updated?.branchId !== null && updated?.branchId !== undefined) {
+              await tx.insert(productStocks).values({
+                productId: item.productId,
+                branchId: updated.branchId,
+                quantity: updated.quantity,
+              }).onConflictDoUpdate({
+                target: [productStocks.productId, productStocks.branchId],
+                set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+              })
+            }
             await tx.insert(inventoryTransactions).values({
               productId: item.productId, type: 'sale', referenceType: 'sale_invoice',
               referenceId: invoice!.id, quantity: -item.quantity,
@@ -247,6 +399,12 @@ export const quotationsRouter = router({
               unitCost: item.sellingPrice, createdBy: ctx.user.id,
             })
           }
+        }
+
+        if (quotation.customerId) {
+          await tx.update(customers)
+            .set({ balance: sql`${customers.balance} + ${quotation.total}`, updatedAt: new Date().toISOString() })
+            .where(eq(customers.id, quotation.customerId))
         }
 
         // Mark quotation as converted
@@ -261,9 +419,29 @@ export const quotationsRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      await ctx.db.update(quotations)
-        .set({ deletedAt: new Date().toISOString() })
-        .where(eq(quotations.id, input.id))
-      return { success: true }
+      return ctx.db.transaction(async (tx) => {
+        const [quotation] = await tx.select().from(quotations)
+          .where(and(
+            eq(quotations.id, input.id),
+            isNull(quotations.deletedAt),
+            ctx.user.branchId !== null ? eq(quotations.branchId, ctx.user.branchId) : undefined,
+          )).limit(1)
+        if (!quotation) throw new TRPCError({ code: 'NOT_FOUND', message: 'Quotation not found' })
+        if (quotation.status === 'accepted') {
+          const items = await tx.select().from(quotationItems).where(eq(quotationItems.quotationId, input.id))
+          await releaseQuotationItems(tx, quotation, items)
+        }
+        await tx.update(quotations)
+          .set({ deletedAt: new Date().toISOString() })
+          .where(eq(quotations.id, input.id))
+        return { success: true }
+      })
+    }),
+
+  expireReservations: protectedProcedure
+    .input(z.object({ today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const expired = await expireAcceptedQuotationReservations(ctx.db, ctx.user.branchId, input?.today)
+      return { expired }
     }),
 })

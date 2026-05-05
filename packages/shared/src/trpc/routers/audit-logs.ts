@@ -4,7 +4,7 @@ import { router, protectedProcedure, adminProcedure } from '../init'
 import { auditLogs, users } from '../../schema/tables'
 
 export const auditLogsRouter = router({
-  // MED-4: restrict audit log listing to admins only
+  // restrict audit log listing to admins only
   list: adminProcedure
     .input(z.object({
       page:    z.number().int().positive().default(1),
@@ -47,7 +47,7 @@ export const auditLogsRouter = router({
           .orderBy(desc(auditLogs.id))
           .limit(perPage)
           .offset(offset),
-        // MED-3: use count(*) aggregate instead of loading all IDs into memory
+        // use count(*) aggregate instead of loading all IDs into memory
         ctx.db
           .select({ count: sql<number>`count(*)` })
           .from(auditLogs)

@@ -5,9 +5,9 @@ import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
 import {
   saleInvoices, saleInvoiceItems,
-  products, payments, inventoryTransactions, auditLogs,
+  products, productStocks, payments, inventoryTransactions, auditLogs, customers,
 } from '../../schema/tables'
-import { createSaleInvoiceSchema, paginationSchema } from '../../schema/validators'
+import { createSaleInvoiceSchema, updateSaleInvoiceSchema, paginationSchema } from '../../schema/validators'
 import { applyDiscount, calcLineTotals } from '../../utils/money'
 
 export const saleInvoicesRouter = router({
@@ -18,7 +18,7 @@ export const saleInvoicesRouter = router({
       const offset = (page - 1) * perPage
       const conditions = [isNull(saleInvoices.deletedAt)]
       if (customerId) conditions.push(eq(saleInvoices.customerId, customerId))
-      // HIGH-1: branch isolation — restrict to user's assigned branch
+      // branch isolation — restrict to user's assigned branch
       if (ctx.user.branchId !== null) conditions.push(eq(saleInvoices.branchId, ctx.user.branchId))
       const where = and(...conditions)
       const [rows, countRows] = await Promise.all([
@@ -34,9 +34,11 @@ export const saleInvoicesRouter = router({
   byId: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      // MED-2: exclude soft-deleted invoices
+      const branchGuard = ctx.user.branchId !== null
+        ? eq(saleInvoices.branchId, ctx.user.branchId)
+        : undefined
       const [invoice] = await ctx.db.select().from(saleInvoices)
-        .where(and(eq(saleInvoices.id, input.id), isNull(saleInvoices.deletedAt))).limit(1)
+        .where(and(eq(saleInvoices.id, input.id), isNull(saleInvoices.deletedAt), branchGuard)).limit(1)
       if (!invoice) return null
       const items = await ctx.db.select().from(saleInvoiceItems)
         .where(eq(saleInvoiceItems.invoiceId, input.id))
@@ -47,7 +49,7 @@ export const saleInvoicesRouter = router({
   create: protectedProcedure
     .input(createSaleInvoiceSchema)
     .mutation(async ({ ctx, input }) => {
-      const { items, amountPaid: amountPaidInput, paymentMethod, cashReceived, ...header } = input
+      const { items, amountPaid: amountPaidInput, paymentMethod, cashReceived, branchId: requestedBranchId, ...header } = input
       const lineItems = items.map((item, i) => calcLineTotals(item, 'sale', i))
 
       // Look up historical costPrice for each product at time of sale
@@ -68,12 +70,22 @@ export const saleInvoicesRouter = router({
       const taxAmount = lineItems.reduce((s, l) => s + l.taxAmount, 0)
       const total = subtotal - discountAmount + taxAmount
       const amountPaid = amountPaidInput || Math.min(cashReceived, total)
+      if (amountPaid > total) {
+        throw new TRPCError({
+          code:    'BAD_REQUEST',
+          message: `Payment exceeds invoice total. Outstanding: ${total}`,
+        })
+      }
       const status = amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'confirmed'
+      const branchId = ctx.user.branchId ?? requestedBranchId ?? null
+      if (ctx.user.branchId !== null && requestedBranchId !== undefined && requestedBranchId !== ctx.user.branchId) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Cannot create invoices for another branch' })
+      }
 
-      // CRIT-1: wrap entire multi-table write in a transaction
       return ctx.db.transaction(async (tx) => {
         const [invoice] = await tx.insert(saleInvoices).values({
           ...header,
+          branchId,
           invoiceNo:     `TEMP-${randomUUID()}`,
           subtotal, discountAmount, taxAmount, total, amountPaid, cashReceived,
           changeGiven: Math.max(0, cashReceived - total),
@@ -104,7 +116,7 @@ export const saleInvoicesRouter = router({
           })),
         )
 
-        // CRIT-2: atomic stock deduction — no read-then-write race condition
+        // atomic stock deduction — no read-then-write race condition
         for (const l of lineItems) {
           if (l.productId) {
             const [updated] = await tx.update(products)
@@ -113,7 +125,17 @@ export const saleInvoicesRouter = router({
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(products.id, l.productId))
-              .returning({ quantity: products.quantity })
+              .returning({ quantity: products.quantity, branchId: products.branchId })
+            if (updated?.branchId !== null && updated?.branchId !== undefined) {
+              await tx.insert(productStocks).values({
+                productId: l.productId,
+                branchId: updated.branchId,
+                quantity: updated.quantity,
+              }).onConflictDoUpdate({
+                target: [productStocks.productId, productStocks.branchId],
+                set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+              })
+            }
             await tx.insert(inventoryTransactions).values({
               productId: l.productId, type: 'sale', referenceType: 'sale_invoice',
               referenceId: invoice!.id, quantity: -l.quantity,
@@ -131,7 +153,13 @@ export const saleInvoicesRouter = router({
           })
         }
 
-        // MED-5: emit audit log entry for the create
+        if (header.customerId) {
+          await tx.update(customers)
+            .set({ balance: sql`${customers.balance} + ${total - amountPaid}`, updatedAt: new Date().toISOString() })
+            .where(eq(customers.id, header.customerId))
+        }
+
+        // emit audit log entry for the create
         await tx.insert(auditLogs).values({
           userId: ctx.user.id, action: 'create', entity: 'sale_invoice',
           entityId: invoice!.id,
@@ -145,10 +173,12 @@ export const saleInvoicesRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      // CRIT-1 + CRIT-3: transaction + stock restoration before soft-delete
       return ctx.db.transaction(async (tx) => {
+        const branchGuard = ctx.user.branchId !== null
+          ? eq(saleInvoices.branchId, ctx.user.branchId)
+          : undefined
         const [existing] = await tx.select().from(saleInvoices)
-          .where(and(eq(saleInvoices.id, input.id), isNull(saleInvoices.deletedAt)))
+          .where(and(eq(saleInvoices.id, input.id), isNull(saleInvoices.deletedAt), branchGuard))
           .limit(1)
         if (!existing) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found or already deleted' })
@@ -165,7 +195,17 @@ export const saleInvoicesRouter = router({
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(products.id, item.productId))
-              .returning({ quantity: products.quantity })
+              .returning({ quantity: products.quantity, branchId: products.branchId })
+            if (updated?.branchId !== null && updated?.branchId !== undefined) {
+              await tx.insert(productStocks).values({
+                productId: item.productId,
+                branchId: updated.branchId,
+                quantity: updated.quantity,
+              }).onConflictDoUpdate({
+                target: [productStocks.productId, productStocks.branchId],
+                set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+              })
+            }
             await tx.insert(inventoryTransactions).values({
               productId: item.productId, type: 'sale_void', referenceType: 'sale_invoice',
               referenceId: input.id, quantity: item.quantity,
@@ -179,7 +219,13 @@ export const saleInvoicesRouter = router({
           .set({ deletedAt: new Date().toISOString(), status: 'cancelled' })
           .where(eq(saleInvoices.id, input.id))
 
-        // MED-5: emit audit log entry for the delete
+        if (existing.customerId) {
+          await tx.update(customers)
+            .set({ balance: sql`${customers.balance} - ${existing.total - existing.amountPaid}`, updatedAt: new Date().toISOString() })
+            .where(eq(customers.id, existing.customerId))
+        }
+
+        // emit audit log entry for the delete
         await tx.insert(auditLogs).values({
           userId: ctx.user.id, action: 'delete', entity: 'sale_invoice',
           entityId: input.id,
@@ -187,6 +233,194 @@ export const saleInvoicesRouter = router({
         })
 
         return { success: true }
+      })
+    }),
+
+  update: protectedProcedure
+    .input(updateSaleInvoiceSchema)
+    .mutation(async ({ ctx, input }) => {
+      const {
+        id,
+        items,
+        amountPaid: amountPaidInput,
+        paymentMethod: _paymentMethod,
+        cashReceived: _cashReceived,
+        branchId: requestedBranchId,
+        ...header
+      } = input
+
+      if (amountPaidInput !== undefined || _paymentMethod !== undefined || _cashReceived !== undefined) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Adjust payments through the payments router before editing paid totals' })
+      }
+
+      return ctx.db.transaction(async (tx) => {
+        const branchGuard = ctx.user.branchId !== null
+          ? eq(saleInvoices.branchId, ctx.user.branchId)
+          : undefined
+        const [existing] = await tx.select().from(saleInvoices)
+          .where(and(eq(saleInvoices.id, id), isNull(saleInvoices.deletedAt), branchGuard))
+          .limit(1)
+        if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Sale invoice not found' })
+        if (requestedBranchId !== undefined && requestedBranchId !== existing.branchId) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot move an existing invoice to another branch' })
+        }
+
+        const oldItems = await tx.select().from(saleInvoiceItems)
+          .where(eq(saleInvoiceItems.invoiceId, id))
+          .orderBy(saleInvoiceItems.sortOrder)
+        const sourceItems = items ?? oldItems.map((item) => ({
+          productId:      item.productId ?? undefined,
+          productName:    item.productName,
+          sku:            item.sku,
+          unit:           item.unit,
+          quantity:       item.quantity,
+          sellingPrice:   item.sellingPrice,
+          discountAmount: item.discountAmount,
+          taxRate:        item.taxRate,
+          sortOrder:      item.sortOrder,
+          hsnCode:        item.hsnCode ?? '',
+        }))
+        const lineItems = sourceItems.map((item, i) => calcLineTotals(item, 'sale', i))
+
+        const productIds = sourceItems.map(i => i.productId).filter((productId): productId is number => productId != null)
+        const costPriceMap = new Map<number, number>()
+        const hsnCodeMap   = new Map<number, string>()
+        if (productIds.length > 0) {
+          const prods = await tx.select({ id: products.id, costPrice: products.costPrice, hsnCode: products.hsnCode })
+            .from(products).where(inArray(products.id, productIds))
+          for (const p of prods) {
+            costPriceMap.set(p.id, p.costPrice)
+            hsnCodeMap.set(p.id, (p as Record<string, unknown>).hsnCode as string ?? '')
+          }
+        }
+
+        const discountType = header.discountType ?? existing.discountType
+        const discountValue = header.discountValue ?? existing.discountValue
+        const subtotal = lineItems.reduce((s, l) => s + l.lineTotal - l.taxAmount, 0)
+        const { discountAmount } = applyDiscount(subtotal, discountType as 'fixed' | 'percent', discountValue)
+        const taxAmount = lineItems.reduce((s, l) => s + l.taxAmount, 0)
+        const total = subtotal - discountAmount + taxAmount
+        if (existing.amountPaid > total) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: `Edited total cannot be below amount already paid. Paid: ${existing.amountPaid}` })
+        }
+        const status = existing.amountPaid >= total ? 'paid' : existing.amountPaid > 0 ? 'partial' : 'confirmed'
+
+        if (items !== undefined) {
+          for (const item of oldItems) {
+            if (item.productId) {
+              const [updated] = await tx.update(products)
+                .set({
+                  quantity:  sql`${products.quantity} + ${item.quantity}`,
+                  updatedAt: new Date().toISOString(),
+                })
+                .where(eq(products.id, item.productId))
+                .returning({ quantity: products.quantity, branchId: products.branchId })
+              if (updated?.branchId !== null && updated?.branchId !== undefined) {
+                await tx.insert(productStocks).values({
+                  productId: item.productId,
+                  branchId: updated.branchId,
+                  quantity: updated.quantity,
+                }).onConflictDoUpdate({
+                  target: [productStocks.productId, productStocks.branchId],
+                  set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+                })
+              }
+              await tx.insert(inventoryTransactions).values({
+                productId: item.productId, type: 'sale_edit_reverse', referenceType: 'sale_invoice',
+                referenceId: id, quantity: item.quantity,
+                balanceAfter: updated?.quantity ?? 0,
+                unitCost: item.sellingPrice, createdBy: ctx.user.id,
+              })
+            }
+          }
+
+          await tx.delete(saleInvoiceItems).where(eq(saleInvoiceItems.invoiceId, id))
+          await tx.insert(saleInvoiceItems).values(
+            lineItems.map((l, idx) => ({
+              invoiceId:      id,
+              productId:      l.productId,
+              productName:    l.productName,
+              sku:            l.sku,
+              unit:           l.unit,
+              quantity:       l.quantity,
+              sellingPrice:   l.sellingPrice ?? 0,
+              costPrice:      l.productId ? (costPriceMap.get(l.productId) ?? 0) : 0,
+              discountAmount: l.discountAmount,
+              taxRate:        l.taxRate,
+              taxAmount:      l.taxAmount,
+              lineTotal:      l.lineTotal,
+              sortOrder:      l.sortOrder,
+              hsnCode:        l.productId ? (hsnCodeMap.get(l.productId) ?? sourceItems[idx]?.hsnCode ?? '') : (sourceItems[idx]?.hsnCode ?? ''),
+            })),
+          )
+
+          for (const l of lineItems) {
+            if (l.productId) {
+              const [updated] = await tx.update(products)
+                .set({
+                  quantity:  sql`${products.quantity} - ${l.quantity}`,
+                  updatedAt: new Date().toISOString(),
+                })
+                .where(eq(products.id, l.productId))
+                .returning({ quantity: products.quantity, branchId: products.branchId })
+              if (updated?.branchId !== null && updated?.branchId !== undefined) {
+                await tx.insert(productStocks).values({
+                  productId: l.productId,
+                  branchId: updated.branchId,
+                  quantity: updated.quantity,
+                }).onConflictDoUpdate({
+                  target: [productStocks.productId, productStocks.branchId],
+                  set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+                })
+              }
+              await tx.insert(inventoryTransactions).values({
+                productId: l.productId, type: 'sale_edit_apply', referenceType: 'sale_invoice',
+                referenceId: id, quantity: -l.quantity,
+                balanceAfter: updated?.quantity ?? 0,
+                unitCost: l.sellingPrice ?? 0, createdBy: ctx.user.id,
+              })
+            }
+          }
+        }
+
+        const oldOutstanding = existing.total - existing.amountPaid
+        const newOutstanding = total - existing.amountPaid
+        const nextCustomerId = header.customerId !== undefined ? header.customerId : existing.customerId
+        if (existing.customerId && existing.customerId !== nextCustomerId) {
+          await tx.update(customers)
+            .set({ balance: sql`${customers.balance} - ${oldOutstanding}`, updatedAt: new Date().toISOString() })
+            .where(eq(customers.id, existing.customerId))
+        }
+        if (nextCustomerId) {
+          const delta = existing.customerId === nextCustomerId ? newOutstanding - oldOutstanding : newOutstanding
+          await tx.update(customers)
+            .set({ balance: sql`${customers.balance} + ${delta}`, updatedAt: new Date().toISOString() })
+            .where(eq(customers.id, nextCustomerId))
+        }
+
+        await tx.update(saleInvoices).set({
+          ...header,
+          branchId: existing.branchId,
+          subtotal,
+          discountType,
+          discountValue,
+          discountAmount,
+          taxAmount,
+          total,
+          status,
+          changeGiven: 0,
+          updatedAt: new Date().toISOString(),
+        }).where(eq(saleInvoices.id, id))
+
+        await tx.insert(auditLogs).values({
+          userId: ctx.user.id, action: 'update', entity: 'sale_invoice',
+          entityId: id,
+          oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total, status: existing.status }),
+          newData: JSON.stringify({ invoiceNo: existing.invoiceNo, total, status }),
+        })
+
+        const [updated] = await tx.select().from(saleInvoices).where(eq(saleInvoices.id, id)).limit(1)
+        return updated
       })
     }),
 })

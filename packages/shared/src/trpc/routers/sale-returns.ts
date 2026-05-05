@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { eq, sql, and, inArray, isNull } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
-import { saleReturns, saleReturnItems, saleInvoices, saleInvoiceItems, products, inventoryTransactions, auditLogs } from '../../schema/tables'
+import { saleReturns, saleReturnItems, saleInvoices, saleInvoiceItems, products, productStocks, inventoryTransactions, auditLogs } from '../../schema/tables'
 import { createSaleReturnSchema } from '../../schema/validators'
 
 export const saleReturnsRouter = router({
@@ -11,7 +11,7 @@ export const saleReturnsRouter = router({
   byInvoice: protectedProcedure
     .input(z.object({ invoiceId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      // MED-8: fix N+1 — fetch all items in one query instead of one per return
+      // fix N+1 — fetch all items in one query instead of one per return
       const returns = await ctx.db.select().from(saleReturns)
         .where(eq(saleReturns.invoiceId, input.invoiceId))
       if (returns.length === 0) return []
@@ -39,7 +39,7 @@ export const saleReturnsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { items, ...header } = input
 
-      // LOW-5: verify original invoice exists and is not deleted
+      // verify original invoice exists and is not deleted
       const [origInvoice] = await ctx.db.select()
         .from(saleInvoices)
         .where(and(eq(saleInvoices.id, header.invoiceId), isNull(saleInvoices.deletedAt)))
@@ -89,7 +89,7 @@ export const saleReturnsRouter = router({
         }
       }
 
-      // CRIT-1: wrap all writes in a transaction
+      // wrap all writes in a transaction
       return ctx.db.transaction(async (tx) => {
         const [ret] = await tx.insert(saleReturns).values({
           ...header,
@@ -114,7 +114,7 @@ export const saleReturnsRouter = router({
         }))
         await tx.insert(saleReturnItems).values(lineValues)
 
-        // CRIT-2: atomic stock restoration — no read-then-write race condition
+        // atomic stock restoration — no read-then-write race condition
         for (const item of items) {
           if (item.productId) {
             const [updated] = await tx.update(products)
@@ -123,7 +123,17 @@ export const saleReturnsRouter = router({
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(products.id, item.productId))
-              .returning({ quantity: products.quantity })
+              .returning({ quantity: products.quantity, branchId: products.branchId })
+            if (updated?.branchId !== null && updated?.branchId !== undefined) {
+              await tx.insert(productStocks).values({
+                productId: item.productId,
+                branchId: updated.branchId,
+                quantity: updated.quantity,
+              }).onConflictDoUpdate({
+                target: [productStocks.productId, productStocks.branchId],
+                set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+              })
+            }
             await tx.insert(inventoryTransactions).values({
               productId:     item.productId,
               type:          'return_in',
@@ -137,7 +147,7 @@ export const saleReturnsRouter = router({
           }
         }
 
-        // HIGH-4: only mark invoice as 'returned' if ALL items have been fully returned
+        // only mark invoice as 'returned' if ALL items have been fully returned
         const allOriginalItems = await tx.select({ sku: saleInvoiceItems.sku, quantity: saleInvoiceItems.quantity })
           .from(saleInvoiceItems)
           .where(eq(saleInvoiceItems.invoiceId, header.invoiceId))
@@ -154,7 +164,7 @@ export const saleReturnsRouter = router({
           .set({ status: newStatus, updatedAt: new Date().toISOString() })
           .where(eq(saleInvoices.id, header.invoiceId))
 
-        // MED-5: emit audit log entry
+        // emit audit log entry
         await tx.insert(auditLogs).values({
           userId: ctx.user.id, action: 'create', entity: 'sale_return',
           entityId: ret!.id,

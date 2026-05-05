@@ -21,9 +21,10 @@ describe('customers router', () => {
       address:        '123 Main St',
       openingBalance: 1000,
     })
-    expect(result.id).toBeGreaterThan(0)
-    expect(result.name).toBe('Acme Corp')
-    expect(result.openingBalance).toBe(1000)
+    expect(result!.id).toBeGreaterThan(0)
+    expect(result!.name).toBe('Acme Corp')
+    expect(result!.openingBalance).toBe(1000)
+    expect(result!.balance).toBe(1000)
   })
 
   it('create: requires admin role', async () => {
@@ -109,6 +110,22 @@ describe('customers router', () => {
     expect(result!.phone).toBe('999')
   })
 
+  it('update: adjusts balance by opening-balance delta', async () => {
+    const caller = customersRouter.createCaller(makeCtx(db, OWNER_USER))
+    const customer = await caller.create({
+      name: 'Balance Delta',
+      phone: '333',
+      address: 'Delta St',
+      openingBalance: 1000,
+    })
+
+    await db.update(customersTable).set({ balance: 2500 }).where(eq(customersTable.id, customer!.id))
+
+    const result = await caller.update({ id: customer!.id, openingBalance: 1800 })
+    expect(result!.openingBalance).toBe(1800)
+    expect(result!.balance).toBe(3300)
+  })
+
   it('update: requires admin role', async () => {
     const [customer] = await db.insert(customersTable).values({
       name: 'Test', phone: '111', address: 'Test St', openingBalance: 0,
@@ -162,11 +179,11 @@ describe('customers router', () => {
       openingBalance: 5000,  // Initial credit
     })
 
-    // Opening balance should remain 5000 regardless of future invoices
-    expect(result.openingBalance).toBe(5000)
+    expect(result!.openingBalance).toBe(5000)
+    expect(result!.balance).toBe(5000)
 
-    // Verify it persists in DB
-    const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, result.id)).limit(1)
+    const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, result!.id)).limit(1)
     expect(customer!.openingBalance).toBe(5000)
+    expect(customer!.balance).toBe(5000)
   })
 })

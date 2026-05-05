@@ -1,0 +1,35 @@
+{
+  "nav": {
+    "dashboard": "لوحة التحكم",
+    "sales": "المبيعات",
+    "purchases": "المشتريات",
+    "products": "المنتجات",
+    "inventory": "المخزون",
+    "customers": "العملاء",
+    "suppliers": "الموردون",
+    "expenses": "المصروفات",
+    "reports": "التقارير",
+    "settings": "الإعدادات",
+    "pos": "نقطة البيع"
+  },
+  "common": {
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "edit": "تعديل",
+    "add": "إضافة",
+    "search": "بحث",
+    "loading": "جار التحميل...",
+    "noData": "لا توجد بيانات",
+    "confirm": "تأكيد",
+    "back": "رجوع",
+    "actions": "الإجراءات",
+    "status": "الحالة",
+    "date": "التاريخ",
+    "amount": "المبلغ",
+    "total": "الإجمالي",
+    "paid": "المدفوع",
+    "balance": "الرصيد",
+    "notes": "ملاحظات"
+  }
+}

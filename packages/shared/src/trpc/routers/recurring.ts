@@ -141,7 +141,7 @@ export const recurringRouter = router({
         // Generate invoice number: REC-YYYYMMDD-scheduleId
         const invoiceNo = `REC-${today.replace(/-/g, '')}-${schedule.id}`
 
-        // CRIT-5: replace raw ctx.db.run() calls with Drizzle ORM queries.
+        // replace raw ctx.db.run() calls with Drizzle ORM queries.
         // The previous implementation used db.run(string, array) which is not the
         // correct Drizzle API and silently failed — items were never inserted.
         await ctx.db.transaction(async (tx) => {

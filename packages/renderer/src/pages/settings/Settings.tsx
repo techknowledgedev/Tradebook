@@ -132,8 +132,10 @@ export default function Settings() {
   }, [watchedTheme, dirtyFields.theme, setTheme])
 
   useEffect(() => {
-    if (watchedLanguage && (watchedLanguage === 'en' || watchedLanguage === 'hi')) {
+    if (watchedLanguage && ['en', 'hi', 'ur', 'ar'].includes(watchedLanguage)) {
       i18n.changeLanguage(watchedLanguage)
+      document.documentElement.dir = watchedLanguage === 'ur' || watchedLanguage === 'ar' ? 'rtl' : 'ltr'
+      document.documentElement.lang = watchedLanguage
     }
   }, [watchedLanguage])
 

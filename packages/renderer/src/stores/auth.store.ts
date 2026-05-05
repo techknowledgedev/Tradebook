@@ -8,6 +8,7 @@ interface AuthState {
   isAuthenticated: boolean
 
   setAuth:  (user: AuthUser, token: string) => void
+  setToken: (token: string) => void
   clearAuth: () => void
 }
 
@@ -21,15 +22,25 @@ export const useAuthStore = create<AuthState>()(
       setAuth: (user, token) =>
         set({ user, token, isAuthenticated: true }),
 
+      setToken: (token) =>
+        set((state) => ({ token, isAuthenticated: Boolean(token && state.user) })),
+
       clearAuth: () =>
         set({ user: null, token: null, isAuthenticated: false }),
     }),
     {
       name:    'tradebook-auth',
-      // Only persist the token; derive isAuthenticated on rehydration
-      partialize: (state) => ({ token: state.token, user: state.user }),
+      version: 2,
+      partialize: (state) => ({ user: state.user }),
+      migrate: (persisted) => {
+        const state = persisted as Partial<AuthState> | undefined
+        return { user: state?.user ?? null, token: null, isAuthenticated: false }
+      },
       onRehydrateStorage: () => (state) => {
-        if (state) state.isAuthenticated = Boolean(state.token && state.user)
+        if (state) {
+          state.token = null
+          state.isAuthenticated = false
+        }
       },
     },
   ),

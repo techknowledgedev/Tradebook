@@ -32,7 +32,7 @@ export const settingsRouter = router({
       businessLogo:       undefined,                             // strip raw blob
       businessLogoBase64: blobToBase64(row.businessLogo),       // add base64 string
     }
-    // MED-6: scrub sensitive financial/API fields from non-admin roles
+    // scrub sensitive financial/API fields from non-admin roles
     if (ctx.user.role === 'cashier' || ctx.user.role === 'viewer') {
       return {
         ...base,

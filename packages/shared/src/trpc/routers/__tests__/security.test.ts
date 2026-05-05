@@ -55,7 +55,6 @@ describe('security: passwordHash never exposed (Bug #5)', () => {
       password:    'password123',
       displayName: 'Cashier One',
       role:        'cashier',
-      isActive:    true,
     })
     expect(result).toBeDefined()
     expect(result).not.toHaveProperty('passwordHash')

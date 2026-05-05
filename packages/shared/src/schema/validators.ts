@@ -82,6 +82,7 @@ export const createProductSchema = z.object({
   nameUrdu:       z.string().max(200).default(''),
   description:    z.string().max(1000).default(''),
   categoryId:     z.number().int().positive().optional(),
+  branchId:       z.number().int().positive().optional(),
   unit:           z.string().min(1).max(20).default('pcs'),
   costPrice:      z.number().int().min(0),           // paisa
   sellingPrice:   z.number().int().min(0),           // paisa
@@ -115,6 +116,7 @@ export const createSupplierSchema = z.object({
   bankAccountNumber: z.string().max(50).default(''),
   bankIfscCode:      z.string().max(20).default(''),
   bankBranch:        z.string().max(100).default(''),
+  branchId:          z.number().int().positive().optional(),
 })
 export const updateSupplierSchema = createSupplierSchema.partial().extend({ id: z.number().int().positive() })
 
@@ -133,6 +135,7 @@ export const createCustomerSchema = z.object({
   creditDays:     z.number().int().min(0).default(0),
   openingBalance: z.number().int().default(0),
   notes:          z.string().max(1000).default(''),
+  branchId:       z.number().int().positive().optional(),
 })
 export const updateCustomerSchema = createCustomerSchema.partial().extend({ id: z.number().int().positive() })
 
@@ -154,6 +157,7 @@ export const invoiceLineItemSchema = z.object({
 // ── Purchase Invoices ─────────────────────────────────────────────────────
 export const createPurchaseInvoiceSchema = z.object({
   supplierId:     z.number().int().positive().optional(),
+  branchId:       z.number().int().positive().optional(),
   supplierRef:    z.string().max(100).default(''),
   invoiceDate:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dueDate:        z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -163,7 +167,7 @@ export const createPurchaseInvoiceSchema = z.object({
   notes:          z.string().max(1000).default(''),
   items:          z.array(invoiceLineItemSchema).min(1),
   amountPaid:     z.number().int().min(0).default(0),
-  // MED-7: restrict to known payment methods instead of accepting arbitrary strings
+  // restrict to known payment methods instead of accepting arbitrary strings
   paymentMethod:  z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'credit_note']).default('cash'),
   // Multi-currency (amounts stored in base INR paise; currency/rate for display)
   currency:       z.string().length(3).default('INR'),
@@ -174,6 +178,7 @@ export const updatePurchaseInvoiceSchema = createPurchaseInvoiceSchema.partial()
 // ── Sale Invoices ─────────────────────────────────────────────────────────
 export const createSaleInvoiceSchema = z.object({
   customerId:     z.number().int().positive().optional(),
+  branchId:       z.number().int().positive().optional(),
   invoiceDate:    z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dueDate:        z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   invoiceType:    z.enum(['retail', 'wholesale', 'pos']).default('retail'),
@@ -183,7 +188,7 @@ export const createSaleInvoiceSchema = z.object({
   poReference:    z.string().max(100).default(''),
   items:          z.array(invoiceLineItemSchema).min(1),
   amountPaid:     z.number().int().min(0).default(0),
-  // MED-7: restrict to known payment methods instead of accepting arbitrary strings
+  // restrict to known payment methods instead of accepting arbitrary strings
   paymentMethod:  z.enum(['cash', 'card', 'bank_transfer', 'cheque', 'credit_note']).default('cash'),
   cashReceived:   z.number().int().min(0).default(0),
   salesPersonId:  z.number().int().positive().optional(),
@@ -208,7 +213,7 @@ export const createPaymentSchema = z.object({
 export const inventoryAdjustmentSchema = z.object({
   productId: z.number().int().positive(),
   type:      z.enum(['adjustment_in', 'adjustment_out']),
-  // LOW-2: cap quantity to prevent absurdly large adjustments
+  // cap quantity to prevent absurdly large adjustments
   quantity:  z.number().positive().max(1_000_000),
   notes:     z.string().max(500).default(''),
 })

@@ -30,7 +30,7 @@ export const backupRouter = router({
       if (!ctx.dbPath || !ctx.backupDir) {
         throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Restore is only available in the desktop app' })
       }
-      // CRIT-4: validate that the requested file is inside the backup directory
+      // validate that the requested file is inside the backup directory
       const resolvedInput  = normalize(resolve(input.filePath))
       const resolvedBackup = normalize(resolve(ctx.backupDir))
       if (!resolvedInput.startsWith(resolvedBackup + sep)) {

@@ -3,7 +3,7 @@
  * All monetary values stored in paisa/cents (integer). Divide by 100 at display layer.
  * Text dates use ISO-8601 format: YYYY-MM-DD or full timestamptz string.
  */
-import { sqliteTable, integer, real, text, blob } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, integer, real, text, blob, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
@@ -59,7 +59,7 @@ export const settings = sqliteTable('settings', {
   autoBackupInterval: integer('auto_backup_interval').notNull().default(7),
   theme:              text('theme').notNull().default('dark'),  // light|dark|system
   language:           text('language').notNull().default('en'), // en|ur|ar
-  fiscalYearStart:    text('fiscal_year_start').notNull().default('01-01'), // MM-DD
+  fiscalYearStart:    text('fiscal_year_start').notNull().default('04-01'), // MM-DD
   posMode:            integer('pos_mode', { mode: 'boolean' }).notNull().default(false),
   // Bank details (shown on invoices)
   bankName:           text('bank_name').default(''),
@@ -123,7 +123,26 @@ export const products = sqliteTable('products', {
   branchId:       integer('branch_id').references(() => branches.id),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
-})
+}, (table) => ({
+  productsBranchDeletedIdx: index('products_branch_deleted_idx').on(table.branchId, table.deletedAt),
+  productsBranchSkuIdx: index('products_branch_sku_idx').on(table.branchId, table.sku),
+}))
+
+export const productStocks = sqliteTable('product_stocks', {
+  id:          integer('id').primaryKey({ autoIncrement: true }),
+  productId:   integer('product_id').notNull().references(() => products.id),
+  branchId:    integer('branch_id').notNull().references(() => branches.id),
+  quantity:    real('quantity').notNull().default(0),
+  reservedQty: real('reserved_qty').notNull().default(0),
+  minStock:    real('min_stock').notNull().default(0),
+  maxStock:    real('max_stock'),
+  location:    text('location').default(''),
+  updatedAt:   text('updated_at').notNull().default(now),
+}, (table) => ({
+  productStocksProductBranchUnique: uniqueIndex('product_stocks_product_branch_unique').on(table.productId, table.branchId),
+  productStocksBranchProductIdx: index('product_stocks_branch_product_idx').on(table.branchId, table.productId),
+  productStocksBranchLowIdx: index('product_stocks_branch_low_idx').on(table.branchId, table.quantity, table.minStock),
+}))
 
 // ── Suppliers ─────────────────────────────────────────────────────────────────
 export const suppliers = sqliteTable('suppliers', {
@@ -146,11 +165,15 @@ export const suppliers = sqliteTable('suppliers', {
   bankAccountNumber: text('bank_account_number').default(''),
   bankIfscCode:   text('bank_ifsc_code').default(''),
   bankBranch:     text('bank_branch').default(''),
+  branchId:       integer('branch_id').references(() => branches.id),
   isActive:       integer('is_active', { mode: 'boolean' }).notNull().default(true),
   deletedAt:      text('deleted_at'),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
-})
+}, (table) => ({
+  suppliersBranchDeletedIdx: index('suppliers_branch_deleted_idx').on(table.branchId, table.deletedAt),
+  suppliersBranchPhoneIdx: index('suppliers_branch_phone_idx').on(table.branchId, table.phone),
+}))
 
 // ── Customers ─────────────────────────────────────────────────────────────────
 export const customers = sqliteTable('customers', {
@@ -170,11 +193,15 @@ export const customers = sqliteTable('customers', {
   balance:        integer('balance').notNull().default(0),
   loyaltyPoints:  integer('loyalty_points').notNull().default(0),
   notes:          text('notes').default(''),
+  branchId:       integer('branch_id').references(() => branches.id),
   isActive:       integer('is_active', { mode: 'boolean' }).notNull().default(true),
   deletedAt:      text('deleted_at'),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
-})
+}, (table) => ({
+  customersBranchDeletedIdx: index('customers_branch_deleted_idx').on(table.branchId, table.deletedAt),
+  customersBranchPhoneIdx: index('customers_branch_phone_idx').on(table.branchId, table.phone),
+}))
 
 // ── Purchase Invoices ─────────────────────────────────────────────────────────
 export const purchaseInvoices = sqliteTable('purchase_invoices', {
@@ -204,7 +231,11 @@ export const purchaseInvoices = sqliteTable('purchase_invoices', {
   exchangeRate:   real('exchange_rate').notNull().default(1),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
-})
+}, (table) => ({
+  purchaseInvoicesBranchDateDeletedIdx: index('purchase_invoices_branch_date_deleted_idx').on(table.branchId, table.invoiceDate, table.deletedAt),
+  purchaseInvoicesBranchStatusIdx: index('purchase_invoices_branch_status_idx').on(table.branchId, table.status),
+  purchaseInvoicesSupplierDeletedIdx: index('purchase_invoices_supplier_deleted_idx').on(table.supplierId, table.deletedAt),
+}))
 
 export const purchaseInvoiceItems = sqliteTable('purchase_invoice_items', {
   id:             integer('id').primaryKey({ autoIncrement: true }),
@@ -255,7 +286,11 @@ export const saleInvoices = sqliteTable('sale_invoices', {
   exchangeRate:   real('exchange_rate').notNull().default(1),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
-})
+}, (table) => ({
+  saleInvoicesBranchDateDeletedIdx: index('sale_invoices_branch_date_deleted_idx').on(table.branchId, table.invoiceDate, table.deletedAt),
+  saleInvoicesBranchStatusIdx: index('sale_invoices_branch_status_idx').on(table.branchId, table.status),
+  saleInvoicesCustomerDeletedIdx: index('sale_invoices_customer_deleted_idx').on(table.customerId, table.deletedAt),
+}))
 
 export const saleInvoiceItems = sqliteTable('sale_invoice_items', {
   id:             integer('id').primaryKey({ autoIncrement: true }),
@@ -305,6 +340,22 @@ export const inventoryTransactions = sqliteTable('inventory_transactions', {
   createdBy:     integer('created_by').references(() => users.id),
   createdAt:     text('created_at').notNull().default(now),
 })
+
+export const stockTransfers = sqliteTable('stock_transfers', {
+  id:              integer('id').primaryKey({ autoIncrement: true }),
+  fromProductId:   integer('from_product_id').notNull().references(() => products.id),
+  toProductId:     integer('to_product_id').notNull().references(() => products.id),
+  fromBranchId:    integer('from_branch_id').notNull().references(() => branches.id),
+  toBranchId:      integer('to_branch_id').notNull().references(() => branches.id),
+  quantity:        real('quantity').notNull(),
+  status:          text('status').notNull().default('completed'),
+  notes:           text('notes').default(''),
+  createdBy:       integer('created_by').references(() => users.id),
+  createdAt:       text('created_at').notNull().default(now),
+}, (table) => ({
+  stockTransfersFromBranchIdx: index('stock_transfers_from_branch_idx').on(table.fromBranchId, table.createdAt),
+  stockTransfersToBranchIdx: index('stock_transfers_to_branch_idx').on(table.toBranchId, table.createdAt),
+}))
 
 // ── Expenses ──────────────────────────────────────────────────────────────────
 export const expenseCategories = sqliteTable('expense_categories', {
@@ -451,6 +502,7 @@ export type User               = typeof users.$inferSelect
 export type Settings           = typeof settings.$inferSelect
 export type Category           = typeof categories.$inferSelect
 export type Product            = typeof products.$inferSelect
+export type ProductStock       = typeof productStocks.$inferSelect
 export type Supplier           = typeof suppliers.$inferSelect
 export type Customer           = typeof customers.$inferSelect
 export type PurchaseInvoice    = typeof purchaseInvoices.$inferSelect
@@ -464,6 +516,7 @@ export type SaleReturn         = typeof saleReturns.$inferSelect
 export type SaleReturnItem     = typeof saleReturnItems.$inferSelect
 export type Payment            = typeof payments.$inferSelect
 export type InventoryTransaction = typeof inventoryTransactions.$inferSelect
+export type StockTransfer = typeof stockTransfers.$inferSelect
 export type Expense            = typeof expenses.$inferSelect
 export type AuditLog           = typeof auditLogs.$inferSelect
 export type RecurringInvoice   = typeof recurringInvoices.$inferSelect

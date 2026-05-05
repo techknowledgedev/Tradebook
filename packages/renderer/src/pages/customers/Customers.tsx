@@ -14,6 +14,7 @@ import Badge         from '@/components/ui/Badge'
 import EmptyState    from '@/components/ui/EmptyState'
 import Spinner       from '@/components/ui/Spinner'
 import SearchInput   from '@/components/ui/SearchInput'
+import { parseCsv }  from '@/utils/csvParse'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 const customerSchema = z.object({
@@ -86,12 +87,10 @@ export default function Customers() {
     const reader = new FileReader()
     reader.onload = (ev) => {
       try {
-        const text  = ev.target?.result as string
-        const lines = text.split(/\r?\n/).filter((l) => l.trim())
-        if (lines.length < 2) throw new Error('CSV has no data rows')
-        const headers = lines[0]!.split(',').map((h) => h.trim().toLowerCase())
-        const rows: CustomerForm[] = lines.slice(1).map((line) => {
-          const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''))
+        const parsed = parseCsv(ev.target?.result as string)
+        if (parsed.length < 2) throw new Error('CSV has no data rows')
+        const headers = parsed[0]!.map((h) => h.trim().toLowerCase())
+        const rows: CustomerForm[] = parsed.slice(1).map((cols) => {
           const get  = (key: string) => cols[headers.indexOf(key)] ?? ''
           return {
             name:         get('name') || 'Unknown',
@@ -181,9 +180,9 @@ export default function Customers() {
                 <td className={`px-4 py-3 text-right tabular-nums font-medium ${(row.balance ?? 0) > 0 ? 'text-red-400' : 'text-slate-300'}`}>{formatCurrency(row.balance ?? 0, 'Rs.')}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
-                    <button onClick={() => navigate(`/customers/${row.id}/ledger`)} className="p-1.5 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors" title="Ledger"><BookOpen size={14} /></button>
-                    <button onClick={() => openEdit(row)} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
-                    <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                    <button onClick={() => navigate(`/customers/${row.id}/ledger`)} className="p-1.5 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors" title="Ledger" aria-label={`Open ledger for ${row.name}`}><BookOpen size={14} /></button>
+                    <button onClick={() => openEdit(row)} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors" aria-label={`Edit ${row.name}`}><Pencil size={14} /></button>
+                    <button onClick={() => setDeleteTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors" aria-label={`Delete ${row.name}`}><Trash2 size={14} /></button>
                   </div>
                 </td>
               </tr>
@@ -311,5 +310,3 @@ export default function Customers() {
     </div>
   )
 }
-
-

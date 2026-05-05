@@ -50,6 +50,7 @@ function buildIpcLink(getToken: GetToken): TRPCLink<AppRouter> {
 function buildHttpLink(getToken: GetToken): TRPCLink<AppRouter> {
   return httpBatchLink({
     url: '/trpc',
+    fetch: (url, options) => fetch(url, { ...options, credentials: 'include' }),
     headers: () => {
       const token = getToken()
       return token ? { Authorization: `Bearer ${token}` } : {}

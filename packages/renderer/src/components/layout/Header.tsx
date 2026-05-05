@@ -9,6 +9,7 @@ import {
 import { useAuthStore }  from '@/stores/auth.store'
 import { useUIStore }    from '@/stores/ui.store'
 import { trpc }          from '@/trpc'
+import { webLogout }     from '@/auth/webAuth'
 
 // Route → breadcrumb label map
 const ROUTE_LABELS: Record<string, { label: string; icon?: React.ElementType }> = {
@@ -43,6 +44,7 @@ export default function Header() {
   const navigate  = useNavigate()
   const location  = useLocation()
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [webLogoutPending, setWebLogoutPending] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   const { data: bizSettings } = trpc.settings.get.useQuery()
@@ -55,6 +57,19 @@ export default function Header() {
       navigate('/login', { replace: true })
     },
   })
+
+  const handleLogout = async () => {
+    setDropdownOpen(false)
+    if (window.__ELECTRON__) {
+      logoutMutation.mutate()
+      return
+    }
+    setWebLogoutPending(true)
+    await webLogout()
+    clearAuth()
+    navigate('/login', { replace: true })
+    setWebLogoutPending(false)
+  }
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -227,8 +242,8 @@ export default function Header() {
 
                 {/* Logout */}
                 <button
-                  onClick={() => { logoutMutation.mutate(); setDropdownOpen(false) }}
-                  disabled={logoutMutation.isPending}
+                  onClick={handleLogout}
+                  disabled={logoutMutation.isPending || webLogoutPending}
                   className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[13px] transition-all duration-100"
                   style={{ color: '#f87171' }}
                   onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(239,68,68,0.08)' }}

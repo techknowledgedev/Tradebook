@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createTestDb, makeCtx, OWNER_USER, CASHIER_USER, type TestDB } from '../../../test/db'
 import { saleInvoicesRouter } from '../sale-invoices'
-import { users, products } from '../../../schema/tables'
+import { users, products, saleInvoices, customers } from '../../../schema/tables'
+import { eq } from 'drizzle-orm'
 
 /** Minimal valid line item for tests */
 const lineItem = {
@@ -169,7 +170,79 @@ describe('sale-invoices router', () => {
     expect(result.success).toBe(true)
 
     const found = await caller.byId({ id: inv!.id })
-    expect(found!.deletedAt).not.toBeNull()
-    expect(found!.status).toBe('cancelled')
+    expect(found).toBeNull()
+    const [raw] = await db.select().from(saleInvoices).where(eq(saleInvoices.id, inv!.id)).limit(1)
+    expect(raw!.deletedAt).not.toBeNull()
+    expect(raw!.status).toBe('cancelled')
+  })
+
+  it('update: reconciles line items and product inventory', async () => {
+    await db.insert(products).values({
+      id:           1,
+      sku:          'W-001',
+      name:         'Widget',
+      costPrice:    500,
+      sellingPrice: 1000,
+      quantity:     10,
+      createdBy:    1,
+    })
+    const caller = saleInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    const inv = await caller.create({
+      invoiceDate: '2025-01-15',
+      items:       [{ ...lineItem, productId: 1, quantity: 2 }],
+    })
+
+    await caller.update({
+      id:          inv!.id,
+      invoiceDate: '2025-01-16',
+      items:       [{ ...lineItem, productId: 1, quantity: 4 }],
+    })
+
+    const found = await caller.byId({ id: inv!.id })
+    expect(found!.invoiceDate).toBe('2025-01-16')
+    expect(found!.total).toBe(4000)
+    expect(found!.items).toHaveLength(1)
+    expect(found!.items[0]!.quantity).toBe(4)
+
+    const [product] = await db.select().from(products).where(eq(products.id, 1)).limit(1)
+    expect(product!.quantity).toBe(6)
+  })
+
+  it('update: rejects edits that reduce total below paid amount', async () => {
+    const caller = saleInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    const inv = await caller.create({
+      invoiceDate: '2025-01-15',
+      items:       [{ ...lineItem, quantity: 2 }],
+      amountPaid:  1500,
+    })
+
+    await expect(caller.update({
+      id:    inv!.id,
+      items: [{ ...lineItem, quantity: 1 }],
+    })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+  })
+
+  it('update: reconciles customer balances when amount or customer changes', async () => {
+    const [first] = await db.insert(customers).values({ name: 'First Customer', openingBalance: 0, balance: 0 }).returning()
+    const [second] = await db.insert(customers).values({ name: 'Second Customer', openingBalance: 0, balance: 0 }).returning()
+    const caller = saleInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    const inv = await caller.create({
+      customerId:  first!.id,
+      invoiceDate: '2025-01-15',
+      items:       [{ ...lineItem, quantity: 2 }],
+    })
+
+    let [firstRow] = await db.select().from(customers).where(eq(customers.id, first!.id)).limit(1)
+    expect(firstRow!.balance).toBe(2000)
+
+    await caller.update({ id: inv!.id, items: [{ ...lineItem, quantity: 3 }] })
+    ;[firstRow] = await db.select().from(customers).where(eq(customers.id, first!.id)).limit(1)
+    expect(firstRow!.balance).toBe(3000)
+
+    await caller.update({ id: inv!.id, customerId: second!.id })
+    ;[firstRow] = await db.select().from(customers).where(eq(customers.id, first!.id)).limit(1)
+    const [secondRow] = await db.select().from(customers).where(eq(customers.id, second!.id)).limit(1)
+    expect(firstRow!.balance).toBe(0)
+    expect(secondRow!.balance).toBe(3000)
   })
 })

@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
 import {
   purchaseInvoices, purchaseInvoiceItems,
-  products, payments, inventoryTransactions, auditLogs,
+  products, productStocks, payments, inventoryTransactions, auditLogs, suppliers,
 } from '../../schema/tables'
 import {
   createPurchaseInvoiceSchema, updatePurchaseInvoiceSchema, paginationSchema,
@@ -20,7 +20,7 @@ export const purchaseInvoicesRouter = router({
       const offset = (page - 1) * perPage
       const conditions = [isNull(purchaseInvoices.deletedAt)]
       if (supplierId) conditions.push(eq(purchaseInvoices.supplierId, supplierId))
-      // HIGH-1: branch isolation
+      // branch isolation
       if (ctx.user.branchId !== null) conditions.push(eq(purchaseInvoices.branchId, ctx.user.branchId))
       const where = and(...conditions)
       const [rows, countRows] = await Promise.all([
@@ -36,9 +36,11 @@ export const purchaseInvoicesRouter = router({
   byId: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
-      // MED-2: exclude soft-deleted invoices
+      const branchGuard = ctx.user.branchId !== null
+        ? eq(purchaseInvoices.branchId, ctx.user.branchId)
+        : undefined
       const [invoice] = await ctx.db.select().from(purchaseInvoices)
-        .where(and(eq(purchaseInvoices.id, input.id), isNull(purchaseInvoices.deletedAt))).limit(1)
+        .where(and(eq(purchaseInvoices.id, input.id), isNull(purchaseInvoices.deletedAt), branchGuard)).limit(1)
       if (!invoice) return null
       const items = await ctx.db.select().from(purchaseInvoiceItems)
         .where(eq(purchaseInvoiceItems.invoiceId, input.id))
@@ -49,20 +51,30 @@ export const purchaseInvoicesRouter = router({
   create: protectedProcedure
     .input(createPurchaseInvoiceSchema)
     .mutation(async ({ ctx, input }) => {
-      const { items, amountPaid, paymentMethod, ...header } = input
+      const { items, amountPaid, paymentMethod, branchId: requestedBranchId, ...header } = input
       const lineItems = items.map((item, i) => calcLineTotals(item, 'purchase', i))
       // subtotal = sum of net pre-tax amounts (after per-line discounts, before invoice-level discount)
       const subtotal = lineItems.reduce((s, l) => s + l.lineTotal - l.taxAmount, 0)
       const { discountAmount } = applyDiscount(subtotal, header.discountType, header.discountValue)
       const taxAmount = lineItems.reduce((s, l) => s + l.taxAmount, 0)
       const total = subtotal - discountAmount + taxAmount + (header.shippingCost ?? 0)
+      if (amountPaid > total) {
+        throw new TRPCError({
+          code:    'BAD_REQUEST',
+          message: `Payment exceeds invoice total. Outstanding: ${total}`,
+        })
+      }
 
       const status = amountPaid >= total ? 'paid' : amountPaid > 0 ? 'partial' : 'confirmed'
+      const branchId = ctx.user.branchId ?? requestedBranchId ?? null
+      if (ctx.user.branchId !== null && requestedBranchId !== undefined && requestedBranchId !== ctx.user.branchId) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Cannot create invoices for another branch' })
+      }
 
-      // CRIT-1: wrap entire multi-table write in a transaction
       return ctx.db.transaction(async (tx) => {
         const [invoice] = await tx.insert(purchaseInvoices).values({
           ...header,
+          branchId,
           invoiceNo:     `TEMP-${randomUUID()}`,
           subtotal, discountAmount, taxAmount, total, amountPaid,
           status,
@@ -89,7 +101,7 @@ export const purchaseInvoicesRouter = router({
           })),
         )
 
-        // CRIT-2: atomic stock addition — no read-then-write race condition
+        // atomic stock addition — no read-then-write race condition
         for (const l of lineItems) {
           if (l.productId) {
             const [updated] = await tx.update(products)
@@ -99,7 +111,17 @@ export const purchaseInvoicesRouter = router({
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(products.id, l.productId))
-              .returning({ quantity: products.quantity })
+              .returning({ quantity: products.quantity, branchId: products.branchId })
+            if (updated?.branchId !== null && updated?.branchId !== undefined) {
+              await tx.insert(productStocks).values({
+                productId: l.productId,
+                branchId: updated.branchId,
+                quantity: updated.quantity,
+              }).onConflictDoUpdate({
+                target: [productStocks.productId, productStocks.branchId],
+                set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+              })
+            }
             await tx.insert(inventoryTransactions).values({
               productId: l.productId, type: 'purchase', referenceType: 'purchase_invoice',
               referenceId: invoice!.id, quantity: l.quantity,
@@ -117,7 +139,13 @@ export const purchaseInvoicesRouter = router({
           })
         }
 
-        // MED-5: emit audit log entry
+        if (header.supplierId) {
+          await tx.update(suppliers)
+            .set({ balance: sql`${suppliers.balance} + ${total - amountPaid}`, updatedAt: new Date().toISOString() })
+            .where(eq(suppliers.id, header.supplierId))
+        }
+
+        // emit audit log entry
         await tx.insert(auditLogs).values({
           userId: ctx.user.id, action: 'create', entity: 'purchase_invoice',
           entityId: invoice!.id,
@@ -131,10 +159,12 @@ export const purchaseInvoicesRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
-      // CRIT-1 + CRIT-3: transaction + stock reversal before soft-delete
       return ctx.db.transaction(async (tx) => {
+        const branchGuard = ctx.user.branchId !== null
+          ? eq(purchaseInvoices.branchId, ctx.user.branchId)
+          : undefined
         const [existing] = await tx.select().from(purchaseInvoices)
-          .where(and(eq(purchaseInvoices.id, input.id), isNull(purchaseInvoices.deletedAt)))
+          .where(and(eq(purchaseInvoices.id, input.id), isNull(purchaseInvoices.deletedAt), branchGuard))
           .limit(1)
         if (!existing) {
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found or already deleted' })
@@ -151,7 +181,17 @@ export const purchaseInvoicesRouter = router({
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(products.id, item.productId))
-              .returning({ quantity: products.quantity })
+              .returning({ quantity: products.quantity, branchId: products.branchId })
+            if (updated?.branchId !== null && updated?.branchId !== undefined) {
+              await tx.insert(productStocks).values({
+                productId: item.productId,
+                branchId: updated.branchId,
+                quantity: updated.quantity,
+              }).onConflictDoUpdate({
+                target: [productStocks.productId, productStocks.branchId],
+                set: { quantity: updated.quantity, updatedAt: new Date().toISOString() },
+              })
+            }
             await tx.insert(inventoryTransactions).values({
               productId: item.productId, type: 'purchase_void', referenceType: 'purchase_invoice',
               referenceId: input.id, quantity: -item.quantity,
@@ -165,7 +205,13 @@ export const purchaseInvoicesRouter = router({
           .set({ deletedAt: new Date().toISOString(), status: 'cancelled' })
           .where(eq(purchaseInvoices.id, input.id))
 
-        // MED-5: emit audit log entry
+        if (existing.supplierId) {
+          await tx.update(suppliers)
+            .set({ balance: sql`${suppliers.balance} - ${existing.total - existing.amountPaid}`, updatedAt: new Date().toISOString() })
+            .where(eq(suppliers.id, existing.supplierId))
+        }
+
+        // emit audit log entry
         await tx.insert(auditLogs).values({
           userId: ctx.user.id, action: 'delete', entity: 'purchase_invoice',
           entityId: input.id,
@@ -181,7 +227,11 @@ export const purchaseInvoicesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { id, items: _items, amountPaid: _amountPaid, paymentMethod: _paymentMethod, ...headerUpdates } = input as Record<string, unknown> & { id: number; items?: unknown; amountPaid?: unknown; paymentMethod?: unknown }
       const [existing] = await ctx.db.select().from(purchaseInvoices)
-        .where(and(eq(purchaseInvoices.id, id), isNull(purchaseInvoices.deletedAt))).limit(1)
+        .where(and(
+          eq(purchaseInvoices.id, id),
+          isNull(purchaseInvoices.deletedAt),
+          ctx.user.branchId !== null ? eq(purchaseInvoices.branchId, ctx.user.branchId) : undefined,
+        )).limit(1)
       if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Purchase invoice not found' })
 
       const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() }

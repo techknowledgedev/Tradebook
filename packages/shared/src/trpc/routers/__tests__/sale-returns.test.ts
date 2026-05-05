@@ -84,7 +84,7 @@ describe('sale-returns router', () => {
       invoiceId,
       returnDate: '2025-01-16',
       reason:     'Customer changed mind',
-      items:      [{ productId: 1, productName: 'Widget', sku: 'W-001', unit: 'pcs', quantity: 2, unitPrice: 1000 }],
+      items:      [{ productId: 1, productName: 'Widget', sku: 'W-001', unit: 'pcs', quantity: 5, unitPrice: 1000 }],
     })
 
     const inv = await invCaller.byId({ id: invoiceId })

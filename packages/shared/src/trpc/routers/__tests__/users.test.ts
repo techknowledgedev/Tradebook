@@ -51,12 +51,12 @@ describe('users router', () => {
       displayName: 'Cashier One',
       role:        'cashier',
     })
-    expect(result.id).toBeGreaterThan(0)
-    expect(result.username).toBe('cashier1')
+    expect(result!.id).toBeGreaterThan(0)
+    expect(result!.username).toBe('cashier1')
     expect(result).not.toHaveProperty('passwordHash')
 
     // Verify password was hashed in DB
-    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, result.id)).limit(1)
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.id, result!.id)).limit(1)
     expect(user!.passwordHash).not.toBe('password456')
     expect(user!.passwordHash).toMatch(/^\$2[aby]\$/)  // bcrypt format
   })

@@ -22,9 +22,9 @@ describe('branches router', () => {
       isDefault: true,
       isActive:  true,
     })
-    expect(result.id).toBeGreaterThan(0)
-    expect(result.name).toBe('Main Branch')
-    expect(result.isDefault).toBe(true)
+    expect(result!.id).toBeGreaterThan(0)
+    expect(result!.name).toBe('Main Branch')
+    expect(result!.isDefault).toBe(true)
   })
 
   it('create: setting isDefault clears other defaults', async () => {

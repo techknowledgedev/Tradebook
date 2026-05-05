@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createTestDb, makeCtx, OWNER_USER, CASHIER_USER, type TestDB } from '../../../test/db'
 import { productsRouter } from '../products'
-import { users } from '../../../schema/tables'
+import { branches, products, productStocks, users } from '../../../schema/tables'
 
 describe('products router', () => {
   let db: TestDB
@@ -89,6 +89,32 @@ describe('products router', () => {
 
     const result = await admin.list({})
     expect(result.total).toBe(0)
+  })
+
+  it('list: branch user sees branch stock quantity from product_stocks', async () => {
+    await db.insert(branches).values([{ id: 1, name: 'North' }, { id: 2, name: 'South', isDefault: false }])
+    await db.insert(products).values({
+      id: 1,
+      sku: 'GLOBAL-WIDGET',
+      name: 'Widget',
+      costPrice: 100,
+      sellingPrice: 200,
+      quantity: 10,
+      branchId: 1,
+    })
+    await db.insert(productStocks).values([
+      { productId: 1, branchId: 1, quantity: 10 },
+      { productId: 1, branchId: 2, quantity: 4, reservedQty: 1 },
+    ])
+
+    const caller = productsRouter.createCaller(makeCtx(db, { ...OWNER_USER, role: 'admin', branchId: 2 }))
+    const result = await caller.list({})
+
+    expect(result.total).toBe(1)
+    expect(result.rows[0]!.id).toBe(1)
+    expect(result.rows[0]!.branchId).toBe(2)
+    expect(result.rows[0]!.quantity).toBe(4)
+    expect(result.rows[0]!.reservedQty).toBe(1)
   })
 
   // ── byId ─────────────────────────────────────────────────────────────────

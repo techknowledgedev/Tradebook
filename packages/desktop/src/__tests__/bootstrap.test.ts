@@ -83,7 +83,7 @@ describe('3.2 Session Store', () => {
   it('creates a session and returns a UUID token', () => {
     const token = sessionStore.create({
       id: 1, username: 'admin', displayName: 'Administrator',
-      role: 'owner', isActive: true, branchId: null,
+      role: 'owner', branchId: null,
     })
     expect(typeof token).toBe('string')
     expect(token.length).toBeGreaterThan(10)
@@ -92,7 +92,7 @@ describe('3.2 Session Store', () => {
   it('get() returns the session entry for a valid token', () => {
     const token = sessionStore.create({
       id: 1, username: 'admin', displayName: 'Administrator',
-      role: 'owner', isActive: true, branchId: null,
+      role: 'owner', branchId: null,
     })
     const entry = sessionStore.get(token)
     expect(entry).toBeDefined()
@@ -106,7 +106,7 @@ describe('3.2 Session Store', () => {
   it('delete() removes the session', () => {
     const token = sessionStore.create({
       id: 1, username: 'admin', displayName: 'Administrator',
-      role: 'owner', isActive: true, branchId: null,
+      role: 'owner', branchId: null,
     })
     sessionStore.delete(token)
     expect(sessionStore.get(token)).toBeUndefined()

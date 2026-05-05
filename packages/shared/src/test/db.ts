@@ -5,8 +5,10 @@
  */
 import { createClient } from '@libsql/client'
 import { drizzle }      from 'drizzle-orm/libsql'
-import { readFileSync, readdirSync } from 'fs'
+import { mkdirSync, readFileSync, readdirSync } from 'fs'
 import { join }         from 'path'
+import { tmpdir }       from 'os'
+import { randomUUID }   from 'crypto'
 import * as schema      from '../schema/tables'
 import type { AppDB }   from '../trpc/context'
 import type { AuthUser } from '../trpc/context'
@@ -15,7 +17,9 @@ export type TestDB = AppDB
 
 /** Create a fresh in-memory DB with the full schema applied */
 export async function createTestDb(): Promise<TestDB> {
-  const client = createClient({ url: ':memory:' })
+  const testDir = join(tmpdir(), 'tradebook-tests')
+  mkdirSync(testDir, { recursive: true })
+  const client = createClient({ url: `file:${join(testDir, `${randomUUID()}.db`)}` })
   const db     = drizzle(client, { schema }) as TestDB
 
   // Apply all migration SQL files in sorted order
@@ -26,9 +30,9 @@ export async function createTestDb(): Promise<TestDB> {
 
   for (const file of sqlFiles) {
     const sql = readFileSync(join(migrationsDir, file), 'utf-8')
-    // Split on Drizzle's statement-breakpoint marker and execute each
+    // Split on Drizzle's marker or plain semicolons; hand-written migrations use both styles.
     const statements = sql
-      .split('--> statement-breakpoint')
+      .split(/-->\s*statement-breakpoint|;/)
       .map(s => s.trim())
       .filter(Boolean)
     for (const stmt of statements) {
@@ -46,6 +50,7 @@ export function makeCtx(db: TestDB, user: AuthUser | null = null) {
     user,
     createSession: (_u: AuthUser) => 'test-token',
     destroySession: () => void 0,
+    licenseFeatures: ['all'],
   }
 }
 

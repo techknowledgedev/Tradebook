@@ -1,0 +1,35 @@
+{
+  "nav": {
+    "dashboard": "ڈیش بورڈ",
+    "sales": "فروخت",
+    "purchases": "خریداری",
+    "products": "مصنوعات",
+    "inventory": "انوینٹری",
+    "customers": "گاہک",
+    "suppliers": "سپلائرز",
+    "expenses": "اخراجات",
+    "reports": "رپورٹس",
+    "settings": "ترتیبات",
+    "pos": "POS"
+  },
+  "common": {
+    "save": "محفوظ کریں",
+    "cancel": "منسوخ کریں",
+    "delete": "حذف کریں",
+    "edit": "ترمیم",
+    "add": "شامل کریں",
+    "search": "تلاش",
+    "loading": "لوڈ ہو رہا ہے...",
+    "noData": "کوئی ڈیٹا نہیں",
+    "confirm": "تصدیق",
+    "back": "واپس",
+    "actions": "اعمال",
+    "status": "حالت",
+    "date": "تاریخ",
+    "amount": "رقم",
+    "total": "کل",
+    "paid": "ادا شدہ",
+    "balance": "باقی",
+    "notes": "نوٹس"
+  }
+}

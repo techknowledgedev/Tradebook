@@ -21,9 +21,10 @@ describe('suppliers router', () => {
       address:        '789 Industrial Blvd',
       openingBalance: 2000,
     })
-    expect(result.id).toBeGreaterThan(0)
-    expect(result.name).toBe('Wholesale Co')
-    expect(result.openingBalance).toBe(2000)
+    expect(result!.id).toBeGreaterThan(0)
+    expect(result!.name).toBe('Wholesale Co')
+    expect(result!.openingBalance).toBe(2000)
+    expect(result!.balance).toBe(2000)
   })
 
   it('create: requires admin role', async () => {
@@ -109,6 +110,22 @@ describe('suppliers router', () => {
     expect(result!.phone).toBe('999')
   })
 
+  it('update: adjusts balance by opening-balance delta', async () => {
+    const caller = suppliersRouter.createCaller(makeCtx(db, OWNER_USER))
+    const supplier = await caller.create({
+      name: 'Balance Delta',
+      phone: '333',
+      address: 'Delta St',
+      openingBalance: 1000,
+    })
+
+    await db.update(suppliersTable).set({ balance: 2500 }).where(eq(suppliersTable.id, supplier!.id))
+
+    const result = await caller.update({ id: supplier!.id, openingBalance: 1800 })
+    expect(result!.openingBalance).toBe(1800)
+    expect(result!.balance).toBe(3300)
+  })
+
   it('update: requires admin role', async () => {
     const [supplier] = await db.insert(suppliersTable).values({
       name: 'Test', phone: '111', address: 'Test St', openingBalance: 0,
@@ -162,11 +179,11 @@ describe('suppliers router', () => {
       openingBalance: 3000,  // Initial payable
     })
 
-    // Opening balance should remain 3000 regardless of future purchase invoices
-    expect(result.openingBalance).toBe(3000)
+    expect(result!.openingBalance).toBe(3000)
+    expect(result!.balance).toBe(3000)
 
-    // Verify it persists in DB
-    const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, result.id)).limit(1)
+    const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, result!.id)).limit(1)
     expect(supplier!.openingBalance).toBe(3000)
+    expect(supplier!.balance).toBe(3000)
   })
 })

@@ -44,8 +44,8 @@ describe('expenses router', () => {
   it('categories.create: inserts category', async () => {
     const caller = expensesRouter.createCaller(makeCtx(db, OWNER_USER))
     const result = await caller.categories.create({ name: 'Marketing' })
-    expect(result.id).toBeGreaterThan(0)
-    expect(result.name).toBe('Marketing')
+    expect(result!.id).toBeGreaterThan(0)
+    expect(result!.name).toBe('Marketing')
   })
 
   it('categories.create: requires admin role', async () => {
@@ -67,9 +67,9 @@ describe('expenses router', () => {
       description: 'Office supplies',
       paidAt:      '2025-01-15',
     })
-    expect(result.id).toBeGreaterThan(0)
-    expect(result.amount).toBe(5000)
-    expect(result.createdBy).toBe(OWNER_USER.id)
+    expect(result!.id).toBeGreaterThan(0)
+    expect(result!.amount).toBe(5000)
+    expect(result!.createdBy).toBe(OWNER_USER.id)
   })
 
   it('create: requires authentication', async () => {

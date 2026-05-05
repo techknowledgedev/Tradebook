@@ -16,6 +16,7 @@ type CartItem = {
   sellingPrice: number
   quantity:     number
   discount:     number  // paisa per item
+  taxRate:      number  // basis points
   stock:        number  // available stock at time of adding
 }
 
@@ -63,6 +64,7 @@ export default function POS() {
     { keepPreviousData: true } as never,
   )
   const products = data?.rows ?? []
+  const defaultTaxRate = settings?.defaultTaxRate ?? 0
 
   const createMut = trpc.saleInvoices.create.useMutation({
     onSuccess: (data) => {
@@ -93,10 +95,11 @@ export default function POS() {
         sellingPrice: p.sellingPrice,
         quantity:     1,
         discount:     0,
+        taxRate:      p.taxRate ?? defaultTaxRate,
         stock:        p.quantity,
       }]
     })
-  }, [])
+  }, [defaultTaxRate])
 
   const handleBarcodeScan = useCallback(async (code: string) => {
     setScannerOpen(false)
@@ -136,7 +139,11 @@ export default function POS() {
 
   const cartSubtotal = cart.reduce((s, c) => s + c.sellingPrice * c.quantity, 0)
   const cartDiscount = cart.reduce((s, c) => s + c.discount * c.quantity, 0)
-  const cartTotal    = cartSubtotal - cartDiscount
+  const cartTax      = cart.reduce((s, c) => {
+    const taxable = Math.max(0, (c.sellingPrice * c.quantity) - (c.discount * c.quantity))
+    return s + Math.round(taxable * c.taxRate / 10000)
+  }, 0)
+  const cartTotal    = cartSubtotal - cartDiscount + cartTax
   const cashAmount   = parseAmount(cashStr)
   const change       = Math.max(0, cashAmount - cartTotal)
 
@@ -157,7 +164,7 @@ export default function POS() {
         quantity:       c.quantity,
         sellingPrice:   c.sellingPrice,
         discountAmount: c.discount * c.quantity,
-        taxRate:        0,
+        taxRate:        c.taxRate,
       })),
     })
   }
@@ -288,6 +295,12 @@ export default function POS() {
               <span className="text-red-400 tabular-nums">−{formatCurrency(cartDiscount, 'Rs.')}</span>
             </div>
           )}
+          {cartTax > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-400">Tax</span>
+              <span className="text-slate-300 tabular-nums">{formatCurrency(cartTax, 'Rs.')}</span>
+            </div>
+          )}
           <div className="flex justify-between text-lg font-bold">
             <span className="text-slate-300">Total</span>
             <span className="text-white tabular-nums">{formatCurrency(cartTotal, 'Rs.')}</span>
@@ -376,6 +389,12 @@ export default function POS() {
                 <span className="text-red-400 tabular-nums">−{formatCurrency(cartDiscount, 'Rs.')}</span>
               </div>
             )}
+            {cartTax > 0 && (
+              <div className="flex justify-between">
+                <span className="text-slate-400">Tax</span>
+                <span className="text-slate-300 tabular-nums">{formatCurrency(cartTax, 'Rs.')}</span>
+              </div>
+            )}
             <div className="flex justify-between font-bold">
               <span className="text-slate-300">Total</span>
               <span className="text-white tabular-nums">{formatCurrency(cartTotal, 'Rs.')}</span>
@@ -458,6 +477,9 @@ export default function POS() {
         <div className="th-totals">
           {cartDiscount > 0 && (
             <div className="th-total-row"><span>Discount</span><span className="th-total-val">- {formatCurrency(cartDiscount, 'Rs.')}</span></div>
+          )}
+          {cartTax > 0 && (
+            <div className="th-total-row"><span>Tax</span><span className="th-total-val">{formatCurrency(cartTax, 'Rs.')}</span></div>
           )}
           <div className="th-total-row th-grand"><span>GRAND TOTAL</span><span className="th-total-val">{formatCurrency(cartTotal, 'Rs.')}</span></div>
           <div className="th-total-row"><span>Cash Received</span><span className="th-total-val">{formatCurrency(cashAmount, 'Rs.')}</span></div>
