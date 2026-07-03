@@ -25,6 +25,12 @@ vi.mock('@/stores/ui.store', () => ({
   useUIStore: vi.fn(),
 }))
 
+// Login branches on window.__ELECTRON__: the tRPC mutation path (under test)
+// is the desktop path; the web path goes through webAuth instead.
+vi.mock('@/auth/webAuth', () => ({
+  webLogin: vi.fn().mockRejectedValue(new Error('web login not available in tests')),
+}))
+
 const mockNavigate = vi.fn()
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -47,6 +53,8 @@ describe('Login Page (Phase 4.2)', () => {
 
     vi.mocked(useAuthStore).mockReturnValue(mockSetAuth)
     vi.mocked(useUIStore).mockReturnValue(mockAddToast)
+    // Exercise the desktop (tRPC) login path
+    window.__ELECTRON__ = true
   })
 
   const renderLogin = () => {

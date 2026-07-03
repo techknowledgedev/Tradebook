@@ -212,6 +212,26 @@ async function applySchemaPatches(client: ReturnType<typeof createClient>): Prom
     `CREATE INDEX IF NOT EXISTS accounting_entries_group_idx ON accounting_entries (entry_group_id)`,
     `CREATE INDEX IF NOT EXISTS accounting_entries_ref_idx ON accounting_entries (reference_type, reference_id)`,
     `CREATE INDEX IF NOT EXISTS accounting_entries_date_idx ON accounting_entries (entry_date, branch_id)`,
+    // ── 2026-06 enhancement: customer bank details + PAN ─────────────────
+    `ALTER TABLE customers ADD COLUMN pan_number TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE customers ADD COLUMN bank_name TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE customers ADD COLUMN bank_account_number TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE customers ADD COLUMN bank_ifsc_code TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE customers ADD COLUMN bank_branch TEXT NOT NULL DEFAULT ''`,
+    // ── 2026-06 enhancement: settings UPI ID + invoice footer ────────────
+    `ALTER TABLE settings ADD COLUMN upi_id TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE settings ADD COLUMN invoice_footer TEXT NOT NULL DEFAULT 'Thank you for your business!'`,
+    // ── 2026-06 enhancement: line-item discount % + serial numbers ───────
+    `ALTER TABLE sale_invoice_items ADD COLUMN discount_percent REAL NOT NULL DEFAULT 0`,
+    `ALTER TABLE sale_invoice_items ADD COLUMN serial_numbers TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE quotation_items ADD COLUMN discount_percent REAL NOT NULL DEFAULT 0`,
+    `ALTER TABLE quotation_items ADD COLUMN serial_numbers TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE purchase_invoice_items ADD COLUMN serial_numbers TEXT NOT NULL DEFAULT ''`,
+    // ── 2026-07 enhancement: purchase HSN + e-invoice references ─────────
+    `ALTER TABLE purchase_invoice_items ADD COLUMN hsn_code TEXT DEFAULT ''`,
+    `ALTER TABLE sale_invoices ADD COLUMN irn          TEXT DEFAULT ''`,
+    `ALTER TABLE sale_invoices ADD COLUMN ack_no       TEXT DEFAULT ''`,
+    `ALTER TABLE sale_invoices ADD COLUMN eway_bill_no TEXT DEFAULT ''`,
   ]
   for (const stmt of patches) {
     try {

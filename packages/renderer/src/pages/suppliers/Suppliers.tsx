@@ -17,7 +17,7 @@ import Spinner        from '@/components/ui/Spinner'
 
 const formSchema = z.object({
   name:              z.string().min(1, 'Name required').max(100),
-  companyName:       z.string().max(100).default(''),
+  companyName:       z.string().min(1, 'Company name required').max(100),
   phone:             z.string().max(30).default(''),
   phone2:            z.string().max(30).default(''),
   email:             z.string().email().max(100).or(z.literal('')).default(''),
@@ -174,8 +174,9 @@ export default function Suppliers() {
                 {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Company</label>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Company *</label>
                 <input {...register('companyName')} className="input w-full" placeholder="Business name" />
+                {errors.companyName && <p className="text-red-400 text-xs mt-1">{errors.companyName.message}</p>}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1">Phone</label>

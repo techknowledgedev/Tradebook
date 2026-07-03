@@ -67,6 +67,10 @@ export const updateSettingsSchema = z.object({
   invoiceFont:         z.enum(['helvetica', 'courier', 'times']).optional(),
   // Google Drive cloud backup
   googleClientId:      z.string().max(300).optional(),
+  // UPI payment QR code
+  upiId:               z.string().max(100).optional(),
+  // Custom invoice footer message
+  invoiceFooter:       z.string().max(200).optional(),
 })
 
 // ── Categories ────────────────────────────────────────────────────────────
@@ -134,28 +138,36 @@ export const createCustomerSchema = z.object({
   address:        z.string().max(500).default(''),
   city:           z.string().max(100).default(''),
   taxId:          z.string().max(50).default(''),
+  panNumber:      z.string().max(20).default(''),
   customerType:   z.enum(['retail', 'wholesale', 'vip']).default('retail'),
   creditLimit:    z.number().int().min(0).default(0),
   creditDays:     z.number().int().min(0).default(0),
   openingBalance: z.number().int().default(0),
   notes:          z.string().max(1000).default(''),
-  branchId:       z.number().int().positive().optional(),
+  // Bank details
+  bankName:          z.string().max(100).default(''),
+  bankAccountNumber: z.string().max(50).default(''),
+  bankIfscCode:      z.string().max(20).default(''),
+  bankBranch:        z.string().max(100).default(''),
+  branchId:          z.number().int().positive().optional(),
 })
 export const updateCustomerSchema = createCustomerSchema.partial().extend({ id: z.number().int().positive() })
 
 // ── Invoice line item (shared between purchase + sale) ────────────────────
 export const invoiceLineItemSchema = z.object({
-  productId:      z.number().int().positive().optional(),
-  productName:    z.string().min(1).max(200),
-  sku:            z.string().min(1).max(50),
-  unit:           z.string().min(1).max(20).default('pcs'),
-  quantity:       z.number().positive(),
-  costPrice:      z.number().int().min(0).optional(),   // for purchase
-  sellingPrice:   z.number().int().min(0).optional(),   // for sale
-  discountAmount: z.number().int().min(0).default(0),
-  taxRate:        z.number().int().min(0).max(100_00).default(0),
-  sortOrder:      z.number().int().min(0).default(0),
-  hsnCode:        z.string().max(20).default(''),
+  productId:       z.number().int().positive().optional(),
+  productName:     z.string().min(1).max(200),
+  sku:             z.string().min(1).max(50),
+  unit:            z.string().min(1).max(20).default('pcs'),
+  quantity:        z.number().positive(),
+  costPrice:       z.number().int().min(0).optional(),   // for purchase
+  sellingPrice:    z.number().int().min(0).optional(),   // for sale
+  discountPercent: z.number().min(0).max(100).default(0),
+  discountAmount:  z.number().int().min(0).default(0),
+  taxRate:         z.number().int().min(0).max(100_00).default(0),
+  sortOrder:       z.number().int().min(0).default(0),
+  hsnCode:         z.string().max(20).default(''),
+  serialNumbers:   z.string().max(1000).default(''),
 })
 
 // ── Purchase Invoices ─────────────────────────────────────────────────────
@@ -272,15 +284,17 @@ export const createSaleReturnSchema = z.object({
 
 // ── Quotations ────────────────────────────────────────────────────────────
 export const quotationLineItemSchema = z.object({
-  productId:      z.number().int().positive().optional(),
-  productName:    z.string().min(1).max(200),
-  sku:            z.string().max(50).default(''),
-  unit:           z.string().min(1).max(20).default('pcs'),
-  quantity:       z.number().positive(),
-  sellingPrice:   z.number().int().min(0),   // paisa
-  discountAmount: z.number().int().min(0).default(0),
-  taxRate:        z.number().int().min(0).max(100_00).default(0),
-  sortOrder:      z.number().int().min(0).default(0),
+  productId:       z.number().int().positive().optional(),
+  productName:     z.string().min(1).max(200),
+  sku:             z.string().max(50).default(''),
+  unit:            z.string().min(1).max(20).default('pcs'),
+  quantity:        z.number().positive(),
+  sellingPrice:    z.number().int().min(0),   // paisa
+  discountAmount:  z.number().int().min(0).default(0),
+  discountPercent: z.number().min(0).max(100).default(0),
+  taxRate:         z.number().int().min(0).max(100_00).default(0),
+  sortOrder:       z.number().int().min(0).default(0),
+  serialNumbers:   z.string().max(1000).default(''),
 })
 
 export const createQuotationSchema = z.object({

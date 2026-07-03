@@ -82,6 +82,10 @@ export const settings = sqliteTable('settings', {
   invoiceFont:        text('invoice_font').notNull().default('helvetica'),       // helvetica|courier|times
   // Google Drive cloud backup (client ID only — refresh token stored in safeStorage)
   googleClientId:     text('google_client_id').default(''),
+  // UPI payment QR code
+  upiId:              text('upi_id').default(''),
+  // Custom invoice footer message
+  invoiceFooter:      text('invoice_footer').default('Thank you for your business!'),
   updatedAt:          text('updated_at').notNull().default(now),
 })
 
@@ -190,6 +194,7 @@ export const customers = sqliteTable('customers', {
   address:        text('address').default(''),
   city:           text('city').default(''),
   taxId:          text('tax_id').default(''),
+  panNumber:      text('pan_number').default(''),
   customerType:   text('customer_type').notNull().default('retail'), // retail|wholesale|vip
   creditLimit:    integer('credit_limit').notNull().default(0),
   creditDays:     integer('credit_days').notNull().default(0),
@@ -197,6 +202,11 @@ export const customers = sqliteTable('customers', {
   balance:        integer('balance').notNull().default(0),
   loyaltyPoints:  integer('loyalty_points').notNull().default(0),
   notes:          text('notes').default(''),
+  // Bank details
+  bankName:          text('bank_name').default(''),
+  bankAccountNumber: text('bank_account_number').default(''),
+  bankIfscCode:      text('bank_ifsc_code').default(''),
+  bankBranch:        text('bank_branch').default(''),
   branchId:       integer('branch_id').references(() => branches.id),
   isActive:       integer('is_active', { mode: 'boolean' }).notNull().default(true),
   deletedAt:      text('deleted_at'),
@@ -255,6 +265,8 @@ export const purchaseInvoiceItems = sqliteTable('purchase_invoice_items', {
   taxAmount:      integer('tax_amount').notNull().default(0),
   lineTotal:      integer('line_total').notNull(),
   sortOrder:      integer('sort_order').notNull().default(0),
+  hsnCode:        text('hsn_code').default(''),
+  serialNumbers:  text('serial_numbers').notNull().default(''),
 })
 
 // ── Sale Invoices ─────────────────────────────────────────────────────────────
@@ -288,6 +300,10 @@ export const saleInvoices = sqliteTable('sale_invoices', {
   // Multi-currency display fields (amounts stored in INR paise)
   currency:       text('currency').notNull().default('INR'),
   exchangeRate:   real('exchange_rate').notNull().default(1),
+  // E-invoice (GST portal) references — filled after IRP registration
+  irn:            text('irn').default(''),
+  ackNo:          text('ack_no').default(''),
+  ewayBillNo:     text('eway_bill_no').default(''),
   createdAt:      text('created_at').notNull().default(now),
   updatedAt:      text('updated_at').notNull().default(now),
 }, (table) => ({
@@ -297,21 +313,23 @@ export const saleInvoices = sqliteTable('sale_invoices', {
 }))
 
 export const saleInvoiceItems = sqliteTable('sale_invoice_items', {
-  id:             integer('id').primaryKey({ autoIncrement: true }),
-  invoiceId:      integer('invoice_id').notNull().references(() => saleInvoices.id),
-  productId:      integer('product_id').references(() => products.id),
-  productName:    text('product_name').notNull(),
-  sku:            text('sku').notNull(),
-  unit:           text('unit').notNull().default('pcs'),
-  quantity:       real('quantity').notNull(),
-  sellingPrice:   integer('selling_price').notNull(),
-  costPrice:      integer('cost_price').notNull().default(0),
-  discountAmount: integer('discount_amount').notNull().default(0),
-  taxRate:        integer('tax_rate').notNull().default(0),
-  taxAmount:      integer('tax_amount').notNull().default(0),
-  lineTotal:      integer('line_total').notNull(),
-  sortOrder:      integer('sort_order').notNull().default(0),
-  hsnCode:        text('hsn_code').default(''),
+  id:              integer('id').primaryKey({ autoIncrement: true }),
+  invoiceId:       integer('invoice_id').notNull().references(() => saleInvoices.id),
+  productId:       integer('product_id').references(() => products.id),
+  productName:     text('product_name').notNull(),
+  sku:             text('sku').notNull(),
+  unit:            text('unit').notNull().default('pcs'),
+  quantity:        real('quantity').notNull(),
+  sellingPrice:    integer('selling_price').notNull(),
+  costPrice:       integer('cost_price').notNull().default(0),
+  discountPercent: real('discount_percent').notNull().default(0),
+  discountAmount:  integer('discount_amount').notNull().default(0),
+  taxRate:         integer('tax_rate').notNull().default(0),
+  taxAmount:       integer('tax_amount').notNull().default(0),
+  lineTotal:       integer('line_total').notNull(),
+  sortOrder:       integer('sort_order').notNull().default(0),
+  hsnCode:         text('hsn_code').default(''),
+  serialNumbers:   text('serial_numbers').notNull().default(''),
 })
 
 // ── Payments ──────────────────────────────────────────────────────────────────
@@ -456,19 +474,21 @@ export const quotations = sqliteTable('quotations', {
 })
 
 export const quotationItems = sqliteTable('quotation_items', {
-  id:             integer('id').primaryKey({ autoIncrement: true }),
-  quotationId:    integer('quotation_id').notNull().references(() => quotations.id),
-  productId:      integer('product_id').references(() => products.id),
-  productName:    text('product_name').notNull(),
-  sku:            text('sku').notNull().default(''),
-  unit:           text('unit').notNull().default('pcs'),
-  quantity:       real('quantity').notNull(),
-  sellingPrice:   integer('selling_price').notNull(),
-  discountAmount: integer('discount_amount').notNull().default(0),
-  taxRate:        integer('tax_rate').notNull().default(0),
-  taxAmount:      integer('tax_amount').notNull().default(0),
-  lineTotal:      integer('line_total').notNull(),
-  sortOrder:      integer('sort_order').notNull().default(0),
+  id:              integer('id').primaryKey({ autoIncrement: true }),
+  quotationId:     integer('quotation_id').notNull().references(() => quotations.id),
+  productId:       integer('product_id').references(() => products.id),
+  productName:     text('product_name').notNull(),
+  sku:             text('sku').notNull().default(''),
+  unit:            text('unit').notNull().default('pcs'),
+  quantity:        real('quantity').notNull(),
+  sellingPrice:    integer('selling_price').notNull(),
+  discountPercent: real('discount_percent').notNull().default(0),
+  discountAmount:  integer('discount_amount').notNull().default(0),
+  taxRate:         integer('tax_rate').notNull().default(0),
+  taxAmount:       integer('tax_amount').notNull().default(0),
+  lineTotal:       integer('line_total').notNull(),
+  sortOrder:       integer('sort_order').notNull().default(0),
+  serialNumbers:   text('serial_numbers').notNull().default(''),
 })
 
 // ── Delivery Challans ─────────────────────────────────────────────────────────

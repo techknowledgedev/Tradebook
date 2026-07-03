@@ -38,6 +38,7 @@ interface Window {
     getPrinters: () => Promise<{ name: string; isDefault: boolean; status: number }[]>
     printInvoice: (printerName?: string) => Promise<{ success: boolean; error?: string }>
     printThermal: (printerName?: string) => Promise<{ success: boolean; error?: string }>
+    printPdfPages: (html: string, printerName?: string) => Promise<{ success: boolean; error?: string }>
     activateLicense: (key: string) => Promise<{ valid: boolean; payload?: LicensePayload; error?: string; gracePeriod?: boolean; graceDaysLeft?: number }>
     getLicenseStatus: () => Promise<LicensePayload | null>
     clearLicense: () => Promise<void>

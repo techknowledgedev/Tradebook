@@ -8,9 +8,10 @@ import { useUIStore } from '@/stores/ui.store'
 vi.mock('@/trpc', () => ({
   trpc: {
     saleInvoices: {
-      byId:   { useQuery: vi.fn() },
-      delete: { useMutation: vi.fn() },
-      list:   { invalidate: vi.fn() },
+      byId:        { useQuery: vi.fn() },
+      delete:      { useMutation: vi.fn() },
+      setEInvoice: { useMutation: vi.fn() },
+      list:        { invalidate: vi.fn() },
     },
     payments: {
       listBySale: { useQuery: vi.fn() },
@@ -75,6 +76,7 @@ describe('SaleDetail Page (Phase 4.5)', () => {
       deliveryChallans: { byInvoiceId: { invalidate: vi.fn() } },
     } as any)
     vi.mocked(trpc.saleInvoices.delete.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
+    vi.mocked(trpc.saleInvoices.setEInvoice.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.payments.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.deliveryChallans.create.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
     vi.mocked(trpc.deliveryChallans.update.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)

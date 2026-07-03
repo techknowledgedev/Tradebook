@@ -3,15 +3,17 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, FileDown, Printer, Trash2, Plus, Lock } from 'lucide-react'
+import { ArrowLeft, Eye, FileDown, Printer, Trash2, Plus, Lock } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
-import { formatCurrency, fmtDate, parseAmount, todayISO } from '@tradebook/shared'
+import { formatCurrency, fmtDate, parseAmount, todayISO, isInterState } from '@tradebook/shared'
 import Badge, { statusVariant } from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
+import PdfPreviewModal from '@/components/ui/PdfPreviewModal'
 import { generateInvoicePdf } from '@/utils/pdfExport'
+import { printPdfDataUri } from '@/utils/printPdf'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 const paymentSchema = z.object({
@@ -33,6 +35,8 @@ export default function PurchaseDetail() {
 
   const [showPay, setShowPay] = useState(false)
   const [showCancel, setShowCancel] = useState(false)
+  const [previewUri, setPreviewUri]   = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const { data:   invoice, isLoading } = trpc.purchaseInvoices.byId.useQuery(
     { id: invoiceId }, { enabled: invoiceId > 0 },
@@ -43,24 +47,35 @@ export default function PurchaseDetail() {
   const { data: suppliers } = trpc.suppliers.list.useQuery({ page: 1, perPage: 200, search: '', sortBy: 'name', sortDir: 'asc' })
   const { data: settings  } = trpc.settings.get.useQuery()
 
-  const handleDownloadPdf = () => {
+  // One builder for download / preview / print — a single PO layout everywhere
+  const buildPoPdf = (output: 'save' | 'datauristring' | 'print'): string | void => {
     if (!invoice) return
     const supplier = suppliers?.rows.find((s) => s.id === invoice.supplierId)
-    generateInvoicePdf(
+    return generateInvoicePdf(
       {
         type:           'purchase',
         invoiceNo:      invoice.invoiceNo,
         invoiceDate:    fmtDate(invoice.invoiceDate),
         partyName:      supplier?.name,
+        partyCompanyName: (supplier as Record<string, unknown>)?.companyName as string || undefined,
+        partyAddress:   supplier?.address ?? undefined,
+        partyPhone:     supplier?.phone ?? undefined,
+        partyTaxId:     supplier?.taxId ?? undefined,
+        partyBankName:    (supplier as Record<string, unknown>)?.bankName    as string || undefined,
+        partyBankAccount: (supplier as Record<string, unknown>)?.bankAccountNumber as string || undefined,
+        partyBankIfsc:    (supplier as Record<string, unknown>)?.bankIfscCode as string || undefined,
+        partyBankBranch:  (supplier as Record<string, unknown>)?.bankBranch   as string || undefined,
         subtotal:       invoice.subtotal,
         discountAmount: invoice.discountAmount,
         taxAmount:      invoice.taxAmount,
         total:          derivedTotal,
         amountPaid:     invoice.amountPaid,
-        status:         balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'confirmed',
+        status:         balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'unpaid',
         notes:          invoice.notes ?? undefined,
         currency:       (invoice as Record<string, unknown>).currency as string | undefined ?? 'INR',
         exchangeRate:   (invoice as Record<string, unknown>).exchangeRate as number | undefined ?? 1,
+        // IGST when the supplier's GSTIN state differs from ours (supplier is the seller)
+        interState:     isInterState(supplier?.taxId, settings?.businessTaxId),
         items:          invoice.items.map((item) => ({
           productName:    item.productName,
           sku:            item.sku,
@@ -68,8 +83,11 @@ export default function PurchaseDetail() {
           quantity:       item.quantity,
           unitPrice:      item.costPrice,
           discountAmount: item.discountAmount,
+          taxRate:        ((item as Record<string, unknown>).taxRate as number ?? 0) / 100,  // basis points → percent
           taxAmount:      item.taxAmount,
           lineTotal:      item.lineTotal,
+          hsnCode:        (item as Record<string, unknown>).hsnCode as string ?? '',
+          serialNumbers:  (item as Record<string, unknown>).serialNumbers as string ?? '',
         })),
       },
       {
@@ -85,7 +103,24 @@ export default function PurchaseDetail() {
         invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
         invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont         as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
       },
+      'a4',
+      output,
     )
+  }
+
+  const handleDownloadPdf = () => buildPoPdf('save')
+
+  const handlePreview = () => {
+    const uri = buildPoPdf('datauristring')
+    if (uri) { setPreviewUri(uri); setPreviewOpen(true) }
+  }
+
+  const handlePrint = async () => {
+    const uri = buildPoPdf('print')
+    if (!uri) return
+    const printer = localStorage.getItem('invoicePrinter') ?? undefined
+    const result  = await printPdfDataUri(uri, printer || undefined)
+    if (!result.success) addToast({ type: 'error', title: 'Print failed', message: result.error })
   }
 
   const cancelMut = trpc.purchaseInvoices.delete.useMutation({
@@ -132,9 +167,7 @@ export default function PurchaseDetail() {
   const derivedTotal = invoice.items.reduce((s, i) => s + i.lineTotal, 0) - invoice.discountAmount + invoice.shippingCost
   const balance      = Math.max(0, derivedTotal - invoice.amountPaid)
   const currSym      = settings?.currencySymbol ?? '₹'
-  const bizLogo      = (settings as { businessLogoBase64?: string })?.businessLogoBase64
   const supplier     = suppliers?.rows.find((s) => s.id === invoice.supplierId)
-  const payStatus    = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
 
   return (
     <div className="space-y-4">
@@ -179,10 +212,13 @@ export default function PurchaseDetail() {
             <Lock size={13} /> Download
           </button>
         )}
+        <button onClick={handlePreview} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-600 hover:bg-slate-500 rounded-lg transition-colors" title="Preview the exact PDF before printing">
+          <Eye size={13} /> Preview
+        </button>
         <div className="w-px h-5 bg-slate-700 mx-1.5" />
-        {/* Print group */}
+        {/* Print group — prints the generated PDF (same as preview/download) */}
         <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Print</span>
-        <button onClick={() => window.print()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+        <button onClick={handlePrint} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
           <Printer size={13} /> Print
         </button>
         {/* Primary actions pushed to the right */}
@@ -351,110 +387,16 @@ export default function PurchaseDetail() {
       />
       </div>{/* end #screen-invoice */}
 
-      {/* ── PRINT ONLY: Professional purchase order layout ────────────────── */}
-      <div id="print-invoice">
-        {/* Header: business info + PO meta */}
-        <div className="pi-header">
-          <div className="pi-brand">
-            {bizLogo && <img src={bizLogo} alt="Logo" className="pi-logo" />}
-            <div>
-              <strong className="pi-biz-name">{settings?.businessName ?? 'Business'}</strong>
-              {settings?.businessAddress && <p className="pi-biz-addr">{settings.businessAddress}</p>}
-              {(settings?.businessPhone || settings?.businessEmail) && (
-                <p className="pi-biz-contact">{[settings?.businessPhone, settings?.businessEmail].filter(Boolean).join(' · ')}</p>
-              )}
-              {settings?.businessTaxId && <p className="pi-biz-tax">Tax ID: {settings.businessTaxId}</p>}
-            </div>
-          </div>
-          <div className="pi-inv-meta">
-            <div className="pi-inv-label">PURCHASE ORDER</div>
-            <table className="pi-meta-table">
-              <tbody>
-                <tr><th>PO #</th><td>{invoice.invoiceNo}</td></tr>
-                <tr><th>Date</th><td>{fmtDate(invoice.invoiceDate)}</td></tr>
-                {invoice.supplierRef && <tr><th>Supplier Ref</th><td>{invoice.supplierRef}</td></tr>}
-                <tr>
-                  <th>Status</th>
-                  <td><span className={`pi-payment-status pi-status-${payStatus}`}>{payStatus.toUpperCase()}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Supplier info */}
-        {supplier && (
-          <div className="pi-bill-to">
-            <p className="pi-section-label">Supplier</p>
-            <p className="pi-party-name">{supplier.name}</p>
-            {supplier.address && <p className="pi-party-detail">{supplier.address}</p>}
-            {supplier.phone && <p className="pi-party-detail">{supplier.phone}</p>}
-            {supplier.taxId && <p className="pi-party-detail">Tax ID: {supplier.taxId}</p>}
-          </div>
-        )}
-
-        {/* Line items */}
-        <table className="pi-table">
-          <thead>
-            <tr>
-              <th style={{ width: '38%' }}>Product</th>
-              <th style={{ width: '10%' }} className="pi-right">Qty</th>
-              <th style={{ width: '14%' }} className="pi-right">Cost Price</th>
-              <th style={{ width: '14%' }} className="pi-right">Discount</th>
-              <th style={{ width: '10%' }} className="pi-right">Tax</th>
-              <th style={{ width: '14%' }} className="pi-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoice.items.map((item, idx) => (
-              <tr key={idx}>
-                <td>
-                  {item.productName}
-                  {item.sku && <span className="pi-sku">{item.sku}</span>}
-                </td>
-                <td className="pi-right">{item.quantity} {item.unit}</td>
-                <td className="pi-right">{formatCurrency(item.costPrice, currSym)}</td>
-                <td className="pi-right">{item.discountAmount > 0 ? formatCurrency(item.discountAmount, currSym) : '—'}</td>
-                <td className="pi-right">{item.taxAmount > 0 ? formatCurrency(item.taxAmount, currSym) : '—'}</td>
-                <td className="pi-right pi-bold">{formatCurrency(item.lineTotal, currSym)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Totals */}
-        <div className="pi-totals">
-          <div className="pi-total-row"><span>Subtotal</span><span>{formatCurrency(invoice.subtotal, currSym)}</span></div>
-          {invoice.discountAmount > 0 && (
-            <div className="pi-total-row"><span>Discount</span><span>−{formatCurrency(invoice.discountAmount, currSym)}</span></div>
-          )}
-          {invoice.taxAmount > 0 && (
-            <div className="pi-total-row"><span>Tax</span><span>{formatCurrency(invoice.taxAmount, currSym)}</span></div>
-          )}
-          {invoice.shippingCost > 0 && (
-            <div className="pi-total-row"><span>Shipping</span><span>{formatCurrency(invoice.shippingCost, currSym)}</span></div>
-          )}
-          <div className="pi-total-row pi-grand-total"><span>Grand Total</span><span>{formatCurrency(derivedTotal, currSym)}</span></div>
-          <div className="pi-total-row"><span>Amount Paid</span><span>{formatCurrency(invoice.amountPaid, currSym)}</span></div>
-          {balance > 0 && (
-            <div className="pi-total-row pi-balance"><span>Balance Due</span><span>{formatCurrency(balance, currSym)}</span></div>
-          )}
-        </div>
-
-        {/* Notes */}
-        {invoice.notes && (
-          <div className="pi-footer-notes">
-            <p className="pi-section-label">Notes</p>
-            <p style={{ marginTop: '3pt' }}>{invoice.notes}</p>
-          </div>
-        )}
-
-        {/* Footer */}
-        <div className="pi-footer">
-          <span>Authorized purchase order</span>
-          <span>{settings?.businessName ?? ''}</span>
-        </div>
-      </div>
+      {/* PDF preview — the exact document that will print or download */}
+      <PdfPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={`Purchase Order ${invoice.invoiceNo}`}
+        dataUri={previewUri}
+        filename={`${invoice.invoiceNo}.pdf`}
+        printerName={localStorage.getItem('invoicePrinter') ?? undefined}
+        allowDownload={hasFeature(licensePay, 'data-export')}
+      />
     </div>
   )
 }

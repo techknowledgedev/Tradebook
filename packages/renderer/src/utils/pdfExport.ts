@@ -1,47 +1,52 @@
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import qrcode from 'qrcode-generator'
+import {
+  amountInWords, lineGross, lineTaxable, distinctTaxRates, taxBreakup, splitInvoiceTax,
+} from './invoiceMath'
 
-type PdfOutputMode = 'save' | 'datauristring'
+/** 'print' returns a data-URI with an embedded auto-print action (for hidden-iframe printing) */
+type PdfOutputMode = 'save' | 'datauristring' | 'print'
+
+function finishPdf(doc: jsPDF, filename: string, output: PdfOutputMode): string | void {
+  if (output === 'print') {
+    doc.autoPrint()
+    return doc.output('datauristring') as string
+  }
+  if (output === 'datauristring') return doc.output('datauristring') as string
+  doc.save(filename)
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmt(paisa: number, symbol: string): string {
   return `${symbol} ${(Math.abs(paisa) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-// ── Amount in words (Indian number system) ────────────────────────────────────
-const _pOnes = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
-  'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
-  'Seventeen', 'Eighteen', 'Nineteen']
-const _pTens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
-function _nw(n: number): string {
-  if (n === 0) return ''
-  if (n < 20) return _pOnes[n] ?? ''
-  if (n < 100) return (_pTens[Math.floor(n / 10)] ?? '') + (n % 10 ? ' ' + (_pOnes[n % 10] ?? '') : '')
-  if (n < 1000) return (_pOnes[Math.floor(n / 100)] ?? '') + ' Hundred' + (n % 100 ? ' ' + _nw(n % 100) : '')
-  if (n < 100000) return _nw(Math.floor(n / 1000)) + ' Thousand' + (n % 1000 ? ' ' + _nw(n % 1000) : '')
-  if (n < 10000000) return _nw(Math.floor(n / 100000)) + ' Lakh' + (n % 100000 ? ' ' + _nw(n % 100000) : '')
-  return _nw(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 ? ' ' + _nw(n % 10000000) : '')
-}
-function pdfAmountInWords(paisa: number): string {
-  if (paisa === 0) return 'Zero Rupees Only'
-  const rs = Math.floor(paisa / 100)
-  const ps = paisa % 100
-  let w = _nw(rs) + ' Rupees'
-  if (ps > 0) w += ' and ' + _nw(ps) + ' Paise'
-  return w + ' Only'
+// ── UPI QR helper ─────────────────────────────────────────────────────────────
+function makeUpiQrDataUrl(upiId: string, payeeName: string, amountPaisa: number, note: string): string | null {
+  try {
+    const upiString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(payeeName)}&am=${(amountPaisa / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`
+    const qr = qrcode(0, 'M')
+    qr.addData(upiString)
+    qr.make()
+    return qr.createDataURL(3, 0)
+  } catch { return null }
 }
 
 // ── Invoice PDF ───────────────────────────────────────────────────────────────
 export interface InvoiceLineItem {
-  productName: string
-  sku:         string
-  unit:        string
-  quantity:    number
-  unitPrice:   number  // paisa
+  productName:    string
+  sku:            string
+  unit:           string
+  quantity:       number
+  unitPrice:      number  // paisa
+  discountPercent?: number  // 0-100
   discountAmount: number  // paisa
-  taxAmount:   number  // paisa
-  lineTotal:   number  // paisa — net after discount, before tax
-  hsnCode?:    string
+  taxRate?:       number  // percent, e.g. 18
+  taxAmount:      number  // paisa
+  lineTotal:      number  // paisa — net after discount, including tax
+  hsnCode?:       string
+  serialNumbers?: string  // comma-separated serial/IMEI numbers
 }
 
 export interface InvoicePdfData {
@@ -50,9 +55,11 @@ export interface InvoicePdfData {
   invoiceDate:     string
   dueDate?:        string
   partyName?:      string
+  partyCompanyName?: string
   partyAddress?:   string
   partyPhone?:     string
   partyTaxId?:     string
+  partyPan?:       string
   paymentMethod?:  string
   subtotal:        number
   discountAmount:  number
@@ -62,9 +69,20 @@ export interface InvoicePdfData {
   status:          string
   notes?:          string
   items:           InvoiceLineItem[]
+  // Inter-state supply (seller/buyer GSTIN states differ) — tax shown as IGST instead of CGST+SGST
+  interState?:     boolean
+  // E-invoice (IRP) references
+  irn?:            string
+  ackNo?:          string
+  ewayBillNo?:     string
   // Multi-currency: if currency is not INR, total is shown in that currency too
   currency?:       string   // 'INR' | 'USD' | ...
   exchangeRate?:   number   // 1 foreign unit = exchangeRate INR
+  // For purchase orders — supplier bank details shown in bank section
+  partyBankName?:          string
+  partyBankAccount?:       string
+  partyBankIfsc?:          string
+  partyBankBranch?:        string
 }
 
 export interface BusinessInfo {
@@ -76,6 +94,8 @@ export interface BusinessInfo {
   udyamNumber?:       string
   currencySymbol?:    string
   invoiceTerms?:      string
+  invoiceFooter?:     string  // short footer line on invoice
+  upiId?:             string  // UPI ID for QR code
   logo?:              string  // base64 data URL
   bankName?:          string
   bankAccountNumber?: string
@@ -145,12 +165,28 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   let y = margin
 
   // ─── Company Header ────────────────────────────────────────────────────────
+  // Logo top-left, UPI "Scan to Pay" QR top-right — both the same size, aligned.
   const logoSz      = isA5 ? 16 : 22
   const headerPadT  = isA5 ? 2 : 3
+  const isPurchase  = invoice.type === 'purchase'
 
   if (business.logo) {
     try { doc.addImage(business.logo, 'auto' as 'PNG', margin, y + headerPadT, logoSz, logoSz) }
     catch { /* unsupported format — skip */ }
+  }
+
+  // UPI QR — only on sale invoices (a buyer pays us, not our supplier)
+  let qrColBottom = y
+  if (!isPurchase && business.upiId) {
+    const qrImg = makeUpiQrDataUrl(business.upiId, business.name || '', invoice.total, `Invoice ${invoice.invoiceNo}`)
+    if (qrImg) {
+      const qrX = W - margin - logoSz
+      doc.addImage(qrImg, 'PNG', qrX, y + headerPadT, logoSz, logoSz)
+      doc.setFontSize(isA5 ? 5.5 : 6.5)
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+      doc.text('Scan to Pay (UPI)', qrX + logoSz / 2, y + headerPadT + logoSz + (isA5 ? 2.5 : 3), { align: 'center' })
+      qrColBottom = y + headerPadT + logoSz + (isA5 ? 3.5 : 4.5)
+    }
   }
 
   // Business name — centered
@@ -199,8 +235,14 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
     logoColBottom = logoSubY + 2   // bottom of logo column including sub-text
   }
 
-  // Ensure header box is tall enough to contain both the text column AND the logo column
-  y = Math.max(hdrY + 4, logoColBottom)
+  // Ensure header box is tall enough to contain the text column, logo column AND QR column
+  y = Math.max(hdrY + 4, logoColBottom, qrColBottom)
+
+  // ── Page-break guard: start a new page when a block won't fit ──
+  const pageH = isA5 ? 210 : 297
+  const ensureSpace = (h: number): void => {
+    if (y + h > pageH - margin) { doc.addPage(); y = margin }
+  }
 
   // Separator under header
   doc.setDrawColor(...BROWN)
@@ -209,7 +251,7 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   doc.setLineWidth(0.3)
   y += 0.6
 
-  // ─── "Tax Invoice" Title Strip ─────────────────────────────────────────────
+  // ─── Title Strip ("Tax Invoice" / "Purchase Order") ────────────────────────
   const titleH = isA5 ? 6 : 7.5
   doc.setFillColor(...CREAM)
   doc.rect(margin, y, cW, titleH, 'F')
@@ -218,79 +260,113 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   doc.setFontSize(titleFs)
   doc.setFont('helvetica', 'bold')
   doc.setTextColor(...BLACK)
-  doc.text('TAX INVOICE', W / 2, y + titleH * 0.67, { align: 'center' })
+  doc.text(isPurchase ? 'PURCHASE ORDER' : 'TAX INVOICE', W / 2, y + titleH * 0.67, { align: 'center' })
   y += titleH
 
   // ─── Invoice Meta / Bill To 2-col grid ────────────────────────────────────
-  const metaLabelW = isA5 ? 22 : 28
+  const metaLabelW = isA5 ? 24 : 30
   const rowH = isA5 ? 4.5 : 5.2
 
   const leftRows: [string, string][] = [
-    ['Invoice No:',   invoice.invoiceNo],
-    ['Invoice Date:', invoice.invoiceDate],
-    ...(invoice.dueDate        ? [['Due Date:',  invoice.dueDate]                            as [string, string]] : []),
-    ...(invoice.paymentMethod  ? [['Payment:',   invoice.paymentMethod.replace(/_/g, ' ')]   as [string, string]] : []),
-    ['Status:',       invoice.status.toUpperCase()],
+    [isPurchase ? 'PO No:' : 'Invoice No:',     invoice.invoiceNo],
+    [isPurchase ? 'PO Date:' : 'Invoice Date:', invoice.invoiceDate],
+    ...(invoice.dueDate        ? [['Due Date:',       invoice.dueDate]                          as [string, string]] : []),
+    ...(invoice.paymentMethod  ? [['Payment Mode:',   invoice.paymentMethod.replace(/_/g, ' ')] as [string, string]] : []),
+    ['Payment Status:', invoice.status.toUpperCase()],
+    // E-invoice references (shown only when registered on the IRP portal)
+    ...(invoice.irn        ? [['IRN:',         invoice.irn]        as [string, string]] : []),
+    ...(invoice.ackNo      ? [['Ack No:',      invoice.ackNo]      as [string, string]] : []),
+    ...(invoice.ewayBillNo ? [['E-Way Bill:',  invoice.ewayBillNo] as [string, string]] : []),
   ]
+  // PAN is shown only when there is no GSTIN (GSTIN already embeds the PAN)
   const rightRows: [string, string][] = invoice.partyName ? [
     ['Name:',    invoice.partyName],
-    ...(invoice.partyAddress ? [['Address:', invoice.partyAddress] as [string, string]] : []),
-    ...(invoice.partyPhone   ? [['Phone:',   invoice.partyPhone]   as [string, string]] : []),
-    ...(invoice.partyTaxId   ? [['GSTIN:',   invoice.partyTaxId]   as [string, string]] : []),
+    ...(invoice.partyCompanyName ? [['Company:', invoice.partyCompanyName] as [string, string]] : []),
+    ...(invoice.partyAddress     ? [['Address:', invoice.partyAddress]     as [string, string]] : []),
+    ...(invoice.partyPhone       ? [['Mobile:',  invoice.partyPhone]       as [string, string]] : []),
+    ...(invoice.partyTaxId
+      ? [['GSTIN:', invoice.partyTaxId] as [string, string]]
+      : (invoice.partyPan ? [['PAN:', invoice.partyPan] as [string, string]] : [])),
   ] : []
 
-  const metaGridH = (Math.max(leftRows.length, rightRows.length + 1) + 0.6) * rowH
+  // Pre-wrap values so multi-line entries (e.g. address) get real row height
+  doc.setFontSize(metaFs)
+  const leftValW  = midX - margin - metaLabelW - 4
+  const rightValW = W - margin - metaLabelW - midX - 4
+  const wrapRows = (rows: [string, string][], valW: number): [string, string[]][] =>
+    rows.map(([label, value]) => [label, doc.splitTextToSize(value, valW) as string[]])
+  const leftWrapped  = wrapRows(leftRows, leftValW)
+  const rightWrapped = wrapRows(rightRows, rightValW)
+  const lineH = rowH * 0.72
+  const colH = (rows: [string, string[]][]): number =>
+    rows.reduce((h, [, lines]) => h + rowH + Math.max(0, lines.length - 1) * lineH, 0)
+  const metaGridH = Math.max(colH(leftWrapped), colH(rightWrapped) + rowH) + rowH * 0.6
+
   doc.setDrawColor(...BROWN)
   doc.rect(margin, y, cW, metaGridH, 'S')
   doc.line(midX, y, midX, y + metaGridH)
 
-  doc.setFontSize(metaFs)
   let leftY = y + rowH * 0.9
-  for (const [label, value] of leftRows) {
+  for (const [label, lines] of leftWrapped) {
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
     doc.text(label, margin + 2, leftY)
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...DARK)
-    doc.text(doc.splitTextToSize(value, midX - margin - metaLabelW - 4), margin + 2 + metaLabelW, leftY)
-    leftY += rowH
+    doc.text(lines, margin + 2 + metaLabelW, leftY)
+    leftY += rowH + Math.max(0, lines.length - 1) * lineH
   }
 
   let rightY = y + rowH * 0.7
   doc.setFont('helvetica', 'bold'); doc.setTextColor(...BROWN)
-  doc.text('Bill To', midX + 2, rightY)
+  doc.text(isPurchase ? 'Supplier' : 'Bill To', midX + 2, rightY)
   rightY += rowH
-  for (const [label, value] of rightRows) {
-    doc.setFontSize(metaFs)
+  for (const [label, lines] of rightWrapped) {
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
     doc.text(label, midX + 2, rightY)
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...DARK)
-    doc.text(doc.splitTextToSize(value, W - margin - metaLabelW - midX - 4), midX + 2 + metaLabelW, rightY)
-    rightY += rowH
+    doc.text(lines, midX + 2 + metaLabelW, rightY)
+    rightY += rowH + Math.max(0, lines.length - 1) * lineH
   }
   y += metaGridH
 
   // ─── Items Table ───────────────────────────────────────────────────────────
-  // Columns: S.No | Description | HSN | Qty | Rate | Amount | Discount | Taxable Value
-  // No SKU shown. Unit shown after quantity number.
+  // Columns: # | Description | HSN | Qty | Rate/Unit | Amount | Disc% | Tax% | Subtotal
+  // Amount = rate × qty (no tax); Subtotal = Amount − discount (taxable value).
   const cw = isA5
-    ? { sno: 5, hsn: 13, qty: 12, rate: 15, amt: 15, disc: 13, tax: 15 }
-    : { sno: 7, hsn: 18, qty: 16, rate: 22, amt: 22, disc: 18, tax: 22 }
+    ? { sno: 5, hsn: 12, qty: 11, rate: 15, amt: 16, disc: 9,  taxp: 9,  sub: 16 }
+    : { sno: 7, hsn: 16, qty: 15, rate: 21, amt: 22, disc: 12, taxp: 12, sub: 22 }
+
+  // Alignment per column — applied identically to header and body cells so
+  // the data always sits directly under its heading.
+  const colAligns: ('left' | 'center' | 'right')[] =
+    ['center', 'left', 'center', 'center', 'right', 'right', 'right', 'right', 'right']
 
   autoTable(doc, {
     startY: y,
-    head: [['#', 'Product Description', 'HSN', 'Qty', 'Rate', 'Amount', 'Discount', 'Taxable Value']],
+    head: [['#', 'Product Description', 'HSN', 'Qty', 'Rate/Unit', 'Amount', 'Disc%', 'Tax%', 'Subtotal']],
     body: invoice.items.map((item, i) => {
-      const grossAmt   = item.lineTotal + item.discountAmount
+      const grossAmt   = lineGross(item)     // rate × qty, no tax
+      const taxableVal = lineTaxable(item)   // after discount, before tax
       const qtyStr     = (item.quantity % 1 === 0 ? String(item.quantity) : item.quantity.toFixed(2))
                          + (item.unit ? ' ' + item.unit : '')
+      // One serial number per line under the product name
+      const serials    = item.serialNumbers
+        ? item.serialNumbers.split(',').map((s) => s.trim()).filter(Boolean).join('\n')
+        : ''
+      const nameCell   = serials ? `${item.productName}\n${serials}` : item.productName
+      const discCell   = item.discountPercent && item.discountPercent > 0
+        ? `${item.discountPercent}%`
+        : (item.discountAmount > 0 ? fmt(item.discountAmount, sym) : '—')
+      const taxPctCell = item.taxRate && item.taxRate > 0 ? `${item.taxRate}%` : '—'
       return [
         String(i + 1),
-        item.productName,
+        nameCell,
         item.hsnCode ?? '',
         qtyStr,
         fmt(item.unitPrice, sym),
         fmt(grossAmt, sym),
-        item.discountAmount > 0 ? fmt(item.discountAmount, sym) : '—',
-        fmt(item.lineTotal, sym),
+        discCell,
+        taxPctCell,
+        fmt(taxableVal, sym),
       ]
     }),
     headStyles: {
@@ -298,18 +374,22 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
       textColor:  BLACK,
       fontStyle:  'bold',
       fontSize:   headFs,
-      halign:     'center',
+      valign:     'middle',
     },
     bodyStyles:         { fontSize: bodyFs, textColor: DARK },
     alternateRowStyles: { fillColor: CREAM },
     columnStyles: {
-      0: { cellWidth: cw.sno,  halign: 'center' },
-      2: { cellWidth: cw.hsn,  halign: 'center' },
-      3: { cellWidth: cw.qty,  halign: 'center' },
-      4: { cellWidth: cw.rate, halign: 'right'  },
-      5: { cellWidth: cw.amt,  halign: 'right'  },
-      6: { cellWidth: cw.disc, halign: 'right'  },
-      7: { cellWidth: cw.tax,  halign: 'right'  },
+      0: { cellWidth: cw.sno  },
+      2: { cellWidth: cw.hsn  },
+      3: { cellWidth: cw.qty  },
+      4: { cellWidth: cw.rate },
+      5: { cellWidth: cw.amt  },
+      6: { cellWidth: cw.disc },
+      7: { cellWidth: cw.taxp },
+      8: { cellWidth: cw.sub  },
+    },
+    didParseCell: (data) => {
+      data.cell.styles.halign = colAligns[data.column.index] ?? 'left'
     },
     tableLineColor: BROWN,
     tableLineWidth: 0.3,
@@ -327,8 +407,13 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
 
   // ─── Summary Strip ─────────────────────────────────────────────────────────
   const taxableSubtotal = invoice.subtotal - invoice.discountAmount
-  const cgst = Math.floor(invoice.taxAmount / 2)
-  const sgst = invoice.taxAmount - cgst
+  const interState = invoice.interState ?? false
+  const { cgst, sgst, igst } = splitInvoiceTax(invoice.taxAmount, interState)
+
+  // Distinct tax rates across line items — if uniform, show the % inline;
+  // an HSN/rate-wise breakup table follows whenever tax applies (Tally style).
+  const distinctRates = distinctTaxRates(invoice.items)
+  const uniformRate   = distinctRates.length === 1 ? distinctRates[0] : null
 
   // Multi-currency: show foreign currency equivalent if applicable
   const foreignCurrency = invoice.currency && invoice.currency !== 'INR' ? invoice.currency : null
@@ -338,10 +423,15 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
     return `${foreignCurrency} ${foreignAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
+  const gstRows: [string, string, boolean][] = interState
+    ? [[uniformRate ? `Add: IGST @ ${uniformRate}%` : 'Add: IGST', fmt(igst, sym), false]]
+    : [
+        [uniformRate ? `Add: CGST @ ${uniformRate / 2}%` : 'Add: CGST', fmt(cgst, sym), false],
+        [uniformRate ? `Add: SGST @ ${uniformRate / 2}%` : 'Add: SGST', fmt(sgst, sym), false],
+      ]
   const taxRows: [string, string, boolean][] = [
     ['Total Amount before Tax', fmt(taxableSubtotal, sym), false],
-    ['Add: CGST', fmt(cgst, sym), false],
-    ['Add: SGST', fmt(sgst, sym), false],
+    ...gstRows,
     ['Grand Total', fmt(invoice.total, sym), true],
     ...(foreignCurrency ? [
       [`Grand Total (${foreignCurrency} @ ${fxRate})`, fmtForeign(invoice.total), false] as [string, string, boolean],
@@ -351,6 +441,7 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   const sRowH  = isA5 ? 4.5 : 5.2
   const sumH   = (taxRows.length + 0.6) * sRowH + (isA5 ? 2 : 3)
 
+  ensureSpace(sumH)
   doc.setDrawColor(...BROWN)
   doc.rect(margin, y, cW, sumH, 'S')
   doc.line(midX, y, midX, y + sumH)
@@ -361,7 +452,7 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   doc.text('Total Invoice Amount in Words:', margin + 2, wY)
   wY += isA5 ? 3.5 : 4
   doc.setFont('helvetica', 'bold'); doc.setTextColor(...DARK)
-  doc.text(doc.splitTextToSize(pdfAmountInWords(invoice.total), midX - margin - 4), margin + 2, wY)
+  doc.text(doc.splitTextToSize(amountInWords(invoice.total), midX - margin - 4), margin + 2, wY)
 
   if (invoice.amountPaid > 0) {
     const pY = y + sumH - (isA5 ? 7 : 9)
@@ -389,24 +480,69 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   }
   y += sumH
 
+  // ─── HSN / rate-wise Tax Breakup (Tally style) — whenever tax applies ──────
+  // Doubles as the statutory HSN summary: one row per (HSN code, GST rate).
+  if (invoice.taxAmount > 0) {
+    const breakup = taxBreakup(invoice.items, interState)
+    if (breakup.length > 0) {
+      const totTaxable = breakup.reduce((s, r) => s + r.taxable, 0)
+      const head = interState
+        ? [['HSN/SAC', 'Taxable Value', 'IGST Rate', 'IGST Amount', 'Total Tax']]
+        : [['HSN/SAC', 'Taxable Value', 'CGST Rate', 'CGST Amount', 'SGST Rate', 'SGST Amount', 'Total Tax']]
+      const body = breakup.map((r) => interState
+        ? [r.hsnCode, fmt(r.taxable, sym), `${r.taxRate}%`, fmt(r.igst, sym), fmt(r.totalTax, sym)]
+        : [r.hsnCode, fmt(r.taxable, sym), `${r.taxRate / 2}%`, fmt(r.cgst, sym), `${r.taxRate / 2}%`, fmt(r.sgst, sym), fmt(r.totalTax, sym)])
+      body.push(interState
+        ? ['Total', fmt(totTaxable, sym), '', fmt(igst, sym), fmt(invoice.taxAmount, sym)]
+        : ['Total', fmt(totTaxable, sym), '', fmt(cgst, sym), '', fmt(sgst, sym), fmt(invoice.taxAmount, sym)])
+
+      ensureSpace((body.length + 2) * (isA5 ? 4.5 : 5.5))
+      autoTable(doc, {
+        startY: y,
+        head,
+        body,
+        headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: isA5 ? 6 : 7, halign: 'right' },
+        bodyStyles: { fontSize: isA5 ? 6 : 7, textColor: DARK, halign: 'right' },
+        columnStyles: { 0: { halign: 'left' } },
+        didParseCell: (data) => {
+          if (data.column.index === 0) data.cell.styles.halign = 'left'
+          if (data.section === 'body' && data.row.index === body.length - 1) data.cell.styles.fontStyle = 'bold'
+        },
+        tableLineColor: BROWN,
+        tableLineWidth: 0.3,
+        margin: { left: margin, right: margin },
+      })
+      y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
+    }
+  }
+
   // ─── Bank Details + Signatory ──────────────────────────────────────────────
-  const bankRows: [string, string][] = [
-    ...(business.bankAccountNumber ? [['Bank A/C No.:', business.bankAccountNumber] as [string, string]] : []),
-    ...(business.bankName          ? [['Bank Name:',    business.bankName]           as [string, string]] : []),
-    ...(business.bankBranch        ? [['Branch Name:',  business.bankBranch]         as [string, string]] : []),
-    ...(business.bankIfscCode      ? [['IFSC Code:',    business.bankIfscCode]       as [string, string]] : []),
-  ]
+  // For purchase orders: show supplier bank details. For sales: show business bank details.
+  const bankRows: [string, string][] = isPurchase
+    ? [
+        ...(invoice.partyBankAccount ? [['Supplier A/C No.:', invoice.partyBankAccount] as [string, string]] : []),
+        ...(invoice.partyBankName    ? [['Bank Name:',        invoice.partyBankName]    as [string, string]] : []),
+        ...(invoice.partyBankBranch  ? [['Branch Name:',      invoice.partyBankBranch]  as [string, string]] : []),
+        ...(invoice.partyBankIfsc    ? [['IFSC Code:',        invoice.partyBankIfsc]    as [string, string]] : []),
+      ]
+    : [
+        ...(business.bankAccountNumber ? [['Bank A/C No.:', business.bankAccountNumber] as [string, string]] : []),
+        ...(business.bankName          ? [['Bank Name:',    business.bankName]           as [string, string]] : []),
+        ...(business.bankBranch        ? [['Branch Name:',  business.bankBranch]         as [string, string]] : []),
+        ...(business.bankIfscCode      ? [['IFSC Code:',    business.bankIfscCode]       as [string, string]] : []),
+      ]
 
   const bRowH  = isA5 ? 4 : 5
   const bankH  = Math.max((bankRows.length + 1.5) * bRowH + (isA5 ? 5 : 7), isA5 ? 20 : 26)
 
+  ensureSpace(bankH)
   doc.setDrawColor(...BROWN)
   doc.rect(margin, y, cW, bankH, 'S')
   doc.line(midX, y, midX, y + bankH)
 
   // Bank col
   doc.setFontSize(isA5 ? 7 : 8.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-  doc.text('Bank Details', margin + 2, y + (isA5 ? 4 : 5))
+  doc.text(isPurchase ? 'Supplier Bank Details' : 'Bank Details', margin + 2, y + (isA5 ? 4 : 5))
   let bY = y + (isA5 ? 8 : 10)
   const bankLabelW = isA5 ? 18 : 24
   doc.setFontSize(isA5 ? 6.5 : 8)
@@ -438,24 +574,38 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
 
   y += bankH
 
-  // ─── Terms & Conditions ────────────────────────────────────────────────────
+  // ─── Terms & Conditions (box grows with the text — no bleed) ──────────────
   const termsText = [business.invoiceTerms, invoice.notes].filter(Boolean).join('  ·  ')
   if (termsText) {
-    const termsH = isA5 ? 8 : 10
+    const termsFs     = isA5 ? 6.5 : 7.5
+    doc.setFontSize(termsFs)
+    doc.setFont('helvetica', 'bold')
+    const termsLabelTxt = 'Terms & Conditions: '
+    const termsLabelW   = doc.getTextWidth(termsLabelTxt)
+    doc.setFont('helvetica', 'normal')
+    const termsLines  = doc.splitTextToSize(termsText, cW - termsLabelW - 7) as string[]
+    const termsLineH  = termsFs * 0.3528 * 1.15   // pt → mm at jsPDF's default line-height factor
+    const termsPad    = isA5 ? 2.5 : 3
+    const termsH      = Math.max(isA5 ? 8 : 10, termsLines.length * termsLineH + termsPad * 2)
+
+    ensureSpace(termsH)
     doc.setDrawColor(...BROWN)
     doc.rect(margin, y, cW, termsH, 'S')
-    doc.setFontSize(isA5 ? 6.5 : 7.5)
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-    const termsLabelTxt = 'Terms & Conditions: '
-    doc.text(termsLabelTxt, margin + 2, y + termsH * 0.58)
+    const firstLineY = y + termsPad + termsLineH * 0.75
+    doc.text(termsLabelTxt, margin + 2, firstLineY)
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-    const termsLabelW = doc.getTextWidth(termsLabelTxt)
-    const termsLines  = doc.splitTextToSize(termsText, cW - termsLabelW - 4)
-    doc.text(termsLines, margin + 5 + termsLabelW, y + termsH * 0.58)
+    doc.text(termsLines, margin + 5 + termsLabelW, firstLineY)
+    y += termsH
   }
 
-  if (output === 'datauristring') return doc.output('datauristring') as string
-  doc.save(`${invoice.invoiceNo}.pdf`)
+  // ─── Invoice Footer line ───────────────────────────────────────────────────
+  const footerLine = business.invoiceFooter ?? 'Thank you for your business!'
+  doc.setFontSize(isA5 ? 7 : 8)
+  doc.setFont('helvetica', 'italic'); doc.setTextColor(...MUTED)
+  doc.text(footerLine, W / 2, y + (isA5 ? 4 : 5), { align: 'center' })
+
+  return finishPdf(doc, `${invoice.invoiceNo}.pdf`, output)
 }
 
 
@@ -636,17 +786,222 @@ export function generateReportPdf(
   doc.save(`${title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.pdf`)
 }
 
+// ── Thermal Receipt PDF (80 mm roll paper) ────────────────────────────────────
+/**
+ * Replaces the DOM print path for thermal receipts.  Output goes through the
+ * same pdfDataUriToImages → buildPrintHtml → print-pages pipeline as A4/A5,
+ * which avoids the gray-chrome bug and the CSS @page thermal-page limitation
+ * in Electron that caused content to appear as a narrow left-side strip.
+ */
+export interface ThermalReceiptData {
+  businessName:    string
+  businessAddress?: string
+  businessPhone?:  string
+  businessTaxId?:  string
+  udyamNumber?:    string
+  /** Printed as the document title, e.g. 'TAX INVOICE' or 'POS RECEIPT' */
+  receiptTitle:    string
+  invoiceNo?:      string
+  invoiceDate:     string
+  customerName?:   string
+  paymentMethod?:  string
+  items: Array<{
+    name:      string
+    qty:       number
+    unit?:     string
+    unitPrice: number  // paisa
+    lineTotal: number  // paisa
+  }>
+  discountAmount:  number   // paisa
+  taxAmount:       number   // paisa (combined GST)
+  grandTotal:      number   // paisa
+  amountPaid?:     number   // paisa
+  balance?:        number   // paisa
+  cashReceived?:   number   // paisa (POS only)
+  change?:         number   // paisa (POS only)
+  currencySymbol:  string
+  terms?:          string
+  footer?:         string
+  /** When true, tax prints as IGST instead of CGST + SGST */
+  interState?:     boolean
+}
+
+export function generateThermalPdf(data: ThermalReceiptData, output: PdfOutputMode = 'save'): string | void {
+  const W  = 80          // roll paper width mm
+  const ML = 3           // left/right margin
+  const CW = W - ML * 2 // content width = 74 mm
+
+  // Estimate page height — generous so content never spills to a second page.
+  let ph = 30  // header
+  if (data.businessAddress) ph += 4
+  if (data.businessPhone)   ph += 4
+  if (data.businessTaxId)   ph += 4
+  if (data.udyamNumber)     ph += 4
+  ph += 14                            // dividers + title
+  ph += 5 * 4                         // meta rows
+  ph += 8 + data.items.length * 6     // table header + rows
+  ph += 8 * 5                         // up to 5 totals rows
+  if (data.terms) ph += 10
+  ph += 14                            // footer + bottom padding
+  ph = Math.max(ph, 100)
+
+  const doc = new jsPDF({ unit: 'mm', format: [W, ph], orientation: 'portrait' })
+  let y = 4
+
+  const fmtAmt = (p: number) =>
+    `${data.currencySymbol}${(Math.abs(p) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+  const setStyle = (size: number, bold?: boolean) => {
+    doc.setFontSize(size)
+    doc.setFont('courier', bold ? 'bold' : 'normal')
+    doc.setTextColor(0, 0, 0)
+  }
+
+  const dashedLine = () => {
+    doc.setLineDashPattern([0.8, 0.8], 0)
+    doc.setDrawColor(0)
+    doc.setLineWidth(0.15)
+    doc.line(ML, y, W - ML, y)
+    doc.setLineDashPattern([], 0)
+    y += 2.5
+  }
+
+  const solidLine = () => {
+    doc.setDrawColor(0)
+    doc.setLineWidth(0.3)
+    doc.line(ML, y, W - ML, y)
+    y += 2
+  }
+
+  // ── Business header ──────────────────────────────────────────────────────────
+  setStyle(9, true)
+  doc.text(data.businessName, W / 2, y, { align: 'center' })
+  y += 4.5
+  setStyle(7)
+  if (data.businessAddress) {
+    const wrapped = doc.splitTextToSize(data.businessAddress, CW)
+    wrapped.forEach((l: string) => { doc.text(l, W / 2, y, { align: 'center' }); y += 3.5 })
+  }
+  if (data.businessPhone)  { doc.text(`Tel: ${data.businessPhone}`,   W / 2, y, { align: 'center' }); y += 3.5 }
+  if (data.businessTaxId)  { doc.text(`GSTIN: ${data.businessTaxId}`, W / 2, y, { align: 'center' }); y += 3.5 }
+  if (data.udyamNumber)    { doc.text(`Udyam: ${data.udyamNumber}`,   W / 2, y, { align: 'center' }); y += 3.5 }
+  y += 1
+  dashedLine()
+
+  // ── Document title ───────────────────────────────────────────────────────────
+  setStyle(10, true)
+  doc.text(data.receiptTitle, W / 2, y, { align: 'center' })
+  y += 5.5
+  dashedLine()
+
+  // ── Meta rows ────────────────────────────────────────────────────────────────
+  const metaRow = (k: string, v: string) => {
+    setStyle(7)
+    doc.text(k, ML, y)
+    doc.text(v, W - ML, y, { align: 'right' })
+    y += 4
+  }
+  if (data.invoiceNo)     metaRow('Invoice #', data.invoiceNo)
+  metaRow('Date', data.invoiceDate)
+  if (data.customerName)  metaRow('Customer', data.customerName)
+  if (data.paymentMethod) metaRow('Payment', data.paymentMethod.replace(/_/g, ' '))
+  y += 0.5
+  dashedLine()
+
+  // ── Items table ──────────────────────────────────────────────────────────────
+  autoTable(doc, {
+    startY: y,
+    head:   [['Item', 'Qty', 'Rate', 'Total']],
+    body:   data.items.map((i) => [
+      i.name + (i.unit && i.unit !== 'pcs' ? ` (${i.unit})` : ''),
+      String(i.qty),
+      fmtAmt(i.unitPrice),
+      fmtAmt(i.lineTotal),
+    ]),
+    styles: {
+      font:        'courier',
+      fontSize:    7,
+      cellPadding: 1,
+      overflow:    'linebreak',
+      textColor:   [0, 0, 0] as [number, number, number],
+      lineColor:   [0, 0, 0] as [number, number, number],
+    },
+    headStyles: {
+      fillColor:  [255, 255, 255] as [number, number, number],
+      textColor:  [0, 0, 0] as [number, number, number],
+      fontStyle:  'bold',
+      lineWidth:  0.2,
+    },
+    bodyStyles: { fillColor: [255, 255, 255] as [number, number, number] },
+    columnStyles: {
+      0: { cellWidth: 34, halign: 'left' },
+      1: { cellWidth: 10, halign: 'right' },
+      2: { cellWidth: 15, halign: 'right' },
+      3: { cellWidth: 15, halign: 'right' },
+    },
+    theme:      'plain',
+    tableWidth: CW,
+    margin:     { left: ML, right: ML },
+    didDrawPage: () => {},
+  })
+
+  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 2
+  dashedLine()
+
+  // ── Totals ───────────────────────────────────────────────────────────────────
+  const totalRow = (k: string, v: string, bold?: boolean) => {
+    setStyle(bold ? 9 : 7.5, bold)
+    doc.text(k, ML, y)
+    doc.text(v, W - ML, y, { align: 'right' })
+    y += bold ? 5 : 4
+  }
+
+  if (data.discountAmount > 0) totalRow('Discount', `- ${fmtAmt(data.discountAmount)}`)
+  if (data.taxAmount > 0) {
+    if (data.interState) {
+      totalRow('IGST', fmtAmt(data.taxAmount))
+    } else {
+      totalRow('CGST', fmtAmt(Math.floor(data.taxAmount / 2)))
+      totalRow('SGST', fmtAmt(data.taxAmount - Math.floor(data.taxAmount / 2)))
+    }
+  }
+  solidLine()
+  totalRow('GRAND TOTAL', fmtAmt(data.grandTotal), true)
+  solidLine()
+  if (data.amountPaid !== undefined)              totalRow('Amount Paid',  fmtAmt(data.amountPaid))
+  if (data.balance !== undefined && data.balance > 0) totalRow('Balance Due',  fmtAmt(data.balance))
+  if (data.cashReceived !== undefined)            totalRow('Cash Received', fmtAmt(data.cashReceived))
+  if (data.change !== undefined && data.change > 0)   totalRow('Change',       fmtAmt(data.change))
+  y += 1
+  dashedLine()
+
+  // ── Footer ───────────────────────────────────────────────────────────────────
+  setStyle(7)
+  if (data.terms) {
+    const tLines = doc.splitTextToSize(data.terms, CW)
+    tLines.forEach((l: string) => { doc.text(l, W / 2, y, { align: 'center' }); y += 3.5 })
+  }
+  doc.text(data.footer ?? 'Thank you for your business!', W / 2, y, { align: 'center' })
+  y += 4
+  setStyle(6)
+  doc.text('Powered by TradeBook', W / 2, y, { align: 'center' })
+
+  return finishPdf(doc, `receipt-${data.invoiceNo ?? 'pos'}.pdf`, output)
+}
 
 // ── Quotation PDF ─────────────────────────────────────────────────────────────
 export interface QuotationItem {
-  productName:    string
-  sku:            string
-  unit:           string
-  quantity:       number
-  sellingPrice:   number   // paisa
-  discountAmount: number   // paisa
-  taxAmount:      number   // paisa
-  lineTotal:      number   // paisa (after discount + tax)
+  productName:     string
+  sku:             string
+  unit:            string
+  quantity:        number
+  sellingPrice:    number   // paisa
+  discountPercent?: number  // 0-100
+  discountAmount:  number   // paisa
+  taxRate?:        number   // percent, e.g. 18
+  taxAmount:       number   // paisa
+  lineTotal:       number   // paisa (after discount + tax)
+  serialNumbers?:  string   // comma-separated serial/IMEI numbers
 }
 
 export interface QuotationPdfData {
@@ -654,6 +1009,10 @@ export interface QuotationPdfData {
   quotationDate:  string
   validUntil?:    string | null
   customerName?:  string
+  customerCompany?: string
+  customerPhone?:   string
+  customerAddress?: string
+  customerTaxId?:   string
   subtotal:       number
   discountAmount: number
   taxAmount:      number
@@ -662,16 +1021,24 @@ export interface QuotationPdfData {
   items:          QuotationItem[]
 }
 
-export function generateQuotationPdf(quotation: QuotationPdfData, business: BusinessInfo, output: PdfOutputMode = 'save'): string | void {
-  const doc    = new jsPDF('p', 'mm', 'a4')
-  const W      = 210
-  const margin = 14
+export function generateQuotationPdf(quotation: QuotationPdfData, business: BusinessInfo, size: 'a4' | 'a5' = 'a4', output: PdfOutputMode = 'save'): string | void {
+  const isA5   = size === 'a5'
+  const doc    = new jsPDF('p', 'mm', size)
+  const W      = isA5 ? 148 : 210
+  const margin = isA5 ? 10 : 14
+  const sc     = isA5 ? 0.8 : 1          // font/spacing scale for A5
   const sym    = business.currencySymbol ?? '₹'
   const cW     = W - margin * 2
 
-  const BROWN: [number, number, number] = [139, 115, 85]
-  const BEIGE: [number, number, number] = [232, 213, 183]
-  const CREAM: [number, number, number] = [245, 240, 232]
+  const hexToRgb = (h: string): [number, number, number] => {
+    const v = h.replace('#', '')
+    return [parseInt(v.slice(0,2),16), parseInt(v.slice(2,4),16), parseInt(v.slice(4,6),16)]
+  }
+  const tpl         = business.invoiceTemplate ?? 'classic'
+  const accentHex   = business.invoiceAccentColor ?? '#8B7355'
+  const BROWN: [number, number, number] = tpl === 'modern' ? [30, 58, 138] : tpl === 'minimal' ? [55, 65, 81] : hexToRgb(accentHex)
+  const BEIGE: [number, number, number] = tpl === 'modern' ? [219, 234, 254] : tpl === 'minimal' ? [249, 250, 251] : [232, 213, 183]
+  const CREAM: [number, number, number] = tpl === 'modern' ? [239, 246, 255] : tpl === 'minimal' ? [255, 255, 255] : [245, 240, 232]
   const BLACK: [number, number, number] = [0, 0, 0]
   const DARK:  [number, number, number] = [34, 34, 34]
   const MUTED: [number, number, number] = [85, 85, 85]
@@ -681,74 +1048,139 @@ export function generateQuotationPdf(quotation: QuotationPdfData, business: Busi
 
   let y = margin
 
-  // Header
-  doc.setFontSize(16); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
-  doc.text(business.name || 'My Business', W / 2, y + 6, { align: 'center' })
-  doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
-  let hY = y + 10
-  if (business.address) { doc.text(`Address: ${business.address}`, W / 2, hY, { align: 'center' }); hY += 4 }
-  if (business.phone)   { doc.text(`Phone: ${business.phone}`,     W / 2, hY, { align: 'center' }); hY += 4 }
-  if (business.email)   { doc.text(`Email: ${business.email}`,     W / 2, hY, { align: 'center' }); hY += 4 }
-  y = hY + 2
+  // Header — logo top-left, UPI QR top-right (same size, aligned), text centered
+  const logoSz = isA5 ? 16 : 22
+  if (business.logo) {
+    try { doc.addImage(business.logo, 'auto' as 'PNG', margin, y + 2, logoSz, logoSz) }
+    catch { /* skip */ }
+  }
+  let qrBottom = y
+  if (business.upiId) {
+    const qrImg = makeUpiQrDataUrl(business.upiId, business.name || '', quotation.total, `Quotation ${quotation.quotationNo}`)
+    if (qrImg) {
+      const qrX = W - margin - logoSz
+      doc.addImage(qrImg, 'PNG', qrX, y + 2, logoSz, logoSz)
+      doc.setFontSize(6.5 * sc); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+      doc.text('Scan to Pay (UPI)', qrX + logoSz / 2, y + 2 + logoSz + 3 * sc, { align: 'center' })
+      qrBottom = y + 2 + logoSz + 4.5 * sc
+    }
+  }
+  doc.setFontSize(16 * sc); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
+  doc.text(business.name || 'My Business', W / 2, y + 6 * sc, { align: 'center' })
+  doc.setFontSize(8 * sc); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+  let hY = y + 10 * sc
+  if (business.address) { doc.text(`Address: ${business.address}`, W / 2, hY, { align: 'center' }); hY += 4 * sc }
+  if (business.phone)   { doc.text(`Contact: ${business.phone}`,   W / 2, hY, { align: 'center' }); hY += 4 * sc }
+  if (business.email)   { doc.text(`Email: ${business.email}`,     W / 2, hY, { align: 'center' }); hY += 4 * sc }
+  if (business.taxId)   { doc.text(`GSTIN: ${business.taxId}`,     W / 2, hY, { align: 'center' }); hY += 4 * sc }
+  y = Math.max(hY + 2, business.logo ? margin + logoSz + 4 : hY + 2, qrBottom)
   doc.setDrawColor(...BROWN); doc.setLineWidth(0.6)
   doc.line(margin, y, W - margin, y); doc.setLineWidth(0.3)
   y += 0.6
 
-  // Title strip
-  doc.setFillColor(...CREAM); doc.rect(margin, y, cW, 7.5, 'F')
-  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, 7.5, 'S')
-  doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
-  doc.text('QUOTATION', W / 2, y + 5, { align: 'center' })
-  y += 7.5
+  // Page-break guard
+  const pageH = isA5 ? 210 : 297
+  const ensureSpace = (h: number): void => {
+    if (y + h > pageH - margin) { doc.addPage(); y = margin }
+  }
 
-  // Meta grid
-  const midX = margin + cW / 2
-  const metaH = 24
+  // Title strip
+  const titleH = 7.5 * sc
+  doc.setFillColor(...CREAM); doc.rect(margin, y, cW, titleH, 'F')
+  doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, titleH, 'S')
+  doc.setFontSize(11 * sc); doc.setFont('helvetica', 'bold'); doc.setTextColor(...BLACK)
+  doc.text('QUOTATION', W / 2, y + titleH * 0.67, { align: 'center' })
+  y += titleH
+
+  // Meta grid — quotation meta (left) | full buyer details (right)
+  const midX  = margin + cW / 2
+  const rowH  = 5.2 * sc
+  const labelW = isA5 ? 21 : 26
+
+  const leftRows: [string, string][] = [
+    ['Quotation No.:',  quotation.quotationNo],
+    ['Quotation Date:', quotation.quotationDate],
+    ...(quotation.validUntil ? [['Valid Until:', quotation.validUntil] as [string, string]] : []),
+  ]
+  const rightRows: [string, string][] = [
+    ['Name:', quotation.customerName || 'Walk-in Customer'],
+    ...(quotation.customerCompany ? [['Company:', quotation.customerCompany] as [string, string]] : []),
+    ...(quotation.customerPhone   ? [['Mobile:',  quotation.customerPhone]   as [string, string]] : []),
+    ...(quotation.customerAddress ? [['Address:', quotation.customerAddress] as [string, string]] : []),
+    ...(quotation.customerTaxId   ? [['GSTIN:',   quotation.customerTaxId]   as [string, string]] : []),
+  ]
+
+  doc.setFontSize(7.5 * sc)
+  const rightValW = W - margin - midX - labelW - 4
+  const rightWrapped: [string, string[]][] = rightRows.map(([l, v]) => [l, doc.splitTextToSize(v, rightValW) as string[]])
+  const wrapLineH = rowH * 0.72
+  const rightColH = rightWrapped.reduce((h, [, lines]) => h + rowH + Math.max(0, lines.length - 1) * wrapLineH, 0)
+  const metaH = Math.max(leftRows.length * rowH, rightColH + rowH) + rowH * 0.6
+
   doc.setDrawColor(...BROWN); doc.rect(margin, y, cW, metaH, 'S')
   doc.line(midX, y, midX, y + metaH)
-  doc.setFontSize(7.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-  doc.text('Quotation No.:', margin + 2, y + 5)
-  doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-  doc.text(quotation.quotationNo, margin + 32, y + 5)
-  doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-  doc.text('Quotation Date:', margin + 2, y + 11)
-  doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-  doc.text(quotation.quotationDate, margin + 32, y + 11)
-  if (quotation.validUntil) {
+
+  let lY = y + rowH * 0.9
+  for (const [label, value] of leftRows) {
     doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-    doc.text('Valid Until:', margin + 2, y + 17)
+    doc.text(label, margin + 2, lY)
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-    doc.text(quotation.validUntil, margin + 32, y + 17)
+    doc.text(value, margin + 2 + labelW + 6, lY)
+    lY += rowH
   }
-  doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-  doc.text('Bill To:', midX + 2, y + 5)
-  doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-  doc.text(quotation.customerName || 'Walk-in Customer', midX + 2, y + 11)
+
+  let rY = y + rowH * 0.7
+  doc.setFont('helvetica', 'bold'); doc.setTextColor(...BROWN)
+  doc.text('Buyer Details', midX + 2, rY)
+  rY += rowH
+  for (const [label, lines] of rightWrapped) {
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+    doc.text(label, midX + 2, rY)
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...DARK)
+    doc.text(lines, midX + 2 + labelW, rY)
+    rY += rowH + Math.max(0, lines.length - 1) * wrapLineH
+  }
   y += metaH
 
-  // Items table
+  // Items table — header and body cells share the same per-column alignment
+  const qColAligns: ('left' | 'center' | 'right')[] =
+    ['center', 'left', 'center', 'center', 'right', 'right', 'right', 'right']
+
   autoTable(doc, {
     startY: y,
-    head: [['#', 'Description', 'Qty', 'Unit', 'Unit Price', 'Discount', 'Tax', 'Total']],
-    body: quotation.items.map((item, i) => [
-      String(i + 1),
-      `${item.productName}\n${item.sku}`,
-      String(item.quantity),
-      item.unit,
-      fmt(item.sellingPrice, sym),
-      item.discountAmount > 0 ? fmt(item.discountAmount, sym) : '—',
-      item.taxAmount > 0 ? fmt(item.taxAmount, sym) : '—',
-      fmt(item.lineTotal, sym),
-    ]),
-    styles:     { fontSize: 8, cellPadding: 2, textColor: [34, 34, 34] },
-    headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: 7.5 },
+    head: [['#', 'Description', 'Qty', 'Unit', 'Rate/Unit', 'Disc%', 'Tax%', 'Total']],
+    body: quotation.items.map((item, i) => {
+      const serials  = item.serialNumbers
+        ? item.serialNumbers.split(',').map((s) => s.trim()).filter(Boolean).join('\n')
+        : ''
+      const nameCell = serials ? `${item.productName}\n${serials}` : item.productName
+      const discCell = item.discountPercent && item.discountPercent > 0
+        ? `${item.discountPercent}%`
+        : (item.discountAmount > 0 ? fmt(item.discountAmount, sym) : '—')
+      return [
+        String(i + 1),
+        nameCell,
+        String(item.quantity),
+        item.unit,
+        fmt(item.sellingPrice, sym),
+        discCell,
+        item.taxRate && item.taxRate > 0 ? `${item.taxRate}%` : '—',
+        fmt(item.lineTotal, sym),
+      ]
+    }),
+    styles:     { fontSize: 8 * sc, cellPadding: 2 * sc, textColor: [34, 34, 34] },
+    headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: 7.5 * sc, valign: 'middle' },
     columnStyles: {
-      0: { cellWidth: 8 },
-      2: { halign: 'right' },
-      4: { halign: 'right' },
-      5: { halign: 'right' },
-      6: { halign: 'right' },
-      7: { halign: 'right', fontStyle: 'bold' },
+      0: { cellWidth: 8 * sc },
+      2: { cellWidth: 12 * sc },
+      3: { cellWidth: 14 * sc },
+      4: { cellWidth: 24 * sc },
+      5: { cellWidth: 16 * sc },
+      6: { cellWidth: 14 * sc },
+      7: { cellWidth: 26 * sc, fontStyle: 'bold' },
+    },
+    didParseCell: (data) => {
+      data.cell.styles.halign = qColAligns[data.column.index] ?? 'left'
     },
     margin: { left: margin, right: margin },
     tableLineColor: BROWN,
@@ -757,51 +1189,85 @@ export function generateQuotationPdf(quotation: QuotationPdfData, business: Busi
 
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 4
 
-  // Totals
+  // Totals — Subtotal → Tax → Discount → Total
   const totals: [string, string][] = [
     ['Subtotal', fmt(quotation.subtotal, sym)],
-    ...(quotation.discountAmount > 0 ? [['Discount', `- ${fmt(quotation.discountAmount, sym)}`] as [string, string]] : []),
     ...(quotation.taxAmount > 0 ? [['Tax', fmt(quotation.taxAmount, sym)] as [string, string]] : []),
+    ...(quotation.discountAmount > 0 ? [['Discount', `- ${fmt(quotation.discountAmount, sym)}`] as [string, string]] : []),
     ['Total', fmt(quotation.total, sym)],
   ]
-  const totW = 80
+  const totRowH = 6 * sc
+  const totW = 80 * sc
   const totX = W - margin - totW
-  doc.setDrawColor(...BROWN); doc.rect(totX, y, totW, totals.length * 6 + 4, 'S')
-  let ty = y + 5
+  const totH = totals.length * totRowH + 4 * sc
+
+  // Bank details of the firm (left, beside totals) — so the buyer can pay
+  const bankRows: [string, string][] = [
+    ...(business.bankAccountNumber ? [['Bank A/C No.:', business.bankAccountNumber] as [string, string]] : []),
+    ...(business.bankName          ? [['Bank Name:',    business.bankName]          as [string, string]] : []),
+    ...(business.bankBranch        ? [['Branch Name:',  business.bankBranch]        as [string, string]] : []),
+    ...(business.bankIfscCode      ? [['IFSC Code:',    business.bankIfscCode]      as [string, string]] : []),
+    ...(business.upiId             ? [['UPI ID:',       business.upiId]             as [string, string]] : []),
+  ]
+  const bankW = cW - totW - 4
+  const bankRowH = 4.5 * sc
+  const bankH = bankRows.length > 0 ? bankRows.length * bankRowH + 9 * sc : 0
+  ensureSpace(Math.max(totH, bankH))
+
+  if (bankRows.length > 0) {
+    doc.setDrawColor(...BROWN); doc.rect(margin, y, bankW, Math.max(bankH, totH), 'S')
+    doc.setFontSize(8 * sc); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+    doc.text('Bank Details for Payment', margin + 3, y + 5 * sc)
+    let bY = y + 10 * sc
+    doc.setFontSize(7.5 * sc)
+    for (const [label, value] of bankRows) {
+      doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+      doc.text(label, margin + 3, bY)
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+      doc.text(value, margin + 3 + 24 * sc, bY)
+      bY += bankRowH
+    }
+  }
+
+  doc.setDrawColor(...BROWN); doc.rect(totX, y, totW, Math.max(totH, bankRows.length > 0 ? bankH : 0), 'S')
+  let ty = y + 5 * sc
   for (const [label, value] of totals) {
-    doc.setFontSize(8)
+    doc.setFontSize(8 * sc)
     const isTotal = label === 'Total'
     doc.setFont('helvetica', isTotal ? 'bold' : 'normal'); doc.setTextColor(...(isTotal ? BLACK : MUTED))
     doc.text(label, totX + 3, ty)
     doc.setFont('helvetica', isTotal ? 'bold' : 'normal'); doc.setTextColor(...DARK)
     doc.text(value, W - margin - 3, ty, { align: 'right' })
-    ty += 6
+    ty += totRowH
   }
-  y = ty + 4
+  y += Math.max(totH, bankRows.length > 0 ? bankH : 0) + 4
 
   // Valid until note
   if (quotation.validUntil) {
-    doc.setFontSize(8); doc.setFont('helvetica', 'italic'); doc.setTextColor(...MUTED)
+    doc.setFontSize(8 * sc); doc.setFont('helvetica', 'italic'); doc.setTextColor(...MUTED)
     doc.text(`This quotation is valid until ${quotation.validUntil}.`, margin, y)
-    y += 5
+    y += 5 * sc
   }
 
-  // Notes
-  if (quotation.notes) {
-    doc.setFontSize(8); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-    doc.text('Notes:', margin, y); y += 4
+  // Terms & Conditions (business default terms + quotation-specific notes)
+  const qTermsText = [business.invoiceTerms, quotation.notes].filter(Boolean).join('  ·  ')
+  if (qTermsText) {
+    const qLineH = 4 * sc
+    const qLines = doc.splitTextToSize(qTermsText, cW) as string[]
+    ensureSpace(qLines.length * qLineH + 8 * sc)
+    doc.setFontSize(8 * sc); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+    doc.text('Terms & Conditions:', margin, y); y += qLineH
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-    const lines = doc.splitTextToSize(quotation.notes, cW)
-    doc.text(lines, margin, y); y += lines.length * 4 + 2
+    doc.text(qLines, margin, y); y += qLines.length * qLineH + 2
   }
 
   // Signature
-  doc.setDrawColor(...BROWN); doc.line(W - margin - 60, y + 10, W - margin, y + 10)
-  doc.setFontSize(7); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
-  doc.text('Authorised Signatory', W - margin - 60, y + 14)
+  ensureSpace(18 * sc)
+  doc.setDrawColor(...BROWN); doc.line(W - margin - 60 * sc, y + 10 * sc, W - margin, y + 10 * sc)
+  doc.setFontSize(7 * sc); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+  doc.text('Authorised Signatory', W - margin - 60 * sc, y + 14 * sc)
 
-  if (output === 'datauristring') return doc.output('datauristring') as string
-  doc.save(`${quotation.quotationNo}.pdf`)
+  return finishPdf(doc, `${quotation.quotationNo}.pdf`, output)
 }
 
 
@@ -823,7 +1289,7 @@ export interface ChallanPdfData {
   notes?:          string | null
 }
 
-export function generateChallanPdf(challan: ChallanPdfData, items: ChallanItem[], business: BusinessInfo): void {
+export function generateChallanPdf(challan: ChallanPdfData, items: ChallanItem[], business: BusinessInfo, output: PdfOutputMode = 'save'): string | void {
   const doc    = new jsPDF('p', 'mm', 'a4')
   const W      = 210
   const margin = 14
@@ -890,6 +1356,8 @@ export function generateChallanPdf(challan: ChallanPdfData, items: ChallanItem[]
   y += metaH
 
   // Items table (no prices — delivery only)
+  // Header and body cells share the same per-column alignment
+  const chColAligns: ('left' | 'center' | 'right')[] = ['center', 'left', 'left', 'center', 'right']
   autoTable(doc, {
     startY: y,
     head: [['S.No.', 'Product Description', 'SKU', 'Unit', 'Quantity']],
@@ -901,11 +1369,15 @@ export function generateChallanPdf(challan: ChallanPdfData, items: ChallanItem[]
       String(item.quantity),
     ]),
     styles:     { fontSize: 9, cellPadding: 3, textColor: [34, 34, 34] },
-    headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: 8 },
+    headStyles: { fillColor: BEIGE, textColor: BLACK, fontStyle: 'bold', fontSize: 8, valign: 'middle' },
     columnStyles: {
       0: { cellWidth: 12 },
-      3: { halign: 'center', cellWidth: 20 },
-      4: { halign: 'right',  cellWidth: 24 },
+      2: { cellWidth: 30 },
+      3: { cellWidth: 20 },
+      4: { cellWidth: 24 },
+    },
+    didParseCell: (data) => {
+      data.cell.styles.halign = chColAligns[data.column.index] ?? 'left'
     },
     margin: { left: margin, right: margin },
     tableLineColor: BROWN,
@@ -936,5 +1408,5 @@ export function generateChallanPdf(challan: ChallanPdfData, items: ChallanItem[]
   doc.text('Name & Stamp', margin + 2, y + sigH - 2)
   doc.text('Received in good condition · Name & Stamp', midX + 2, y + sigH - 2)
 
-  doc.save(`${challan.challanNo}.pdf`)
+  return finishPdf(doc, `${challan.challanNo}.pdf`, output)
 }

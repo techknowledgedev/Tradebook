@@ -57,8 +57,8 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
 function OverviewTab() {
   const { payload: licensePay } = useLicense()
   const isUnlocked = hasFeature(licensePay, 'analytics')
-  const [dateFrom] = useState(firstDayOfMonth())
-  const [dateTo]   = useState(todayISO())
+  const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
+  const [dateTo,   setDateTo]   = useState(todayISO())
   const { data: dash, isLoading: loadingDash }    = trpc.reports.dashboard.useQuery({ from: dateFrom, to: dateTo }, { enabled: isUnlocked })
   const { data: trend, isLoading: loadingTrend }  = trpc.reports.salesTrend.useQuery({ from: dateFrom, to: dateTo }, { enabled: isUnlocked })
   const { data: topProds, isLoading: loadingTop } = trpc.reports.topProducts.useQuery({ from: dateFrom, to: dateTo, limit: 8 }, { enabled: isUnlocked })
@@ -68,12 +68,25 @@ function OverviewTab() {
 
   return (
     <div className="space-y-6">
+      {/* Date range */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">From</label>
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input" />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">To</label>
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input" />
+        </div>
+        {dateFrom > dateTo && <p className="text-xs text-amber-400 pb-2">"From" is after "To" — no data will match.</p>}
+      </div>
+
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <KpiCard label="Sales This Month"    value={formatCurrency(dash?.totalRevenue ?? 0, '₹')} sub={`${dash?.invoiceCount ?? 0} invoices`} />
-        <KpiCard label="Purchases This Month" value={formatCurrency(dash?.totalPurchases ?? 0, '₹')} />
-        <KpiCard label="Expenses This Month" value={formatCurrency(dash?.totalExpenses ?? 0, '₹')} />
-        <KpiCard label="Net Profit (est.)"   value={formatCurrency(dash?.netProfit ?? 0, '₹')} />
+        <KpiCard label="Sales"     value={formatCurrency(dash?.totalRevenue ?? 0, '₹')} sub={`${dash?.invoiceCount ?? 0} invoices`} />
+        <KpiCard label="Purchases" value={formatCurrency(dash?.totalPurchases ?? 0, '₹')} />
+        <KpiCard label="Expenses"  value={formatCurrency(dash?.totalExpenses ?? 0, '₹')} />
+        <KpiCard label="Net Profit (est.)" value={formatCurrency(dash?.netProfit ?? 0, '₹')} />
       </div>
 
       {/* Sales Trend */}
@@ -123,10 +136,11 @@ function SalesTab() {
   const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
-  const { data, isLoading } = trpc.saleInvoices.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'invoiceDate', sortDir: 'desc' })
+  // Date range is filtered server-side so totals stay correct beyond the 500-row page
+  const { data, isLoading } = trpc.saleInvoices.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'invoiceDate', sortDir: 'desc', from: dateFrom, to: dateTo })
   const { data: customers } = trpc.customers.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'name', sortDir: 'asc' })
   const { data: bizSettings } = trpc.settings.get.useQuery()
-  const rows = (data?.rows ?? []).filter((r) => r.invoiceDate >= dateFrom && r.invoiceDate <= dateTo)
+  const rows = data?.rows ?? []
 
   const totalRevenue  = rows.reduce((s, r) => s + r.total,          0)
   const totalDiscount = rows.reduce((s, r) => s + r.discountAmount,  0)
@@ -247,17 +261,24 @@ function SalesTab() {
             <tbody className="divide-y divide-slate-800">
               {isLoading && <tr><td colSpan={5} className="text-center py-8"><Spinner /></td></tr>}
               {!isLoading && rows.length === 0 && <tr><td colSpan={5} className="text-center py-8 text-slate-500">No records in this period</td></tr>}
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const rCurrency = (r as Record<string, unknown>).currency as string | undefined
+                const isForeign = rCurrency && rCurrency !== 'INR'
+                return (
                 <tr key={r.id} className="hover:bg-slate-900/50">
                   <td className="px-3 py-2 font-mono text-indigo-400">{r.invoiceNo}</td>
                   <td className="px-3 py-2 text-slate-300 truncate max-w-[120px]">{customers?.rows.find((c) => c.id === r.customerId)?.name ?? 'Walk-in'}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-white">{formatCurrency(r.total, '₹')}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-white">
+                    {formatCurrency(r.total, '₹')}
+                    {isForeign && <span className="ml-1 text-[10px] text-sky-400 font-mono" title={`Original currency: ${rCurrency}`}>{rCurrency}</span>}
+                  </td>
                   <td className="px-3 py-2 text-right tabular-nums">
                     <span className={r.total - r.amountPaid > 0 ? 'text-amber-400' : 'text-slate-500'}>{formatCurrency(r.total - r.amountPaid, '₹')}</span>
                   </td>
                   <td className="px-3 py-2 text-center"><Badge label={r.status} variant={statusVariant(r.status)} /></td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -271,10 +292,11 @@ function PurchasesTab() {
   const addToast = useUIStore((s) => s.addToast)
   const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
   const [dateTo,   setDateTo]   = useState(todayISO())
-  const { data, isLoading } = trpc.purchaseInvoices.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'invoiceDate', sortDir: 'desc' })
+  // Date range is filtered server-side so totals stay correct beyond the 500-row page
+  const { data, isLoading } = trpc.purchaseInvoices.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'invoiceDate', sortDir: 'desc', from: dateFrom, to: dateTo })
   const { data: suppliers } = trpc.suppliers.list.useQuery({ page: 1, perPage: 500, search: '', sortBy: 'name', sortDir: 'asc' })
   const { data: bizSettings } = trpc.settings.get.useQuery()
-  const rows = (data?.rows ?? []).filter((r) => r.invoiceDate >= dateFrom && r.invoiceDate <= dateTo)
+  const rows = data?.rows ?? []
 
   const totalCost    = rows.reduce((s, r) => s + r.total,                      0)
   const totalPaid    = rows.reduce((s, r) => s + r.amountPaid,                  0)
@@ -351,19 +373,26 @@ function PurchasesTab() {
           <tbody className="divide-y divide-slate-800">
             {isLoading && <tr><td colSpan={7} className="text-center py-8"><Spinner /></td></tr>}
             {!isLoading && rows.length === 0 && <tr><td colSpan={7} className="text-center py-8 text-slate-500">No records in this period</td></tr>}
-            {rows.map((r) => (
+            {rows.map((r) => {
+              const rCurrency = (r as Record<string, unknown>).currency as string | undefined
+              const isForeign = rCurrency && rCurrency !== 'INR'
+              return (
               <tr key={r.id} className="hover:bg-slate-900/50">
                 <td className="px-4 py-2.5 font-mono text-indigo-400">{r.invoiceNo}</td>
                 <td className="px-4 py-2.5 text-slate-300">{r.invoiceDate}</td>
                 <td className="px-4 py-2.5 text-slate-300">{suppliers?.rows.find((s) => s.id === r.supplierId)?.name ?? '—'}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-white font-medium">{formatCurrency(r.total, '₹')}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums text-white font-medium">
+                  {formatCurrency(r.total, '₹')}
+                  {isForeign && <span className="ml-1 text-[10px] text-sky-400 font-mono" title={`Original currency: ${rCurrency}`}>{rCurrency}</span>}
+                </td>
                 <td className="px-4 py-2.5 text-right tabular-nums text-emerald-400">{formatCurrency(r.amountPaid, '₹')}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">
                   <span className={r.total - r.amountPaid > 0 ? 'text-amber-400' : 'text-slate-500'}>{formatCurrency(r.total - r.amountPaid, '₹')}</span>
                 </td>
                 <td className="px-4 py-2.5 text-center"><Badge label={r.status} variant={statusVariant(r.status)} /></td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

@@ -29,14 +29,15 @@ function qtStatus(s: string): 'green' | 'yellow' | 'blue' | 'red' | 'gray' {
 
 // ── Form schemas ──────────────────────────────────────────────────────────────
 const lineSchema = z.object({
-  productId:   z.number().int().positive().optional(),
-  productName: z.string().min(1, 'Required'),
-  sku:         z.string().default(''),
-  unit:        z.string().default('pcs'),
-  quantity:    z.string().min(1),
-  salePrice:   z.string().min(1),
-  discount:    z.string().default('0'),
-  taxRate:     z.string().default('0'),
+  productId:       z.number().int().positive().optional(),
+  productName:     z.string().min(1, 'Required'),
+  sku:             z.string().default(''),
+  unit:            z.string().default('pcs'),
+  quantity:        z.string().min(1),
+  salePrice:       z.string().min(1),
+  discountPercent: z.string().default('0'),
+  taxRate:         z.string().default('0'),
+  serialNumbers:   z.string().default(''),
 })
 
 const qtSchema = z.object({
@@ -68,15 +69,17 @@ function QtLineRow({ index, register, control, setValue, remove }: {
 
   const qty   = useWatch({ control, name: `items.${index}.quantity` })
   const price = useWatch({ control, name: `items.${index}.salePrice` })
-  const disc  = useWatch({ control, name: `items.${index}.discount` })
+  const disc  = useWatch({ control, name: `items.${index}.discountPercent` })
   const tax   = useWatch({ control, name: `items.${index}.taxRate` })
 
   const lineTotal = (() => {
     const q  = parseFloat(qty || '0')
     const p  = parseAmount(price || '0')
-    const d  = parseAmount(disc  || '0')
+    const dp = parseFloat(disc  || '0')
     const t  = parseFloat(tax || '0') / 100
-    const sub = q * p - d
+    const gross = q * p
+    const discAmt = Math.round(gross * dp / 100)
+    const sub = gross - discAmt
     return sub + sub * t
   })()
 
@@ -134,8 +137,8 @@ function QtLineRow({ index, register, control, setValue, remove }: {
           <input {...register(`items.${index}.salePrice`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
-          <label className="block text-[10px] text-slate-500 mb-1">Discount (₹)</label>
-          <input {...register(`items.${index}.discount`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
+          <label className="block text-[10px] text-slate-500 mb-1">Disc %</label>
+          <input {...register(`items.${index}.discountPercent`)} type="number" step="0.1" min="0" max="100" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
           <label className="block text-[10px] text-slate-500 mb-1">Tax Rate (%)</label>
@@ -145,6 +148,10 @@ function QtLineRow({ index, register, control, setValue, remove }: {
           <label className="block text-[10px] text-slate-500 mb-1">Line Total</label>
           <p className="text-sm font-semibold text-white py-2">{formatCurrency(lineTotal, '₹')}</p>
         </div>
+      </div>
+      <div>
+        <label className="block text-[10px] text-slate-500 mb-1">Serial / IMEI Numbers (comma-separated)</label>
+        <input {...register(`items.${index}.serialNumbers`)} className="input w-full text-xs" placeholder="e.g. SN001, SN002" />
       </div>
     </div>
   )
@@ -175,17 +182,20 @@ function QuotationsInner() {
   const watchedDiscountValue = watch('discountValue')
 
   const subtotal = watchedItems.reduce((sum, item) => {
-    const q = parseFloat(item.quantity || '0')
-    const p = parseAmount(item.salePrice || '0')
-    const d = parseAmount(item.discount  || '0')
-    return sum + q * p - d
+    const q  = parseFloat(item.quantity || '0')
+    const p  = parseAmount(item.salePrice || '0')
+    const dp = parseFloat(item.discountPercent  || '0')
+    const gross = q * p
+    return sum + gross - Math.round(gross * dp / 100)
   }, 0)
   const taxTotal = watchedItems.reduce((sum, item) => {
-    const q = parseFloat(item.quantity || '0')
-    const p = parseAmount(item.salePrice || '0')
-    const d = parseAmount(item.discount  || '0')
-    const t = parseFloat(item.taxRate || '0') / 100
-    return sum + (q * p - d) * t
+    const q  = parseFloat(item.quantity || '0')
+    const p  = parseAmount(item.salePrice || '0')
+    const dp = parseFloat(item.discountPercent  || '0')
+    const t  = parseFloat(item.taxRate || '0') / 100
+    const gross = q * p
+    const sub = gross - Math.round(gross * dp / 100)
+    return sum + sub * t
   }, 0)
   const discountAmount = watchedDiscountType === 'percent'
     ? Math.round(subtotal * parseFloat(watchedDiscountValue || '0') / 100)
@@ -213,18 +223,22 @@ function QuotationsInner() {
     const items = data.items.map((item, i) => {
       const qty = parseFloat(item.quantity)
       const sellingPrice = parseAmount(item.salePrice)
-      const discountAmount = parseAmount(item.discount)
+      const dp = parseFloat(item.discountPercent || '0')
+      const gross = qty * sellingPrice
+      const discountAmount = Math.round(gross * dp / 100)
       const taxRate = Math.round(parseFloat(item.taxRate || '0') * 100)
       return {
-        productId:      item.productId,
-        productName:    item.productName,
-        sku:            item.sku || '',
-        unit:           item.unit,
-        quantity:       qty,
+        productId:       item.productId,
+        productName:     item.productName,
+        sku:             item.sku || '',
+        unit:            item.unit,
+        quantity:        qty,
         sellingPrice,
         discountAmount,
+        discountPercent: dp,
         taxRate,
-        sortOrder:      i,
+        serialNumbers:   item.serialNumbers ?? '',
+        sortOrder:       i,
       }
     })
     createMut.mutate({
@@ -361,7 +375,7 @@ function QuotationsInner() {
               <h4 className="text-sm font-medium text-slate-300">Items</h4>
               <button
                 type="button"
-                onClick={() => append({ productName: '', sku: '', unit: 'pcs', quantity: '1', salePrice: '0', discount: '0', taxRate: '0' })}
+                onClick={() => append({ productName: '', sku: '', unit: 'pcs', quantity: '1', salePrice: '0', discountPercent: '0', taxRate: '0', serialNumbers: '' })}
                 className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300"
               >
                 <Plus size={12} /> Add Item
@@ -391,8 +405,8 @@ function QuotationsInner() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Notes</label>
-              <textarea {...register('notes')} rows={2} className="input w-full text-sm" placeholder="Optional notes for the customer…" />
+              <label className="block text-xs font-medium text-slate-400 mb-1">Terms &amp; Conditions</label>
+              <textarea {...register('notes')} rows={2} className="input w-full text-sm" placeholder="Shown on the quotation PDF" />
             </div>
           </div>
 

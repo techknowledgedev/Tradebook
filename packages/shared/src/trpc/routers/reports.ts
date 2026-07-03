@@ -7,25 +7,11 @@ import {
   products, productStocks, customers, suppliers, categories, settings,
 } from '../../schema/tables'
 import { reportDateRangeSchema } from '../../schema/validators'
+import { splitGst } from '../../utils/gst'
 import type { AppContext } from '../context'
 
 function scopedBranchId(ctx: Pick<AppContext, 'user'>, requested?: number): number | undefined {
   return ctx.user?.branchId ?? requested
-}
-
-function gstStateCode(gstin?: string | null): string | null {
-  const cleaned = (gstin ?? '').trim().toUpperCase()
-  return /^\d{2}[A-Z0-9]{13}$/.test(cleaned) ? cleaned.slice(0, 2) : null
-}
-
-function splitGst(taxAmount: number, sellerGstin?: string | null, buyerGstin?: string | null): { cgst: number; sgst: number; igst: number } {
-  const sellerState = gstStateCode(sellerGstin)
-  const buyerState  = gstStateCode(buyerGstin)
-  if (sellerState && buyerState && sellerState !== buyerState) {
-    return { cgst: 0, sgst: 0, igst: taxAmount }
-  }
-  const cgst = Math.floor(taxAmount / 2)
-  return { cgst, sgst: taxAmount - cgst, igst: 0 }
 }
 
 export const reportsRouter = router({

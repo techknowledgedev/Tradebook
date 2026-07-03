@@ -4,6 +4,8 @@ import {
 } from 'electron'
 import { join }       from 'path'
 import { writeFileSync, appendFileSync } from 'fs'
+import { writeFile, unlink } from 'fs/promises'
+import { pathToFileURL } from 'url'
 import { optimizer }  from '@electron-toolkit/utils'
 import { createClient } from '@libsql/client'
 import { initDb }            from '../db/adapter'
@@ -215,6 +217,54 @@ async function bootstrap(): Promise<void> {
         },
         (success, errorType) => resolve({ success, error: errorType ?? undefined }),
       )
+    })
+  })
+
+  // ── Printer: print pre-rendered document pages (single source of truth) ────
+  // The renderer rasterises the generated PDF to page images (pdf.js) and sends
+  // a self-contained white HTML document here. Printing plain HTML silently is
+  // reliable — printing the Chromium PDF viewer is not (it prints gray chrome).
+  ipcMain.handle('print-pages', async (_event, html: string, printerName?: string) => {
+    const tmpPath = join(app.getPath('temp'), `tradebook-print-${Date.now()}.html`)
+    try {
+      await writeFile(tmpPath, html, 'utf-8')
+    } catch (err) {
+      return { success: false, error: `Failed to write temp print file: ${String(err)}` }
+    }
+    return new Promise<{ success: boolean; error?: string }>((resolve) => {
+      const win = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          contextIsolation: true,
+          sandbox:          true,
+          nodeIntegration:  false,
+        },
+      })
+      let settled = false
+      const finish = (result: { success: boolean; error?: string }): void => {
+        if (settled) return
+        settled = true
+        win.destroy()
+        unlink(tmpPath).catch(() => { /* temp file cleanup is best-effort */ })
+        resolve(result)
+      }
+      win.webContents.on('did-finish-load', () => {
+        // Small delay so the embedded page images finish decoding
+        setTimeout(() => {
+          win.webContents.print(
+            {
+              silent:          true,
+              printBackground: true,
+              deviceName:      printerName ?? '',
+              margins:         { marginType: 'none' },
+            },
+            (success, errorType) => finish({ success, error: errorType || undefined }),
+          )
+        }, 400)
+      })
+      win.webContents.on('did-fail-load', (_e, _code, desc) => finish({ success: false, error: desc }))
+      setTimeout(() => finish({ success: false, error: 'Print timed out' }), 30_000)
+      void win.loadURL(pathToFileURL(tmpPath).toString())
     })
   })
 

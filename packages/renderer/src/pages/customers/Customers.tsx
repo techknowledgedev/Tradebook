@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useForm }  from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z }        from 'zod'
-import { Plus, Pencil, Trash2, Users, BookOpen, Upload } from 'lucide-react'
+import { Plus, Pencil, Trash2, Users, BookOpen, Upload, CreditCard } from 'lucide-react'
 import { trpc }     from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency } from '@tradebook/shared'
@@ -19,17 +19,30 @@ import { parseCsv }  from '@/utils/csvParse'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 
 const customerSchema = z.object({
-  name:         z.string().min(1, 'Name is required').max(200),
-  phone:        z.string().max(30).default(''),
-  email:        z.string().email().or(z.literal('')).default(''),
-  address:      z.string().max(500).default(''),
-  city:         z.string().max(100).default(''),
-  customerType: z.enum(['retail', 'wholesale', 'vip']).default('retail'),
-  notes:        z.string().max(1000).default(''),
+  name:              z.string().min(1, 'Name is required').max(200),
+  companyName:       z.string().max(100).default(''),
+  phone:             z.string().max(30).default(''),
+  phone2:            z.string().max(30).default(''),
+  email:             z.string().email().or(z.literal('')).default(''),
+  address:           z.string().max(500).default(''),
+  city:              z.string().max(100).default(''),
+  taxId:             z.string().max(50).default(''),
+  panNumber:         z.string().max(20).default(''),
+  customerType:      z.enum(['retail', 'wholesale', 'vip']).default('retail'),
+  notes:             z.string().max(1000).default(''),
+  // Bank details
+  bankName:          z.string().max(100).default(''),
+  bankAccountNumber: z.string().max(50).default(''),
+  bankIfscCode:      z.string().max(20).default(''),
+  bankBranch:        z.string().max(100).default(''),
 })
 type CustomerForm = z.infer<typeof customerSchema>
 
-const BLANK: CustomerForm = { name: '', phone: '', email: '', address: '', city: '', customerType: 'retail', notes: '' }
+const BLANK: CustomerForm = {
+  name: '', companyName: '', phone: '', phone2: '', email: '',
+  address: '', city: '', taxId: '', panNumber: '', customerType: 'retail', notes: '',
+  bankName: '', bankAccountNumber: '', bankIfscCode: '', bankBranch: '',
+}
 
 export default function Customers() {
   const navigate = useNavigate()
@@ -54,8 +67,20 @@ export default function Customers() {
 
   function openCreate() { reset(BLANK); setCreating(true) }
   function openEdit(row: typeof rows[number]) {
-    reset({ name: row.name, phone: row.phone ?? '', email: row.email ?? '', address: row.address ?? '', city: row.city ?? '', customerType: (row.customerType as CustomerForm['customerType']) ?? 'retail', notes: row.notes ?? '' })
-    setEditing({ id: row.id, name: row.name, phone: row.phone ?? '', email: row.email ?? '', address: row.address ?? '', city: row.city ?? '', customerType: (row.customerType as CustomerForm['customerType']) ?? 'retail', notes: row.notes ?? '' })
+    reset({
+      name: row.name, companyName: row.companyName ?? '',
+      phone: row.phone ?? '', phone2: (row as Record<string, unknown>).phone2 as string ?? '',
+      email: row.email ?? '', address: row.address ?? '', city: row.city ?? '',
+      taxId: (row as Record<string, unknown>).taxId as string ?? '',
+      panNumber: (row as Record<string, unknown>).panNumber as string ?? '',
+      customerType: (row.customerType as CustomerForm['customerType']) ?? 'retail',
+      notes: row.notes ?? '',
+      bankName: (row as Record<string, unknown>).bankName as string ?? '',
+      bankAccountNumber: (row as Record<string, unknown>).bankAccountNumber as string ?? '',
+      bankIfscCode: (row as Record<string, unknown>).bankIfscCode as string ?? '',
+      bankBranch: (row as Record<string, unknown>).bankBranch as string ?? '',
+    })
+    setEditing({ id: row.id, ...BLANK })
   }
   function closeForm() { setCreating(false); setEditing(null) }
 
@@ -94,13 +119,21 @@ export default function Customers() {
         const rows: CustomerForm[] = parsed.slice(1).map((cols) => {
           const get  = (key: string) => cols[headers.indexOf(key)] ?? ''
           return {
-            name:         get('name') || 'Unknown',
-            phone:        get('phone'),
-            email:        get('email'),
-            address:      get('address'),
-            city:         get('city'),
-            customerType: (['retail','wholesale','vip'].includes(get('customertype')) ? get('customertype') : 'retail') as CustomerForm['customerType'],
-            notes:        get('notes'),
+            name:             get('name') || 'Unknown',
+            phone:            get('phone'),
+            email:            get('email'),
+            address:          get('address'),
+            city:             get('city'),
+            customerType:     (['retail','wholesale','vip'].includes(get('customertype')) ? get('customertype') : 'retail') as CustomerForm['customerType'],
+            notes:            get('notes'),
+            companyName:      get('companyname') || '',
+            phone2:           get('phone2') || '',
+            taxId:            get('taxid') || '',
+            panNumber:        get('pannumber') || '',
+            bankName:         '',
+            bankAccountNumber: '',
+            bankIfscCode:     '',
+            bankBranch:       '',
           }
         }).filter((r) => r.name && r.name !== 'Unknown')
         if (rows.length === 0) throw new Error('No valid rows found')
@@ -198,44 +231,99 @@ export default function Customers() {
 
       {total > 20 && <Pagination page={page} perPage={20} total={total} onPage={setPage} />}
 
-      <Modal open={isFormOpen} onClose={closeForm} title={editing ? 'Edit Customer' : 'Add Customer'} size="md">
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="block text-xs font-medium text-slate-400 mb-1">Name *</label>
-              <input {...register('name')} className="input w-full" />
-              {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Phone</label>
-              <input {...register('phone')} className="input w-full" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Email</label>
-              <input {...register('email')} type="email" className="input w-full" />
-              {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email.message}</p>}
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">City</label>
-              <input {...register('city')} className="input w-full" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Type</label>
-              <select {...register('customerType')} className="input w-full">
-                <option value="retail">Retail</option>
-                <option value="wholesale">Wholesale</option>
-                <option value="vip">VIP</option>
-              </select>
-            </div>
-            <div className="col-span-2">
-              <label className="block text-xs font-medium text-slate-400 mb-1">Address</label>
-              <textarea {...register('address')} rows={2} className="input w-full resize-none" />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-xs font-medium text-slate-400 mb-1">Notes</label>
-              <textarea {...register('notes')} rows={2} className="input w-full resize-none" />
+      <Modal open={isFormOpen} onClose={closeForm} title={editing ? 'Edit Customer' : 'Add Customer'} size="lg">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          {/* Contact info */}
+          <div className="space-y-3">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Contact Information</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-400 mb-1">Name *</label>
+                <input {...register('name')} className="input w-full" />
+                {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name.message}</p>}
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Company Name</label>
+                <input {...register('companyName')} className="input w-full" placeholder="Business name" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Type</label>
+                <select {...register('customerType')} className="input w-full">
+                  <option value="retail">Retail</option>
+                  <option value="wholesale">Wholesale</option>
+                  <option value="vip">VIP</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Phone</label>
+                <input {...register('phone')} className="input w-full" placeholder="+91 98765 43210" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Phone 2</label>
+                <input {...register('phone2')} className="input w-full" placeholder="Alternate number" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Email</label>
+                <input {...register('email')} type="email" className="input w-full" />
+                {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email.message}</p>}
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">City</label>
+                <input {...register('city')} className="input w-full" />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-medium text-slate-400 mb-1">Address</label>
+                <textarea {...register('address')} rows={2} className="input w-full resize-none" />
+              </div>
             </div>
           </div>
+
+          {/* Tax IDs */}
+          <div className="space-y-3">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Tax Information</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">GSTIN</label>
+                <input {...register('taxId')} className="input w-full" placeholder="e.g. 29ABCDE1234F1Z5" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">PAN Number</label>
+                <input {...register('panNumber')} className="input w-full uppercase" placeholder="e.g. ABCDE1234F" />
+              </div>
+            </div>
+          </div>
+
+          {/* Bank details */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <CreditCard size={13} className="text-indigo-400" />
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Bank Details</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Bank Name</label>
+                <input {...register('bankName')} className="input w-full" placeholder="e.g. State Bank of India" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Branch</label>
+                <input {...register('bankBranch')} className="input w-full" placeholder="Branch name" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">Account Number</label>
+                <input {...register('bankAccountNumber')} className="input w-full" placeholder="Account number" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">IFSC Code</label>
+                <input {...register('bankIfscCode')} className="input w-full" placeholder="e.g. SBIN0001234" />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">Notes</label>
+            <textarea {...register('notes')} rows={2} className="input w-full resize-none" />
+          </div>
+
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={closeForm} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors">Cancel</button>
             <button type="submit" disabled={isSubmitting || createMut.isPending || updateMut.isPending} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg disabled:opacity-50 transition-colors">

@@ -13,6 +13,7 @@ import { applyDiscount } from '../../utils/money'
 function calcQuotationLineTotals(item: {
   quantity: number
   sellingPrice: number
+  discountPercent?: number
   discountAmount: number
   taxRate: number
   sortOrder: number
@@ -21,9 +22,13 @@ function calcQuotationLineTotals(item: {
   sku: string
   unit: string
 }) {
-  const net      = item.quantity * item.sellingPrice - item.discountAmount
+  // % discount overrides flat amount when provided
+  const discountAmount = item.discountPercent && item.discountPercent > 0
+    ? Math.round(item.quantity * item.sellingPrice * item.discountPercent / 100)
+    : item.discountAmount
+  const net       = item.quantity * item.sellingPrice - discountAmount
   const taxAmount = Math.round(net * item.taxRate / 10_000)
-  return { ...item, taxAmount, lineTotal: net + taxAmount }
+  return { ...item, discountAmount, taxAmount, lineTotal: net + taxAmount }
 }
 
 async function reserveQuotationItems(
@@ -214,19 +219,21 @@ export const quotationsRouter = router({
         .where(eq(quotations.id, quotation!.id))
 
       await ctx.db.insert(quotationItems).values(
-        lineItems.map((l) => ({
-          quotationId:    quotation!.id,
-          productId:      l.productId,
-          productName:    l.productName,
-          sku:            l.sku,
-          unit:           l.unit,
-          quantity:       l.quantity,
-          sellingPrice:   l.sellingPrice,
-          discountAmount: l.discountAmount,
-          taxRate:        l.taxRate,
-          taxAmount:      l.taxAmount,
-          lineTotal:      l.lineTotal,
-          sortOrder:      l.sortOrder,
+        lineItems.map((l, idx) => ({
+          quotationId:     quotation!.id,
+          productId:       l.productId,
+          productName:     l.productName,
+          sku:             l.sku,
+          unit:            l.unit,
+          quantity:        l.quantity,
+          sellingPrice:    l.sellingPrice,
+          discountPercent: l.discountPercent ?? 0,
+          discountAmount:  l.discountAmount,
+          taxRate:         l.taxRate,
+          taxAmount:       l.taxAmount,
+          lineTotal:       l.lineTotal,
+          sortOrder:       l.sortOrder,
+          serialNumbers:   items[idx]?.serialNumbers ?? '',
         })),
       )
 
@@ -258,11 +265,13 @@ export const quotationsRouter = router({
           const total = subtotal - discountAmount + taxAmount
           await tx.delete(quotationItems).where(eq(quotationItems.quotationId, id))
           await tx.insert(quotationItems).values(
-            lineItems.map((l) => ({
+            lineItems.map((l, idx) => ({
               quotationId: id, productId: l.productId, productName: l.productName,
               sku: l.sku, unit: l.unit, quantity: l.quantity, sellingPrice: l.sellingPrice,
-              discountAmount: l.discountAmount, taxRate: l.taxRate, taxAmount: l.taxAmount,
+              discountPercent: l.discountPercent ?? 0, discountAmount: l.discountAmount,
+              taxRate: l.taxRate, taxAmount: l.taxAmount,
               lineTotal: l.lineTotal, sortOrder: l.sortOrder,
+              serialNumbers: (input.items ?? [])[idx]?.serialNumbers ?? '',
             })),
           )
           await tx.update(quotations)

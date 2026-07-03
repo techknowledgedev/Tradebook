@@ -9,8 +9,9 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder",
+    "predist": "node scripts/prepare-wincsr.cjs",
+    "pack": "electron-vite build && electron-builder --dir",
+    "dist": "electron-vite build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -32,8 +33,10 @@
     "autoprefixer": "^10.4.0",
     "drizzle-kit": "^0.29.0",
     "electron": "^33.0.0",
+    "cross-env": "^7.0.0",
     "electron-builder": "^25.0.0",
-    "electron-vite": "^2.3.0",
+    "electron-vite": "^3.0.0",
+    "vite": "^6.0.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.7.0",
     "vitest": "^4.1.2"

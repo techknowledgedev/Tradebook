@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm, useFieldArray, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, Printer, Send, CheckCircle, XCircle, RefreshCw, Trash2, Pencil, Plus, MessageCircle, Lock } from 'lucide-react'
+import { ArrowLeft, Eye, FileDown, Printer, Send, CheckCircle, XCircle, RefreshCw, Trash2, Pencil, Plus, MessageCircle, Lock } from 'lucide-react'
 import { trpc }       from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, fmtDate, formatAmount, parseAmount, todayISO } from '@tradebook/shared'
@@ -12,6 +12,8 @@ import Spinner       from '@/components/ui/Spinner'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Modal         from '@/components/ui/Modal'
 import { generateQuotationPdf } from '@/utils/pdfExport'
+import { printPdfDataUri } from '@/utils/printPdf'
+import PdfPreviewModal from '@/components/ui/PdfPreviewModal'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 import UpgradePrompt from '@/components/ui/UpgradePrompt'
 
@@ -25,14 +27,15 @@ function qtVariant(s: string): 'green' | 'blue' | 'red' | 'gray' {
 
 // ── Edit form schemas ─────────────────────────────────────────────────────────
 const lineSchema = z.object({
-  productId:   z.number().int().positive().optional(),
-  productName: z.string().min(1, 'Required'),
-  sku:         z.string().default(''),
-  unit:        z.string().default('pcs'),
-  quantity:    z.string().min(1),
-  salePrice:   z.string().min(1),
-  discount:    z.string().default('0'),
-  taxRate:     z.string().default('0'),
+  productId:       z.number().int().positive().optional(),
+  productName:     z.string().min(1, 'Required'),
+  sku:             z.string().default(''),
+  unit:            z.string().default('pcs'),
+  quantity:        z.string().min(1),
+  salePrice:       z.string().min(1),
+  discountPercent: z.string().default('0'),
+  taxRate:         z.string().default('0'),
+  serialNumbers:   z.string().default(''),
 })
 const qtSchema = z.object({
   customerId:    z.number().int().positive().optional(),
@@ -63,15 +66,16 @@ function QtLineRow({ index, register, control, setValue, remove }: {
 
   const qty   = useWatch({ control, name: `items.${index}.quantity` })
   const price = useWatch({ control, name: `items.${index}.salePrice` })
-  const disc  = useWatch({ control, name: `items.${index}.discount` })
+  const disc  = useWatch({ control, name: `items.${index}.discountPercent` })
   const tax   = useWatch({ control, name: `items.${index}.taxRate` })
 
   const lineTotal = (() => {
     const q  = parseFloat(qty || '0')
     const p  = parseAmount(price || '0')
-    const d  = parseAmount(disc  || '0')
+    const dp = parseFloat(disc  || '0')
     const t  = parseFloat(tax || '0') / 100
-    const sub = q * p - d
+    const gross = q * p
+    const sub = gross - Math.round(gross * dp / 100)
     return sub + sub * t
   })()
 
@@ -129,8 +133,8 @@ function QtLineRow({ index, register, control, setValue, remove }: {
           <input {...register(`items.${index}.salePrice`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
-          <label className="block text-[10px] text-slate-500 mb-1">Discount (₹)</label>
-          <input {...register(`items.${index}.discount`)} type="number" step="0.01" min="0" className="input w-full text-sm text-right" />
+          <label className="block text-[10px] text-slate-500 mb-1">Disc %</label>
+          <input {...register(`items.${index}.discountPercent`)} type="number" step="0.1" min="0" max="100" className="input w-full text-sm text-right" />
         </div>
         <div className="flex-1">
           <label className="block text-[10px] text-slate-500 mb-1">Tax Rate (%)</label>
@@ -140,6 +144,10 @@ function QtLineRow({ index, register, control, setValue, remove }: {
           <label className="block text-[10px] text-slate-500 mb-1">Line Total</label>
           <p className="text-sm font-semibold text-white py-2">{formatCurrency(lineTotal, '₹')}</p>
         </div>
+      </div>
+      <div>
+        <label className="block text-[10px] text-slate-500 mb-1">Serial / IMEI Numbers (comma-separated)</label>
+        <input {...register(`items.${index}.serialNumbers`)} className="input w-full text-xs" placeholder="e.g. SN001, SN002" />
       </div>
     </div>
   )
@@ -157,6 +165,8 @@ function QuotationDetailInner() {
   const [convertOpen, setConvertOpen] = useState(false)
   const [editOpen,    setEditOpen]    = useState(false)
   const [invoiceDate, setInvoiceDate] = useState(todayISO())
+  const [previewUri,  setPreviewUri]  = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const { data: quotation, isLoading } = trpc.quotations.byId.useQuery({ id: Number(id) })
   const { data: settings }  = trpc.settings.get.useQuery()
@@ -173,12 +183,13 @@ function QuotationDetailInner() {
   const watchedDiscValue    = watch('discountValue')
 
   const editSubtotal = watchedItems.reduce((s, item) => {
-    const q = parseFloat(item.quantity || '0'); const p = parseAmount(item.salePrice || '0'); const d = parseAmount(item.discount || '0')
-    return s + q * p - d
+    const q = parseFloat(item.quantity || '0'); const p = parseAmount(item.salePrice || '0'); const dp = parseFloat(item.discountPercent || '0')
+    const gross = q * p; return s + gross - Math.round(gross * dp / 100)
   }, 0)
   const editTax = watchedItems.reduce((s, item) => {
-    const q = parseFloat(item.quantity || '0'); const p = parseAmount(item.salePrice || '0'); const d = parseAmount(item.discount || '0')
-    return s + (q * p - d) * (parseFloat(item.taxRate || '0') / 100)
+    const q = parseFloat(item.quantity || '0'); const p = parseAmount(item.salePrice || '0'); const dp = parseFloat(item.discountPercent || '0')
+    const gross = q * p; const sub = gross - Math.round(gross * dp / 100)
+    return s + sub * (parseFloat(item.taxRate || '0') / 100)
   }, 0)
   const editDisc = watchedDiscType === 'percent'
     ? Math.round(editSubtotal * parseFloat(watchedDiscValue || '0') / 100)
@@ -197,14 +208,15 @@ function QuotationDetailInner() {
         : formatAmount(quotation.discountValue),
       notes: quotation.notes ?? '',
       items: quotation.items.map((item) => ({
-        productId:   item.productId ?? undefined,
-        productName: item.productName,
-        sku:         item.sku,
-        unit:        item.unit,
-        quantity:    String(item.quantity),
-        salePrice:   formatAmount(item.sellingPrice),
-        discount:    formatAmount(item.discountAmount),
-        taxRate:     (item.taxRate / 100).toString(),
+        productId:       item.productId ?? undefined,
+        productName:     item.productName,
+        sku:             item.sku,
+        unit:            item.unit,
+        quantity:        String(item.quantity),
+        salePrice:       formatAmount(item.sellingPrice),
+        discountPercent: String((item as Record<string, unknown>).discountPercent as number ?? 0),
+        taxRate:         (item.taxRate / 100).toString(),
+        serialNumbers:   (item as Record<string, unknown>).serialNumbers as string ?? '',
       })),
     })
     setEditOpen(true)
@@ -221,17 +233,26 @@ function QuotationDetailInner() {
   })
 
   const onEditSubmit = (data: QtForm) => {
-    const items = data.items.map((item, i) => ({
-      productId:      item.productId,
-      productName:    item.productName,
-      sku:            item.sku || '',
-      unit:           item.unit,
-      quantity:       parseFloat(item.quantity),
-      sellingPrice:   parseAmount(item.salePrice),
-      discountAmount: parseAmount(item.discount),
-      taxRate:        Math.round(parseFloat(item.taxRate || '0') * 100),
-      sortOrder:      i,
-    }))
+    const items = data.items.map((item, i) => {
+      const qty = parseFloat(item.quantity)
+      const sellingPrice = parseAmount(item.salePrice)
+      const dp = parseFloat(item.discountPercent || '0')
+      const gross = qty * sellingPrice
+      const discountAmount = Math.round(gross * dp / 100)
+      return {
+        productId:       item.productId,
+        productName:     item.productName,
+        sku:             item.sku || '',
+        unit:            item.unit,
+        quantity:        qty,
+        sellingPrice,
+        discountAmount,
+        discountPercent: dp,
+        taxRate:         Math.round(parseFloat(item.taxRate || '0') * 100),
+        serialNumbers:   item.serialNumbers ?? '',
+        sortOrder:       i,
+      }
+    })
     updateMut.mutate({
       id:            Number(id),
       customerId:    data.customerId,
@@ -271,18 +292,56 @@ function QuotationDetailInner() {
   const customer = customers?.rows.find((c) => c.id === quotation.customerId)
 
   const quotationBusinessInfo = () => ({
-    name:           settings?.businessName    ?? 'My Business',
-    address:        settings?.businessAddress ?? '',
-    phone:          settings?.businessPhone   ?? '',
-    email:          settings?.businessEmail   ?? '',
-    taxId:          settings?.businessTaxId   ?? '',
-    currencySymbol: settings?.currencySymbol  ?? '₹',
-    invoiceTerms:   settings?.invoiceTerms    ?? '',
-    logo:           (settings as { businessLogoBase64?: string } | undefined)?.businessLogoBase64 ?? undefined,
+    name:               settings?.businessName    ?? 'My Business',
+    address:            settings?.businessAddress ?? '',
+    phone:              settings?.businessPhone   ?? '',
+    email:              settings?.businessEmail   ?? '',
+    taxId:              settings?.businessTaxId   ?? '',
+    currencySymbol:     settings?.currencySymbol  ?? '₹',
+    invoiceTerms:       settings?.invoiceTerms    ?? '',
+    bankName:           (settings as Record<string, unknown>)?.bankName          as string ?? undefined,
+    bankAccountNumber:  (settings as Record<string, unknown>)?.bankAccountNumber as string ?? undefined,
+    bankIfscCode:       (settings as Record<string, unknown>)?.bankIfscCode      as string ?? undefined,
+    bankBranch:         (settings as Record<string, unknown>)?.bankBranch        as string ?? undefined,
+    invoiceFooter:      (settings as Record<string, unknown>)?.invoiceFooter  as string ?? 'Thank you for your business!',
+    upiId:              (settings as Record<string, unknown>)?.upiId          as string ?? undefined,
+    logo:               (settings as { businessLogoBase64?: string } | undefined)?.businessLogoBase64 ?? undefined,
+    invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate  as 'classic' | 'modern' | 'minimal' | undefined ?? 'classic',
+    invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined ?? undefined,
+    invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined ?? 'helvetica',
   })
 
-  const handlePrint = () => {
-    generateQuotationPdf(quotation, quotationBusinessInfo())
+  // Full PDF payload: quotation + buyer details + per-item tax % (stored in basis points)
+  const quotationPdfData = () => ({
+    ...quotation,
+    quotationDate:   fmtDate(quotation.quotationDate),
+    validUntil:      quotation.validUntil ? fmtDate(quotation.validUntil) : null,
+    customerCompany: (customer as Record<string, unknown>)?.companyName as string || undefined,
+    customerPhone:   customer?.phone   ?? undefined,
+    customerAddress: customer?.address ?? undefined,
+    customerTaxId:   customer?.taxId   ?? undefined,
+    items: quotation.items.map((item) => ({
+      ...item,
+      taxRate: (item.taxRate ?? 0) / 100,   // basis points → percent
+      discountPercent: (item as Record<string, unknown>).discountPercent as number ?? 0,
+      serialNumbers:   (item as Record<string, unknown>).serialNumbers as string ?? '',
+    })),
+  })
+
+  const handleDownload = (size: 'a4' | 'a5' = 'a4') => {
+    generateQuotationPdf(quotationPdfData(), quotationBusinessInfo(), size)
+  }
+
+  const handlePreview = (size: 'a4' | 'a5' = 'a4') => {
+    setPreviewUri(generateQuotationPdf(quotationPdfData(), quotationBusinessInfo(), size, 'datauristring') as string)
+    setPreviewOpen(true)
+  }
+
+  const handlePrint = async (size: 'a4' | 'a5' = 'a4') => {
+    const dataUri = generateQuotationPdf(quotationPdfData(), quotationBusinessInfo(), size, 'print') as string
+    const printer = localStorage.getItem('invoicePrinter') ?? undefined
+    const result  = await printPdfDataUri(dataUri, printer || undefined)
+    if (!result.success) addToast({ type: 'error', title: 'Print failed', message: result.error })
   }
 
   const handleShareWhatsApp = async () => {
@@ -295,7 +354,7 @@ function QuotationDetailInner() {
     const phoneNumberId = s?.whatsappPhoneNumberId as string | undefined || ''
     const accessToken = s?.whatsappAccessToken as string | undefined || ''
     if (mode === 'cloud_api' && phoneNumberId && accessToken && window.api?.sendWhatsAppDocument) {
-      const pdfBase64 = generateQuotationPdf(quotation, quotationBusinessInfo(), 'datauristring') as string
+      const pdfBase64 = generateQuotationPdf(quotationPdfData(), quotationBusinessInfo(), 'a4', 'datauristring') as string
       const result = await window.api.sendWhatsAppDocument({
         phoneNumberId,
         accessToken,
@@ -365,11 +424,23 @@ function QuotationDetailInner() {
           </button>
         )}
         <div className="w-px h-5 bg-slate-700 mx-1.5" />
-        {/* Print group */}
-        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Print</span>
-        <button onClick={handlePrint}
+        {/* PDF / Print group — one generated document for preview, download and print */}
+        <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">PDF</span>
+        <button onClick={() => handlePreview('a4')}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-600 hover:bg-slate-500 rounded-lg transition-colors" title="Preview the exact PDF before printing or sharing">
+          <Eye size={13} /> Preview
+        </button>
+        <button onClick={() => handleDownload('a4')}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-sky-600 hover:bg-sky-500 rounded-lg transition-colors">
+          <FileDown size={13} /> A4
+        </button>
+        <button onClick={() => handleDownload('a5')}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors">
+          <FileDown size={13} /> A5
+        </button>
+        <button onClick={() => handlePrint('a4')}
           className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
-          <Printer size={13} /> PDF / Print
+          <Printer size={13} /> Print
         </button>
         {hasFeature(licensePay, 'whatsapp') ? (
           <button onClick={handleShareWhatsApp}
@@ -454,7 +525,7 @@ function QuotationDetailInner() {
 
       {quotation.notes && (
         <div className="bg-slate-900 rounded-xl border border-slate-800 p-5">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Notes</p>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Terms &amp; Conditions</p>
           <p className="text-slate-300 text-sm whitespace-pre-wrap">{quotation.notes}</p>
         </div>
       )}
@@ -485,7 +556,7 @@ function QuotationDetailInner() {
             <div className="flex items-center justify-between mb-2">
               <h4 className="text-sm font-medium text-slate-300">Items</h4>
               <button type="button"
-                onClick={() => append({ productName: '', sku: '', unit: 'pcs', quantity: '1', salePrice: '0', discount: '0', taxRate: '0' })}
+                onClick={() => append({ productName: '', sku: '', unit: 'pcs', quantity: '1', salePrice: '0', discountPercent: '0', taxRate: '0', serialNumbers: '' })}
                 className="flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300">
                 <Plus size={12} /> Add Item
               </button>
@@ -509,8 +580,8 @@ function QuotationDetailInner() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Notes</label>
-              <textarea {...register('notes')} rows={2} className="input w-full text-sm" />
+              <label className="block text-xs font-medium text-slate-400 mb-1">Terms &amp; Conditions</label>
+              <textarea {...register('notes')} rows={2} className="input w-full text-sm" placeholder="Shown on the quotation PDF" />
             </div>
           </div>
 
@@ -556,6 +627,16 @@ function QuotationDetailInner() {
         onConfirm={() => deleteMut.mutate({ id: quotation.id })}
         loading={deleteMut.isPending}
         message={`Delete ${quotation.quotationNo}? This cannot be undone.`}
+      />
+
+      {/* PDF preview — the exact document that will print or download */}
+      <PdfPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={`Quotation ${quotation.quotationNo}`}
+        dataUri={previewUri}
+        filename={`${quotation.quotationNo}.pdf`}
+        printerName={localStorage.getItem('invoicePrinter') ?? undefined}
       />
     </div>
   )

@@ -83,8 +83,8 @@ describe('Expenses Page (Phase 4.12)', () => {
     } as any)
 
     renderExpenses()
-    // Total: 50000 + 10000 = 60000 => ₹ 600.00
-    expect(screen.getByText(/Total: Rs\. 600\.00/)).toBeInTheDocument()
+    // Total: 50000 + 10000 = 60000 paisa => ₹ 600.00 (INR is the default currency)
+    expect(screen.getByText(/Total: ₹\s*600\.00/)).toBeInTheDocument()
   })
 
   it('shows empty state when no expenses', () => {

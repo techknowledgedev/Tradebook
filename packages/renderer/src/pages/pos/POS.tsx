@@ -2,12 +2,14 @@ import { useState, useCallback } from 'react'
 import { Search, ShoppingCart, Plus, Minus, Trash2, X, Receipt, Percent, Printer, ScanLine } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
-import { formatCurrency, parseAmount, formatAmount, todayISO } from '@tradebook/shared'
+import { formatCurrency, parseAmount, formatAmount, todayISO, fmtDate } from '@tradebook/shared'
 import Spinner from '@/components/ui/Spinner'
 import Modal from '@/components/ui/Modal'
 import BarcodeScanner from '@/components/ui/BarcodeScanner'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 import { Button, FilterBar, PageHeader } from '@/components/ui/Design'
+import { generateThermalPdf } from '@/utils/pdfExport'
+import { printPdfDataUri } from '@/utils/printPdf'
 
 type CartItem = {
   productId:    number
@@ -37,18 +39,35 @@ export default function POS() {
   const [saleComplete, setSaleComplete]  = useState(false)
   const [scannerOpen, setScannerOpen]    = useState(false)
 
-  const handlePosThermalPrint = () => {
+  // jsPDF 80mm thermal — unified pipeline; no DOM print / thermal-mode class
+  const handlePosThermalPrint = async () => {
+    const dataUri = generateThermalPdf({
+      businessName:    settings?.businessName ?? 'Business',
+      businessAddress: settings?.businessAddress ?? undefined,
+      businessPhone:   settings?.businessPhone ?? undefined,
+      businessTaxId:   settings?.businessTaxId ?? undefined,
+      receiptTitle:    'POS RECEIPT',
+      invoiceNo:       lastInvoiceNo ?? undefined,
+      invoiceDate:     fmtDate(todayISO()),
+      items:           cart.map((c) => ({
+        name:      c.productName,
+        qty:       c.quantity,
+        unit:      c.unit,
+        unitPrice: c.sellingPrice - c.discount,
+        lineTotal: (c.sellingPrice - c.discount) * c.quantity,
+      })),
+      discountAmount:  cartDiscount,
+      taxAmount:       cartTax,
+      grandTotal:      cartTotal,
+      cashReceived:    cashAmount,
+      change:          change > 0 ? change : undefined,
+      currencySymbol:  settings?.currencySymbol ?? '₹',
+      terms:           settings?.invoiceTerms ?? undefined,
+      footer:          'Thank you for your business!',
+    }, 'datauristring') as string
     const printer = localStorage.getItem('thermalPrinter') ?? undefined
-    document.body.classList.add('thermal-mode')
-    if (window.api?.printThermal) {
-      window.api.printThermal(printer || undefined).then((r) => {
-        if (!r.success) addToast({ type: 'error', title: 'Print failed', message: r.error })
-        document.body.classList.remove('thermal-mode')
-      })
-    } else {
-      window.addEventListener('afterprint', () => document.body.classList.remove('thermal-mode'), { once: true })
-      window.print()
-    }
+    const result  = await printPdfDataUri(dataUri, printer)
+    if (!result.success) addToast({ type: 'error', title: 'Print failed', message: result.error })
   }
 
   const handleDone = () => {
@@ -446,61 +465,7 @@ export default function POS() {
         </div>
       </Modal>
 
-      {/* POS Thermal Receipt (shown only in thermal-mode print) */}
-      <div id="pos-thermal-receipt">
-        {/* Business header */}
-        <p className="th-biz-name">{settings?.businessName ?? 'Business'}</p>
-        {settings?.businessAddress && <p className="th-biz-sub">{settings.businessAddress}</p>}
-        {settings?.businessPhone && <p className="th-biz-sub">Tel: {settings.businessPhone}</p>}
-        {settings?.businessTaxId && <p className="th-biz-sub">GSTIN: {settings.businessTaxId}</p>}
-        <hr className="th-divider" />
-
-        <p className="th-title">POS RECEIPT</p>
-        <hr className="th-divider" />
-
-        {lastInvoiceNo && <div className="th-meta-row"><span className="th-meta-key">Receipt #</span><span className="th-meta-val">{lastInvoiceNo}</span></div>}
-        <div className="th-meta-row"><span className="th-meta-key">Date</span><span className="th-meta-val">{todayISO()}</span></div>
-        <hr className="th-divider" />
-
-        <table className="th-table">
-          <thead>
-            <tr>
-              <th style={{ width: '45%' }}>Item</th>
-              <th className="th-th-right" style={{ width: '15%' }}>Qty</th>
-              <th className="th-th-right" style={{ width: '20%' }}>Rate</th>
-              <th className="th-th-right" style={{ width: '20%' }}>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cart.map((c) => (
-              <tr key={c.productId}>
-                <td className="th-item-name">{c.productName}</td>
-                <td className="th-td-right">{c.quantity}</td>
-                <td className="th-td-right">{formatCurrency(c.sellingPrice - c.discount, '₹')}</td>
-                <td className="th-td-right">{formatCurrency((c.sellingPrice - c.discount) * c.quantity, '₹')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <hr className="th-divider" />
-
-        <div className="th-totals">
-          {cartDiscount > 0 && (
-            <div className="th-total-row"><span>Discount</span><span className="th-total-val">- {formatCurrency(cartDiscount, '₹')}</span></div>
-          )}
-          {cartTax > 0 && (
-            <div className="th-total-row"><span>Tax</span><span className="th-total-val">{formatCurrency(cartTax, '₹')}</span></div>
-          )}
-          <div className="th-total-row th-grand"><span>GRAND TOTAL</span><span className="th-total-val">{formatCurrency(cartTotal, '₹')}</span></div>
-          <div className="th-total-row"><span>Cash Received</span><span className="th-total-val">{formatCurrency(cashAmount, '₹')}</span></div>
-          {change > 0 && <div className="th-total-row"><span>Change</span><span className="th-total-val">{formatCurrency(change, '₹')}</span></div>}
-        </div>
-        <hr className="th-divider" />
-
-        {settings?.invoiceTerms && <p className="th-footer">{settings.invoiceTerms}</p>}
-        <p className="th-footer">Thank you for your business!</p>
-        <p className="th-footer-sm">Powered by TradeBook</p>
-      </div>
+      {/* Thermal receipt now generated as an 80mm jsPDF doc — DOM receipt removed */}
 
       {/* Barcode scanner modal (premium — barcode feature required) */}
       {scannerOpen && (

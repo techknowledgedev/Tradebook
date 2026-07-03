@@ -8,28 +8,30 @@ describe('Badge component', () => {
     expect(screen.getByText('Test Label')).toBeInTheDocument()
   })
 
+  // Assert the colour family, not the exact opacity token — theme refreshes
+  // tune opacities without changing the badge's semantic colour.
   it('applies gray variant by default', () => {
     const { container } = render(<Badge label="Default" />)
     const badge = container.firstChild as HTMLElement
-    expect(badge.className).toContain('bg-slate-500/15')
+    expect(badge.className).toMatch(/bg-slate-500\//)
   })
 
   it('applies green variant when specified', () => {
     const { container } = render(<Badge label="Success" variant="green" />)
     const badge = container.firstChild as HTMLElement
-    expect(badge.className).toContain('bg-emerald-500/15')
+    expect(badge.className).toMatch(/bg-emerald-500\//)
   })
 
   it('applies red variant when specified', () => {
     const { container } = render(<Badge label="Error" variant="red" />)
     const badge = container.firstChild as HTMLElement
-    expect(badge.className).toContain('bg-red-500/15')
+    expect(badge.className).toMatch(/bg-red-500\//)
   })
 
   it('applies yellow variant when specified', () => {
     const { container } = render(<Badge label="Warning" variant="yellow" />)
     const badge = container.firstChild as HTMLElement
-    expect(badge.className).toContain('bg-yellow-500/15')
+    expect(badge.className).toMatch(/bg-yellow-500\//)
   })
 })
 

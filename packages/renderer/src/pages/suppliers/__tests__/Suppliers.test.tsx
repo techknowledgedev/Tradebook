@@ -87,7 +87,8 @@ describe('Suppliers Page (Phase 4.10 - Suppliers)', () => {
     } as any)
 
     renderSuppliers()
-    const balanceCell = screen.getByText(/Rs\. 200\.00/)
+    // 20000 paisa => ₹ 200.00 (INR is the default currency)
+    const balanceCell = screen.getByText(/₹\s*200\.00/)
     expect(balanceCell.className).toContain('text-red-400')
   })
 })

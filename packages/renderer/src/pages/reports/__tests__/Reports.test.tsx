@@ -92,7 +92,8 @@ describe('Reports Page (Phase 4.13)', () => {
 
   it('shows KPI cards on overview tab', () => {
     renderPage()
-    expect(screen.getByText(/sales this month/i)).toBeInTheDocument()
+    // KPI cards: Sales (with "N invoices" subtitle) and Net Profit
+    expect(screen.getByText(/invoices/i)).toBeInTheDocument()
     expect(screen.getByText(/net profit/i)).toBeInTheDocument()
   })
 

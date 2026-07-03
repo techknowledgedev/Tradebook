@@ -17,14 +17,15 @@ import Spinner       from '@/components/ui/Spinner'
 import SearchInput   from '@/components/ui/SearchInput'
 
 const lineSchema = z.object({
-  productId:   z.number().int().positive().optional(),
-  productName: z.string().min(1, 'Required'),
-  sku:         z.string().min(1, 'Required'),
-  unit:        z.string().default('pcs'),
-  quantity:    z.string().min(1),
-  salePrice:   z.string().min(1),
-  discount:    z.string().default('0'),
-  taxRate:     z.string().default('0'),
+  productId:       z.number().int().positive().optional(),
+  productName:     z.string().min(1, 'Required'),
+  sku:             z.string().min(1, 'Required'),
+  unit:            z.string().default('pcs'),
+  quantity:        z.string().min(1),
+  salePrice:       z.string().min(1),
+  discountPercent: z.string().default('0'),
+  taxRate:         z.string().default('0'),
+  serialNumbers:   z.string().default(''),
 })
 
 const invoiceSchema = z.object({
@@ -76,16 +77,18 @@ function SaleLineRow({ index, register, control, setValue, remove }: {
 
   const qty   = useWatch({ control, name: `items.${index}.quantity` })
   const price = useWatch({ control, name: `items.${index}.salePrice` })
-  const disc  = useWatch({ control, name: `items.${index}.discount` })
+  const disc  = useWatch({ control, name: `items.${index}.discountPercent` })
   const tax   = useWatch({ control, name: `items.${index}.taxRate` })
   const sku   = useWatch({ control, name: `items.${index}.sku` })
 
   const lineTotal = (() => {
     const q = parseFloat(qty || '0')
     const p = parseAmount(price || '0')
-    const d = parseAmount(disc  || '0')
+    const dp = parseFloat(disc || '0')
     const t = parseFloat(tax   || '0') / 100
-    const sub = q * p - d
+    const gross = q * p
+    const discAmt = Math.round(gross * dp / 100)
+    const sub = gross - discAmt
     return sub + sub * t
   })()
 
@@ -196,15 +199,15 @@ function SaleLineRow({ index, register, control, setValue, remove }: {
           <X size={14} />
         </button>
       </div>
-      {/* Row 2: Price / Discount / Tax% / Amount */}
+      {/* Row 2: Price / Discount % / Tax% / Amount */}
       <div className="grid grid-cols-4 gap-2 items-end">
         <div>
           <label className="block text-[10px] text-slate-500 mb-1">Price</label>
           <input {...register(`items.${index}.salePrice`)} type="number" step="0.01" min="0" className="input w-full text-sm tabular-nums" />
         </div>
         <div>
-          <label className="block text-[10px] text-slate-500 mb-1">Discount</label>
-          <input {...register(`items.${index}.discount`)} type="number" step="0.01" min="0" className="input w-full text-sm tabular-nums" />
+          <label className="block text-[10px] text-slate-500 mb-1">Disc %</label>
+          <input {...register(`items.${index}.discountPercent`)} type="number" step="0.1" min="0" max="100" className="input w-full text-sm tabular-nums" />
         </div>
         <div>
           <label className="block text-[10px] text-slate-500 mb-1">Tax %</label>
@@ -214,6 +217,11 @@ function SaleLineRow({ index, register, control, setValue, remove }: {
           <label className="block text-[10px] text-slate-500 mb-1">Amount</label>
           <p className="input w-full text-sm font-semibold text-white tabular-nums bg-slate-700/40 cursor-default select-none">{formatCurrency(Math.round(lineTotal), '₹')}</p>
         </div>
+      </div>
+      {/* Row 3: Serial numbers */}
+      <div>
+        <label className="block text-[10px] text-slate-500 mb-1">Serial / IMEI Numbers (comma-separated)</label>
+        <input {...register(`items.${index}.serialNumbers`)} className="input w-full text-xs" placeholder="e.g. SN001, SN002" />
       </div>
     </div>
   )
@@ -258,15 +266,18 @@ export default function Sales() {
   const subtotal = (watchItems ?? []).reduce((acc, item) => {
     const q = parseFloat(item?.quantity || '0')
     const p = parseAmount(item?.salePrice || '0')
-    const d = parseAmount(item?.discount  || '0')
-    return acc + Math.max(0, q * p - d)
+    const dp = parseFloat(item?.discountPercent || '0')
+    const gross = q * p
+    return acc + Math.max(0, gross - Math.round(gross * dp / 100))
   }, 0)
   const taxTotal = (watchItems ?? []).reduce((acc, item) => {
     const q = parseFloat(item?.quantity || '0')
     const p = parseAmount(item?.salePrice || '0')
-    const d = parseAmount(item?.discount  || '0')
+    const dp = parseFloat(item?.discountPercent || '0')
     const t = parseFloat(item?.taxRate || '0') / 100
-    return acc + Math.round(Math.max(0, q * p - d) * t)
+    const gross = q * p
+    const sub = Math.max(0, gross - Math.round(gross * dp / 100))
+    return acc + Math.round(sub * t)
   }, 0)
   const grandTotal    = subtotal + taxTotal
   const cashReceivedV = parseAmount(watch('cashReceived') || '0')
@@ -299,8 +310,10 @@ export default function Sales() {
         unit:           item.unit,
         quantity:       parseFloat(item.quantity),
         sellingPrice:   parseAmount(item.salePrice),
-        discountAmount: parseAmount(item.discount),
+        discountAmount: Math.round(parseFloat(item.quantity) * parseAmount(item.salePrice) * parseFloat(item.discountPercent || '0') / 100),
+        discountPercent: parseFloat(item.discountPercent || '0'),
         taxRate:        Math.round(parseFloat(item.taxRate || '0') * 100),
+        serialNumbers:  item.serialNumbers ?? '',
         sortOrder:      0,
       })),
     })
@@ -423,7 +436,7 @@ export default function Sales() {
           <div>
             <div className="flex items-center justify-between mb-2">
               <p className="text-xs font-medium text-slate-400">Line Items</p>
-              <button type="button" onClick={() => append({ productName: '', sku: '', unit: 'pcs', quantity: '1', salePrice: '0', discount: '0', taxRate: '0' })} className="flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+              <button type="button" onClick={() => append({ productName: '', sku: '', unit: 'pcs', quantity: '1', salePrice: '0', discountPercent: '0', taxRate: '0', serialNumbers: '' })} className="flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
                 <Plus size={14} /> Add Line
               </button>
             </div>

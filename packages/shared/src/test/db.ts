@@ -30,8 +30,14 @@ export async function createTestDb(): Promise<TestDB> {
 
   for (const file of sqlFiles) {
     const sql = readFileSync(join(migrationsDir, file), 'utf-8')
+    // Strip `--` comment lines BEFORE splitting: a `;` inside a comment would
+    // otherwise split mid-line and leave un-commented garbage fragments.
+    const withoutComments = sql
+      .split('\n')
+      .filter(line => !line.trim().startsWith('--'))
+      .join('\n')
     // Split on Drizzle's marker or plain semicolons; hand-written migrations use both styles.
-    const statements = sql
+    const statements = withoutComments
       .split(/-->\s*statement-breakpoint|;/)
       .map(s => s.trim())
       .filter(Boolean)

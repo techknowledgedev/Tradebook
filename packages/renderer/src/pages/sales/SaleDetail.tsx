@@ -3,39 +3,18 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { ArrowLeft, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck, MessageCircle, BellRing, Lock, Clock3 } from 'lucide-react'
+import { ArrowLeft, Eye, FileDown, Printer, Trash2, Plus, RotateCcw, Receipt, Truck, MessageCircle, BellRing, Lock, Clock3, FileCheck2 } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
-import { formatCurrency, fmtDate, parseAmount, todayISO } from '@tradebook/shared'
+import { formatCurrency, fmtDate, parseAmount, todayISO, isInterState } from '@tradebook/shared'
 import Badge, { statusVariant } from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
-import { generateInvoicePdf, generateChallanPdf } from '@/utils/pdfExport'
+import PdfPreviewModal from '@/components/ui/PdfPreviewModal'
+import { generateInvoicePdf, generateChallanPdf, generateThermalPdf, type ThermalReceiptData } from '@/utils/pdfExport'
+import { printPdfDataUri } from '@/utils/printPdf'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
-
-// ── Amount-in-words (Indian number system) ────────────────────────────────────
-const _ones: string[] = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
-               'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
-               'Seventeen', 'Eighteen', 'Nineteen']
-const _tens: string[] = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
-function _nw(n: number): string {
-  if (n === 0) return ''
-  if (n < 20) return _ones[n] ?? ''
-  if (n < 100) return (_tens[Math.floor(n / 10)] ?? '') + (n % 10 ? ' ' + (_ones[n % 10] ?? '') : '')
-  if (n < 1000) return (_ones[Math.floor(n / 100)] ?? '') + ' Hundred' + (n % 100 ? ' ' + _nw(n % 100) : '')
-  if (n < 100000) return _nw(Math.floor(n / 1000)) + ' Thousand' + (n % 1000 ? ' ' + _nw(n % 1000) : '')
-  if (n < 10000000) return _nw(Math.floor(n / 100000)) + ' Lakh' + (n % 100000 ? ' ' + _nw(n % 100000) : '')
-  return _nw(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 ? ' ' + _nw(n % 10000000) : '')
-}
-function amountInWords(paisa: number): string {
-  if (paisa === 0) return 'Zero Rupees Only'
-  const rs = Math.floor(paisa / 100)
-  const ps = paisa % 100
-  let w = _nw(rs) + ' Rupees'
-  if (ps > 0) w += ' and ' + _nw(ps) + ' Paise'
-  return w + ' Only'
-}
 
 const paymentSchema = z.object({
   amount:    z.string().min(1, 'Required'),
@@ -59,6 +38,10 @@ export default function SaleDetail() {
   const [showChallanModal, setShowChallanModal] = useState(false)
   const [challanEditMode, setChallanEditMode]   = useState(false)
   const [challanForm, setChallanForm] = useState({ challanDate: todayISO(), vehicleNo: '', driverName: '', deliveryAddress: '', notes: '' })
+  const [previewUri, setPreviewUri]   = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [showEInvoice, setShowEInvoice] = useState(false)
+  const [eInvoiceForm, setEInvoiceForm] = useState({ irn: '', ackNo: '', ewayBillNo: '' })
 
   const { data: invoice, isLoading } = trpc.saleInvoices.byId.useQuery(
     { id: invoiceId }, { enabled: invoiceId > 0 },
@@ -85,40 +68,52 @@ export default function SaleDetail() {
     bankAccountNumber:  (settings as Record<string, unknown>)?.bankAccountNumber as string | undefined || undefined,
     bankIfscCode:       (settings as Record<string, unknown>)?.bankIfscCode      as string | undefined || undefined,
     bankBranch:         (settings as Record<string, unknown>)?.bankBranch        as string | undefined || undefined,
+    upiId:              (settings as Record<string, unknown>)?.upiId             as string | undefined || undefined,
+    invoiceFooter:      (settings as Record<string, unknown>)?.invoiceFooter     as string | undefined || 'Thank you for your business!',
     invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
     invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
     invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
   })
 
-  const invoicePdfData = (inv: NonNullable<typeof invoice>, customer?: { name?: string | null; address?: string | null; phone?: string | null; taxId?: string | null }) => ({
+  const invoicePdfData = (inv: NonNullable<typeof invoice>, customer?: { name?: string | null; companyName?: string | null; address?: string | null; phone?: string | null; taxId?: string | null; panNumber?: string | null }) => ({
     type:           'sale' as const,
     invoiceNo:      inv.invoiceNo,
     invoiceDate:    fmtDate(inv.invoiceDate),
     dueDate:        inv.dueDate ? fmtDate(inv.dueDate) : undefined,
     partyName:      customer?.name ?? undefined,
+    partyCompanyName: (customer as Record<string, unknown>)?.companyName as string || undefined,
     partyAddress:   customer?.address ?? undefined,
     partyPhone:     customer?.phone ?? undefined,
     partyTaxId:     customer?.taxId ?? undefined,
+    partyPan:       (customer as Record<string, unknown>)?.panNumber as string ?? undefined,
     paymentMethod:  inv.paymentMethod,
     subtotal:       inv.subtotal,
     discountAmount: inv.discountAmount,
     taxAmount:      inv.taxAmount,
     total:          inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount,
     amountPaid:     inv.amountPaid,
-    status:         Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid) <= 0 ? 'paid' as const : inv.amountPaid > 0 ? 'partial' as const : 'confirmed' as const,
+    status:         Math.max(0, inv.items.reduce((s, i) => s + i.lineTotal, 0) - inv.discountAmount - inv.amountPaid) <= 0 ? 'paid' as const : inv.amountPaid > 0 ? 'partial' as const : 'unpaid' as const,
     notes:          inv.notes ?? undefined,
     currency:       (inv as Record<string, unknown>).currency as string | undefined ?? 'INR',
     exchangeRate:   (inv as Record<string, unknown>).exchangeRate as number | undefined ?? 1,
+    // IGST when the customer's GSTIN state differs from ours
+    interState:     isInterState(settings?.businessTaxId, customer?.taxId),
+    irn:            (inv as Record<string, unknown>).irn        as string | undefined || undefined,
+    ackNo:          (inv as Record<string, unknown>).ackNo      as string | undefined || undefined,
+    ewayBillNo:     (inv as Record<string, unknown>).ewayBillNo as string | undefined || undefined,
     items:          inv.items.map((item) => ({
-      productName:    item.productName,
-      sku:            item.sku,
-      unit:           item.unit,
-      quantity:       item.quantity,
-      unitPrice:      item.sellingPrice,
-      discountAmount: item.discountAmount,
-      taxAmount:      item.taxAmount,
-      lineTotal:      item.lineTotal,
-      hsnCode:        (item as Record<string, unknown>).hsnCode as string ?? '',
+      productName:     item.productName,
+      sku:             item.sku,
+      unit:            item.unit,
+      quantity:        item.quantity,
+      unitPrice:       item.sellingPrice,
+      discountPercent: (item as Record<string, unknown>).discountPercent as number ?? 0,
+      discountAmount:  item.discountAmount,
+      taxRate:         ((item as Record<string, unknown>).taxRate as number ?? 0) / 100,  // basis points → percent
+      taxAmount:       item.taxAmount,
+      lineTotal:       item.lineTotal,
+      hsnCode:         (item as Record<string, unknown>).hsnCode as string ?? '',
+      serialNumbers:   (item as Record<string, unknown>).serialNumbers as string ?? '',
     })),
   })
 
@@ -137,30 +132,67 @@ export default function SaleDetail() {
     generateInvoicePdf(invoicePdfData(invoice, customer), invoiceBusinessInfo(), size)
   }
 
-  const handleThermalPrint = () => {
-    const printer = localStorage.getItem('thermalPrinter') ?? undefined
-    document.body.classList.add('thermal-mode')
-    if (window.api?.printThermal) {
-      window.api.printThermal(printer || undefined).then((r) => {
-        if (!r.success) addToast({ type: 'error', title: 'Print failed', message: r.error })
-        document.body.classList.remove('thermal-mode')
-      })
-    } else {
-      window.addEventListener('afterprint', () => document.body.classList.remove('thermal-mode'), { once: true })
-      window.print()
+  // jsPDF 80mm thermal — goes through the same pipeline as A4/A5 (no DOM print)
+  const handleThermalPrint = async () => {
+    if (!invoice) return
+    const thermalData: ThermalReceiptData = {
+      businessName:    settings?.businessName ?? 'Business',
+      businessAddress: settings?.businessAddress ?? undefined,
+      businessPhone:   settings?.businessPhone ?? undefined,
+      businessTaxId:   settings?.businessTaxId ?? undefined,
+      udyamNumber:     (settings as Record<string, unknown>)?.udyamNumber as string | undefined || undefined,
+      receiptTitle:    'TAX INVOICE',
+      invoiceNo:       invoice.invoiceNo,
+      invoiceDate:     fmtDate(invoice.invoiceDate),
+      customerName:    customer?.name ?? undefined,
+      paymentMethod:   invoice.paymentMethod ?? undefined,
+      items:           invoice.items.map((i) => ({
+        name:      i.productName,
+        qty:       i.quantity,
+        unit:      i.unit,
+        unitPrice: i.sellingPrice,
+        lineTotal: i.lineTotal,
+      })),
+      discountAmount:  invoice.discountAmount,
+      taxAmount:       invoice.taxAmount,
+      grandTotal:      derivedTotal,
+      amountPaid:      invoice.amountPaid,
+      balance:         balance > 0 ? balance : undefined,
+      currencySymbol:  currSym,
+      terms:           settings?.invoiceTerms ?? undefined,
+      interState:      isInterState(settings?.businessTaxId, customer?.taxId),
     }
+    const dataUri = generateThermalPdf(thermalData, 'datauristring') as string
+    const printer = localStorage.getItem('thermalPrinter') ?? undefined
+    const result  = await printPdfDataUri(dataUri, printer)
+    if (!result.success) addToast({ type: 'error', title: 'Print failed', message: result.error })
   }
 
-  const handleInvoicePrint = () => {
+  // Print the same PDF that Download/Preview produce — one layout, no drift
+  const handleInvoicePrint = async (size: 'a4' | 'a5' = 'a4') => {
+    if (!invoice) return
+    const customer = customers?.rows.find((c) => c.id === invoice.customerId)
+    const dataUri = generateInvoicePdf(invoicePdfData(invoice, customer), invoiceBusinessInfo(), size, 'print') as string
     const printer = localStorage.getItem('invoicePrinter') ?? undefined
-    if (window.api?.printInvoice) {
-      window.api.printInvoice(printer || undefined).then((r) => {
-        if (!r.success) addToast({ type: 'error', title: 'Print failed', message: r.error })
-      })
-    } else {
-      window.print()
-    }
+    const result  = await printPdfDataUri(dataUri, printer || undefined)
+    if (!result.success) addToast({ type: 'error', title: 'Print failed', message: result.error })
   }
+
+  const handlePreview = (size: 'a4' | 'a5' = 'a4') => {
+    if (!invoice) return
+    const customer = customers?.rows.find((c) => c.id === invoice.customerId)
+    setPreviewUri(generateInvoicePdf(invoicePdfData(invoice, customer), invoiceBusinessInfo(), size, 'datauristring') as string)
+    setPreviewOpen(true)
+  }
+
+  const eInvoiceMut = trpc.saleInvoices.setEInvoice.useMutation({
+    onSuccess: () => {
+      utils.saleInvoices.byId.invalidate({ id: invoiceId })
+      setShowEInvoice(false)
+      addToast({ type: 'success', title: 'E-invoice details saved' })
+    },
+    onError: (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
+  })
 
   const handleShareWhatsApp = async (inv: NonNullable<typeof invoice>, cust: { phone?: string | null; name?: string | null; address?: string | null; taxId?: string | null } | undefined) => {
     const phone   = cust?.phone ?? ''
@@ -270,9 +302,7 @@ export default function SaleDetail() {
   const derivedTotal   = invoice.items.reduce((s, i) => s + i.lineTotal, 0) - invoice.discountAmount
   const balance        = Math.max(0, derivedTotal - invoice.amountPaid)
   const currSym        = settings?.currencySymbol ?? '₹'
-  const bizLogo        = (settings as { businessLogoBase64?: string })?.businessLogoBase64
   const customer       = customers?.rows.find((c) => c.id === invoice.customerId)
-  const payStatus      = balance <= 0 ? 'paid' : invoice.amountPaid > 0 ? 'partial' : 'pending'
 
   return (
     <div className="page">
@@ -326,15 +356,37 @@ export default function SaleDetail() {
             <Lock size={13} /> A5
           </button>
         )}
+        <button onClick={() => handlePreview('a4')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-slate-600 hover:bg-slate-500 rounded-lg transition-colors" title="Preview the exact PDF before printing or sharing">
+          <Eye size={13} /> Preview
+        </button>
         <div className="w-px h-5 bg-slate-700 mx-1.5" />
-        {/* Print group */}
+        {/* Print group — prints the generated PDF (same as preview/download) */}
         <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Print</span>
-        <button onClick={handleInvoicePrint} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
-          <Printer size={13} /> Invoice
+        <button onClick={() => handleInvoicePrint('a4')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+          <Printer size={13} /> A4
+        </button>
+        <button onClick={() => handleInvoicePrint('a5')} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 rounded-lg transition-colors">
+          <Printer size={13} /> A5
         </button>
         <button onClick={handleThermalPrint} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-teal-600 hover:bg-teal-500 rounded-lg transition-colors">
           <Receipt size={13} /> Thermal
         </button>
+        {hasFeature(licensePay, 'gst-filing') && (
+          <button
+            onClick={() => {
+              setEInvoiceForm({
+                irn:        (invoice as unknown as Record<string, unknown>).irn        as string ?? '',
+                ackNo:      (invoice as unknown as Record<string, unknown>).ackNo      as string ?? '',
+                ewayBillNo: (invoice as unknown as Record<string, unknown>).ewayBillNo as string ?? '',
+              })
+              setShowEInvoice(true)
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-cyan-700 hover:bg-cyan-600 rounded-lg transition-colors"
+            title="Record IRN / Ack No / E-way bill from the GST portal"
+          >
+            <FileCheck2 size={13} /> E-Invoice
+          </button>
+        )}
         <div className="w-px h-5 bg-slate-700 mx-1.5" />
         {/* Communication group */}
         <span className="text-[10px] font-semibold text-slate-600 uppercase tracking-wider px-1">Send</span>
@@ -639,302 +691,73 @@ export default function SaleDetail() {
       </Modal>
       </div>{/* end #screen-invoice */}
 
-      {/* ═══════════════════════════════════════════════════════════════════
-          PRINT ONLY — GST Tax Invoice (matches standard format)
-          ═══════════════════════════════════════════════════════════════════ */}
-      <div id="print-invoice">
-        <div className="pi-page">
+      {/* PDF preview — the exact document that will print or download */}
+      <PdfPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={`Invoice ${invoice.invoiceNo}`}
+        dataUri={previewUri}
+        filename={`${invoice.invoiceNo}.pdf`}
+        printerName={localStorage.getItem('invoicePrinter') ?? undefined}
+        allowDownload={hasFeature(licensePay, 'data-export')}
+      />
 
-          {/* ── Company header ── */}
-          <div className="pi-company-block">
-            {bizLogo && (
-              <div className="pi-company-logo-col">
-                <img src={bizLogo} alt="" className="pi-company-logo" />
-                {settings?.businessTaxId && <p className="pi-company-below-logo">GSTIN: {settings.businessTaxId}</p>}
-                {(settings as Record<string, unknown>)?.udyamNumber ? (
-                  <p className="pi-company-below-logo">Udyam: {String((settings as Record<string, unknown>).udyamNumber)}</p>
-                ) : null}
-              </div>
-            )}
-            <div className={bizLogo ? 'pi-company-text' : 'pi-company-text-full'}>
-              <p className="pi-company-name">{settings?.businessName ?? 'Business'}</p>
-              {settings?.businessAddress && <p className="pi-company-addr">{settings.businessAddress}</p>}
-              {settings?.businessPhone && <p className="pi-company-contact">Tel: {settings.businessPhone}</p>}
-              {settings?.businessEmail && <p className="pi-company-contact">{settings.businessEmail}</p>}
-              {!bizLogo && settings?.businessTaxId && <p className="pi-company-tax">GSTIN: {settings.businessTaxId}</p>}
-              {!bizLogo && (settings as Record<string, unknown>)?.udyamNumber ? (
-                <p className="pi-company-tax">Udyam: {String((settings as Record<string, unknown>).udyamNumber)}</p>
-              ) : null}
-            </div>
+      {/* E-invoice details (IRN / Ack / E-way bill from the GST portal) */}
+      <Modal open={showEInvoice} onClose={() => setShowEInvoice(false)} title="E-Invoice Details" size="sm">
+        <div className="space-y-4">
+          {/* Quick import: paste raw IRP API JSON response */}
+          <div className="rounded-lg border border-slate-700 p-3 space-y-2 bg-slate-900/60">
+            <p className="text-xs font-semibold text-slate-300">Import from IRP API Response</p>
+            <p className="text-xs text-slate-500">Paste the JSON returned by your GST software / IRP API to auto-fill the fields below.</p>
+            <textarea
+              rows={3}
+              className="input w-full font-mono text-xs resize-none"
+              placeholder={'{\n  "Data": { "Irn": "...", "AckNo": "...", "EwbNo": "..." }\n}'}
+              onChange={(e) => {
+                const raw = e.target.value.trim()
+                if (!raw) return
+                try {
+                  const json   = JSON.parse(raw)
+                  const flat   = json.data ?? json.Data ?? json
+                  const irn    = String(flat.Irn ?? flat.irn ?? flat.IRN ?? '')
+                  const ackNo  = String(flat.AckNo ?? flat.ackNo ?? flat.AckNum ?? flat.Ackno ?? '')
+                  const ewb    = String(flat.EwbNo ?? flat.ewbNo ?? flat.EwayBillNo ?? flat.ewayBillNo ?? '')
+                  setEInvoiceForm({ irn, ackNo, ewayBillNo: ewb })
+                  addToast({ type: 'success', title: 'IRP data imported', message: irn ? `IRN: ${irn.slice(0, 20)}…` : 'Fields populated from JSON' })
+                } catch {
+                  addToast({ type: 'error', title: 'Invalid JSON', message: 'Please paste a valid IRP API response.' })
+                }
+              }}
+            />
           </div>
-
-          {/* ── "Tax Invoice" title ── */}
-          <div className="pi-title-row">Tax Invoice</div>
-
-          {/* ── Invoice meta / Customer 2-col grid ── */}
-          <div className="pi-meta-grid">
-            <div className="pi-meta-left">
-              <div className="pi-meta-row">
-                <span className="pi-meta-label">Invoice No:</span>
-                <span className="pi-meta-value">{invoice.invoiceNo}</span>
-              </div>
-              <div className="pi-meta-row">
-                <span className="pi-meta-label">Invoice Date:</span>
-                <span className="pi-meta-value">{fmtDate(invoice.invoiceDate)}</span>
-              </div>
-              {invoice.dueDate && (
-                <div className="pi-meta-row">
-                  <span className="pi-meta-label">Due Date:</span>
-                  <span className="pi-meta-value">{fmtDate(invoice.dueDate)}</span>
-                </div>
-              )}
-              <div className="pi-meta-row">
-                <span className="pi-meta-label">Payment Mode:</span>
-                <span className="pi-meta-value">{invoice.paymentMethod.replace(/_/g, ' ')}</span>
-              </div>
-              <div className="pi-meta-row">
-                <span className="pi-meta-label">Status:</span>
-                <span className="pi-meta-value">{payStatus.toUpperCase()}</span>
-              </div>
-            </div>
-            <div className="pi-meta-right">
-              <div className="pi-meta-row"><span className="pi-meta-label" style={{ fontWeight: 700 }}>To</span></div>
-              {customer ? (
-                <>
-                  <div className="pi-meta-row">
-                    <span className="pi-meta-label">Name:</span>
-                    <span className="pi-meta-value">{customer.name}</span>
-                  </div>
-                  {customer.address && (
-                    <div className="pi-meta-row">
-                      <span className="pi-meta-label">Address:</span>
-                      <span className="pi-meta-value">{customer.address}</span>
-                    </div>
-                  )}
-                  {customer.phone && (
-                    <div className="pi-meta-row">
-                      <span className="pi-meta-label">Phone:</span>
-                      <span className="pi-meta-value">{customer.phone}</span>
-                    </div>
-                  )}
-                  {customer.taxId && (
-                    <div className="pi-meta-row">
-                      <span className="pi-meta-label">GSTIN:</span>
-                      <span className="pi-meta-value">{customer.taxId}</span>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="pi-meta-row"><span className="pi-meta-value">—</span></div>
-              )}
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">IRN (Invoice Reference Number)</label>
+            <input value={eInvoiceForm.irn} onChange={(e) => setEInvoiceForm((f) => ({ ...f, irn: e.target.value }))}
+              className="input w-full font-mono text-xs" placeholder="64-character IRN from the IRP" />
           </div>
-
-          {/* ── Items table ── */}
-          {(() => {
-            const minRows = 8
-            const emptyRows = Math.max(0, minRows - invoice.items.length)
-            const cgst = Math.floor(invoice.taxAmount / 2)
-            const sgst = invoice.taxAmount - cgst
-            const taxableSubtotal = invoice.subtotal - invoice.discountAmount
-            return (
-              <table className="pi-items-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: '5%' }}>S.No</th>
-                    <th style={{ width: '30%' }}>Product Description</th>
-                    <th style={{ width: '10%' }}>HSN Code</th>
-                    <th style={{ width: '8%' }} className="pi-center">Qty</th>
-                    <th style={{ width: '12%' }} className="pi-right">Rate</th>
-                    <th style={{ width: '13%' }} className="pi-right">Amount</th>
-                    <th style={{ width: '10%' }} className="pi-right">Discount</th>
-                    <th style={{ width: '12%' }} className="pi-right">Taxable Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invoice.items.map((item, idx) => {
-                    const taxable = item.sellingPrice * item.quantity - item.discountAmount
-                    return (
-                      <tr key={idx}>
-                        <td className="pi-center">{idx + 1}</td>
-                        <td>{item.productName}</td>
-                        <td className="pi-center">{(item as Record<string, unknown>).hsnCode as string || ''}</td>
-                        <td className="pi-center">{item.quantity}{item.unit ? ' ' + item.unit : ''}</td>
-                        <td className="pi-right">{formatCurrency(item.sellingPrice, currSym)}</td>
-                        <td className="pi-right">{formatCurrency(item.sellingPrice * item.quantity, currSym)}</td>
-                        <td className="pi-right">{item.discountAmount > 0 ? formatCurrency(item.discountAmount, currSym) : '—'}</td>
-                        <td className="pi-right">{formatCurrency(taxable, currSym)}</td>
-                      </tr>
-                    )
-                  })}
-                  {Array.from({ length: emptyRows }).map((_, i) => (
-                    <tr key={`empty-${i}`} className="pi-empty">
-                      <td>&nbsp;</td><td /><td /><td /><td /><td /><td /><td />
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={7} className="pi-right">Total</td>
-                    <td className="pi-right">{formatCurrency(taxableSubtotal, currSym)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            )
-          })()}
-
-          {/* ── Summary strip ── */}
-          {(() => {
-            const cgst = Math.floor(invoice.taxAmount / 2)
-            const sgst = invoice.taxAmount - cgst
-            const taxableSubtotal = invoice.subtotal - invoice.discountAmount
-            return (
-              <div className="pi-summary-grid">
-                <div className="pi-summary-left">
-                  <div className="pi-summary-label">Total Invoice amount in words:</div>
-                  <div style={{ fontStyle: 'italic', marginTop: '2pt', fontWeight: 600 }}>
-                    {amountInWords(derivedTotal)}
-                  </div>
-                  {invoice.amountPaid > 0 && (
-                    <div style={{ marginTop: '6pt', fontSize: '8pt' }}>
-                      Amount Paid: <strong>{formatCurrency(invoice.amountPaid, currSym)}</strong>
-                      {balance > 0 && <>&nbsp;&nbsp;Balance Due: <strong>{formatCurrency(balance, currSym)}</strong></>}
-                    </div>
-                  )}
-                </div>
-                <div className="pi-summary-right">
-                  <div className="pi-tax-row">
-                    <span>Total Amount before Tax</span>
-                    <span>{formatCurrency(taxableSubtotal, currSym)}</span>
-                  </div>
-                  <div className="pi-tax-row">
-                    <span>Add: CGST</span>
-                    <span>{formatCurrency(cgst, currSym)}</span>
-                  </div>
-                  <div className="pi-tax-row">
-                    <span>Add: SGST</span>
-                    <span>{formatCurrency(sgst, currSym)}</span>
-                  </div>
-                  <div className="pi-grand-row">
-                    <span>Grand Total</span>
-                    <span>{formatCurrency(derivedTotal, currSym)}</span>
-                  </div>
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* ── Bank details + Signatory ── */}
-          <div className="pi-bank-sig-grid">
-            <div className="pi-bank-col">
-              <div className="pi-bank-head">Bank Details</div>
-              {(settings as Record<string, unknown>)?.bankAccountNumber ? (
-                <div className="pi-bank-row"><span className="pi-bank-key">Bank A/C No.: </span>{String((settings as Record<string, unknown>).bankAccountNumber)}</div>
-              ) : null}
-              {(settings as Record<string, unknown>)?.bankName ? (
-                <div className="pi-bank-row"><span className="pi-bank-key">Bank Name: </span>{String((settings as Record<string, unknown>).bankName)}</div>
-              ) : null}
-              {(settings as Record<string, unknown>)?.bankBranch ? (
-                <div className="pi-bank-row"><span className="pi-bank-key">Branch Name: </span>{String((settings as Record<string, unknown>).bankBranch)}</div>
-              ) : null}
-              {(settings as Record<string, unknown>)?.bankIfscCode ? (
-                <div className="pi-bank-row"><span className="pi-bank-key">Bank IFSC Code: </span>{String((settings as Record<string, unknown>).bankIfscCode)}</div>
-              ) : null}
-            </div>
-            <div className="pi-sig-col">
-              <div className="pi-sig-head">For {settings?.businessName ?? 'Company'}</div>
-              <div className="pi-sig-body">
-                Certified that the particulars given above<br />are true and correct
-              </div>
-              <div className="pi-sig-space" />
-              <div style={{ fontSize: '8.5pt' }}>Authorised Signatory</div>
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">Acknowledgement No.</label>
+            <input value={eInvoiceForm.ackNo} onChange={(e) => setEInvoiceForm((f) => ({ ...f, ackNo: e.target.value }))}
+              className="input w-full" />
           </div>
-
-          {/* ── Terms & Notes ── */}
-          {(settings?.invoiceTerms || invoice.notes) && (
-            <div className="pi-terms-row">
-              <span className="pi-terms-label">Terms &amp; Conditions: </span>
-              {settings?.invoiceTerms}
-              {invoice.notes && <>&nbsp;&nbsp;{invoice.notes}</>}
-            </div>
-          )}
-
-          {/* ── Footer ── */}
-          <div className="pi-footer-bar">Computer Generated Invoice</div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">E-Way Bill No.</label>
+            <input value={eInvoiceForm.ewayBillNo} onChange={(e) => setEInvoiceForm((f) => ({ ...f, ewayBillNo: e.target.value }))}
+              className="input w-full" />
+          </div>
+          <p className="text-xs text-slate-500">These references print on the invoice PDF once saved.</p>
+          <div className="flex justify-end gap-3">
+            <button onClick={() => setShowEInvoice(false)} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800">Cancel</button>
+            <button onClick={() => eInvoiceMut.mutate({ id: invoiceId, ...eInvoiceForm })} disabled={eInvoiceMut.isPending}
+              className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg disabled:opacity-50">
+              {eInvoiceMut.isPending && <Spinner size={14} />} Save
+            </button>
+          </div>
         </div>
-      </div>
+      </Modal>
 
-      {/* ═══════════════════════════════════════════════════════════════════
-          THERMAL RECEIPT — narrow 80mm (shown only in thermal-mode print)
-          ═══════════════════════════════════════════════════════════════════ */}
-      <div id="thermal-receipt">
-        {/* Business header */}
-        <p className="th-biz-name">{settings?.businessName ?? 'Business'}</p>
-        {settings?.businessAddress && <p className="th-biz-sub">{settings.businessAddress}</p>}
-        {settings?.businessPhone && <p className="th-biz-sub">Tel: {settings.businessPhone}</p>}
-        {settings?.businessTaxId && <p className="th-biz-sub">GSTIN: {settings.businessTaxId}</p>}
-        {(settings as Record<string, unknown>)?.udyamNumber ? (
-          <p className="th-biz-sub">Udyam: {String((settings as Record<string, unknown>).udyamNumber)}</p>
-        ) : null}
-        <hr className="th-divider" />
-
-        {/* Title */}
-        <p className="th-title">TAX INVOICE</p>
-        <hr className="th-divider" />
-
-        {/* Invoice meta */}
-        <div className="th-meta-row"><span className="th-meta-key">Invoice #</span><span className="th-meta-val">{invoice.invoiceNo}</span></div>
-        <div className="th-meta-row"><span className="th-meta-key">Date</span><span className="th-meta-val">{fmtDate(invoice.invoiceDate)}</span></div>
-        {customer && <div className="th-meta-row"><span className="th-meta-key">Customer</span><span className="th-meta-val">{customer.name}</span></div>}
-        {invoice.paymentMethod && <div className="th-meta-row"><span className="th-meta-key">Payment</span><span className="th-meta-val">{invoice.paymentMethod.replace(/_/g, ' ')}</span></div>}
-        <hr className="th-divider" />
-
-        {/* Items */}
-        <table className="th-table">
-          <thead>
-            <tr>
-              <th style={{ width: '45%' }}>Item</th>
-              <th className="th-th-right" style={{ width: '15%' }}>Qty</th>
-              <th className="th-th-right" style={{ width: '20%' }}>Rate</th>
-              <th className="th-th-right" style={{ width: '20%' }}>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoice.items.map((item, idx) => (
-              <tr key={idx}>
-                <td className="th-item-name">{item.productName}</td>
-                <td className="th-td-right">{item.quantity}{item.unit ? ' ' + item.unit : ''}</td>
-                <td className="th-td-right">{formatCurrency(item.sellingPrice, currSym)}</td>
-                <td className="th-td-right">{formatCurrency(item.lineTotal, currSym)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <hr className="th-divider" />
-
-        {/* Totals */}
-        <div className="th-totals">
-          {invoice.discountAmount > 0 && (
-            <div className="th-total-row"><span>Discount</span><span className="th-total-val">- {formatCurrency(invoice.discountAmount, currSym)}</span></div>
-          )}
-          {invoice.taxAmount > 0 && (
-            <>
-              <div className="th-total-row"><span>CGST</span><span className="th-total-val">{formatCurrency(Math.floor(invoice.taxAmount / 2), currSym)}</span></div>
-              <div className="th-total-row"><span>SGST</span><span className="th-total-val">{formatCurrency(invoice.taxAmount - Math.floor(invoice.taxAmount / 2), currSym)}</span></div>
-            </>
-          )}
-          <div className="th-total-row th-grand"><span>GRAND TOTAL</span><span className="th-total-val">{formatCurrency(derivedTotal, currSym)}</span></div>
-          <div className="th-total-row"><span>Amount Paid</span><span className="th-total-val">{formatCurrency(invoice.amountPaid, currSym)}</span></div>
-          {balance > 0 && <div className="th-total-row"><span>Balance Due</span><span className="th-total-val">{formatCurrency(balance, currSym)}</span></div>}
-        </div>
-        <hr className="th-divider" />
-
-        {/* Footer */}
-        {settings?.invoiceTerms && <p className="th-footer">{settings.invoiceTerms}</p>}
-        <p className="th-footer">Thank you for your business!</p>
-        <p className="th-footer-sm">Powered by TradeBook</p>
-      </div>
+      {/* Thermal receipt is now generated as an 80mm jsPDF document —
+          see handleThermalPrint above. DOM receipt removed. */}
     </div>
   )
 }

@@ -43,6 +43,9 @@ const settingsSchema = z.object({
   invoicePrefix:      z.string().max(10).default('INV'),
   purchasePrefix:     z.string().max(10).default('PO'),
   invoiceTerms:       z.string().max(500).default(''),
+  // UPI and footer
+  upiId:              z.string().max(100).default(''),
+  invoiceFooter:      z.string().max(200).default('Thank you for your business!'),
   // Preferences
   lowStockThreshold:  z.number().int().min(0).default(5),
   autoBackupEnabled:  z.boolean().default(false),
@@ -174,6 +177,8 @@ export default function Settings() {
         invoicePrefix:      data.invoicePrefix      ?? 'INV',
         purchasePrefix:     data.purchasePrefix     ?? 'PO',
         invoiceTerms:       data.invoiceTerms       ?? '',
+        upiId:              (data as Record<string, unknown>).upiId          as string ?? '',
+        invoiceFooter:      (data as Record<string, unknown>).invoiceFooter  as string ?? 'Thank you for your business!',
         lowStockThreshold:  data.lowStockThreshold  ?? 5,
         autoBackupEnabled:  data.autoBackupEnabled  ?? false,
         autoBackupInterval: data.autoBackupInterval ?? 7,
@@ -550,6 +555,16 @@ export default function Settings() {
                   <Field label="Terms &amp; Conditions / Thank You Message">
                     <textarea {...register('invoiceTerms')} rows={4} className="input w-full resize-none" placeholder="Thank you for your business! Goods once sold will not be returned." />
                   </Field>
+                  <Field label="Invoice Footer Line (printed at bottom of invoice)">
+                    <input {...register('invoiceFooter')} className="input w-full" placeholder="Thank you for your business!" />
+                  </Field>
+                </div>
+                <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">UPI Payment QR Code</p>
+                  <Field label="UPI ID (auto-generates QR code on invoice)">
+                    <input {...register('upiId')} className="input w-full" placeholder="e.g. yourname@paytm or 9876543210@upi" />
+                    <p className="text-xs text-slate-500 mt-1">Leave blank to hide QR code on invoice.</p>
+                  </Field>
                 </div>
               </div>
             )}
@@ -633,9 +648,6 @@ export default function Settings() {
             {section === 'templates' && (
               <div className="space-y-5">
                 <SectionHeader title="Invoice Templates" subtitle="Choose the look and feel of your printed and PDF invoices." />
-                {!hasFeature(licensePay, 'templates') ? (
-                  <PremiumGatePanel featureName="Custom Invoice Templates" featureId="templates" price="₹699" onActivate={() => setSection('license')} />
-                ) : (<>
                 <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Template Style</p>
                   <div className="grid grid-cols-3 gap-3">
@@ -682,7 +694,6 @@ export default function Settings() {
                     </Field>
                   </div>
                 </div>
-                </>)}
               </div>
             )}
 

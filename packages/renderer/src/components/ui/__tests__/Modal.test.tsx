@@ -32,7 +32,8 @@ describe('Modal', () => {
   it('calls onClose when backdrop clicked', () => {
     const onClose = vi.fn()
     const { container } = render(<Modal {...defaultProps} onClose={onClose} />)
-    const backdrop = container.querySelector('.bg-black\\/60')
+    // The backdrop is the absolutely-positioned overlay behind the dialog card
+    const backdrop = container.querySelector('.absolute.inset-0')
     fireEvent.click(backdrop!)
     expect(onClose).toHaveBeenCalledOnce()
   })

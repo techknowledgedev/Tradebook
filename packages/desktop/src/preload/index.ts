@@ -37,6 +37,10 @@ const api = {
   printThermal: (printerName?: string): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke('print-thermal', printerName),
 
+  /** Print a self-contained HTML document of pre-rendered PDF page images (no OS dialog) */
+  printPdfPages: (html: string, printerName?: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('print-pages', html, printerName),
+
   /** Listen for menu navigation events sent from main */
   onMenuNavigate: (cb: (path: string) => void) => {
     const listener = (_: Electron.IpcRendererEvent, path: string): void => cb(path)

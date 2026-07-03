@@ -1,1 +1,0 @@
-import{au as u}from"./index-DpAX3GBn.js";function r(){const e=u(t=>t.payload),s=u(t=>t.status);return{payload:e,status:s}}function a(e,s){return e?e.features.includes("all")||e.features.includes(s):!1}export{a as h,r as u};

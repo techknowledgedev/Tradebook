@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
-import { eq, and, isNull, desc, sql, inArray } from 'drizzle-orm'
+import { eq, and, isNull, desc, sql, inArray, gte, lte } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { router, protectedProcedure } from '../init'
 import {
@@ -13,12 +13,20 @@ import { replaceJournalEntries, saleJournal } from './accounting'
 
 export const saleInvoicesRouter = router({
   list: protectedProcedure
-    .input(paginationSchema.extend({ customerId: z.number().int().positive().optional() }))
+    .input(paginationSchema.extend({
+      customerId: z.number().int().positive().optional(),
+      // Optional date range (ISO yyyy-mm-dd) — used by reports so totals
+      // are filtered server-side instead of on a truncated page of rows
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      to:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }))
     .query(async ({ ctx, input }) => {
-      const { page, perPage, sortDir, customerId } = input
+      const { page, perPage, sortDir, customerId, from, to } = input
       const offset = (page - 1) * perPage
       const conditions = [isNull(saleInvoices.deletedAt)]
       if (customerId) conditions.push(eq(saleInvoices.customerId, customerId))
+      if (from) conditions.push(gte(saleInvoices.invoiceDate, from))
+      if (to)   conditions.push(lte(saleInvoices.invoiceDate, to))
       // branch isolation — restrict to user's assigned branch
       if (ctx.user.branchId !== null) conditions.push(eq(saleInvoices.branchId, ctx.user.branchId))
       const where = and(...conditions)
@@ -45,6 +53,33 @@ export const saleInvoicesRouter = router({
         .where(eq(saleInvoiceItems.invoiceId, input.id))
         .orderBy(saleInvoiceItems.sortOrder)
       return { ...invoice, items }
+    }),
+
+  /** Record e-invoice (IRP) references — IRN, ack no, e-way bill — after portal registration */
+  setEInvoice: protectedProcedure
+    .input(z.object({
+      id:         z.number().int().positive(),
+      irn:        z.string().trim().max(100).default(''),
+      ackNo:      z.string().trim().max(50).default(''),
+      ewayBillNo: z.string().trim().max(50).default(''),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const branchGuard = ctx.user.branchId !== null
+        ? eq(saleInvoices.branchId, ctx.user.branchId)
+        : undefined
+      const [updated] = await ctx.db.update(saleInvoices)
+        .set({ irn: input.irn, ackNo: input.ackNo, ewayBillNo: input.ewayBillNo, updatedAt: new Date().toISOString() })
+        .where(and(eq(saleInvoices.id, input.id), isNull(saleInvoices.deletedAt), branchGuard))
+        .returning({ id: saleInvoices.id })
+      if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found' })
+      await ctx.db.insert(auditLogs).values({
+        userId:   ctx.user.id,
+        action:   'update',
+        entity:   'sale_invoice',
+        entityId: input.id,
+        newData:  JSON.stringify({ irn: input.irn, ackNo: input.ackNo, ewayBillNo: input.ewayBillNo }),
+      })
+      return { ok: true }
     }),
 
   create: protectedProcedure
@@ -100,20 +135,22 @@ export const saleInvoicesRouter = router({
 
         await tx.insert(saleInvoiceItems).values(
           lineItems.map((l, idx) => ({
-            invoiceId:      invoice!.id,
-            productId:      l.productId,
-            productName:    l.productName,
-            sku:            l.sku,
-            unit:           l.unit,
-            quantity:       l.quantity,
-            sellingPrice:   l.sellingPrice ?? 0,
-            costPrice:      l.productId ? (costPriceMap.get(l.productId) ?? 0) : 0,
-            discountAmount: l.discountAmount,
-            taxRate:        l.taxRate,
-            taxAmount:      l.taxAmount,
-            lineTotal:      l.lineTotal,
-            sortOrder:      l.sortOrder,
-            hsnCode:        l.productId ? (hsnCodeMap.get(l.productId) ?? items[idx]?.hsnCode ?? '') : (items[idx]?.hsnCode ?? ''),
+            invoiceId:       invoice!.id,
+            productId:       l.productId,
+            productName:     l.productName,
+            sku:             l.sku,
+            unit:            l.unit,
+            quantity:        l.quantity,
+            sellingPrice:    l.sellingPrice ?? 0,
+            costPrice:       l.productId ? (costPriceMap.get(l.productId) ?? 0) : 0,
+            discountPercent: l.discountPercent ?? 0,
+            discountAmount:  l.discountAmount,
+            taxRate:         l.taxRate,
+            taxAmount:       l.taxAmount,
+            lineTotal:       l.lineTotal,
+            sortOrder:       l.sortOrder,
+            hsnCode:         l.productId ? (hsnCodeMap.get(l.productId) ?? items[idx]?.hsnCode ?? '') : (items[idx]?.hsnCode ?? ''),
+            serialNumbers:   items[idx]?.serialNumbers ?? '',
           })),
         )
 
