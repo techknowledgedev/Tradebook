@@ -70,9 +70,10 @@ export default function SaleDetail() {
     bankBranch:         (settings as Record<string, unknown>)?.bankBranch        as string | undefined || undefined,
     upiId:              (settings as Record<string, unknown>)?.upiId             as string | undefined || undefined,
     invoiceFooter:      (settings as Record<string, unknown>)?.invoiceFooter     as string | undefined || 'Thank you for your business!',
-    invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined || 'classic',
+    invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate   as string | undefined || 'classic',
     invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined || undefined,
     invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined || 'helvetica',
+    invoiceLayout:      (settings as Record<string, unknown>)?.invoiceLayout      as string | undefined || undefined,
   })
 
   const invoicePdfData = (inv: NonNullable<typeof invoice>, customer?: { name?: string | null; companyName?: string | null; address?: string | null; phone?: string | null; taxId?: string | null; panNumber?: string | null }) => ({

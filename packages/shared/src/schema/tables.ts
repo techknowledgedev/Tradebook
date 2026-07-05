@@ -77,9 +77,11 @@ export const settings = sqliteTable('settings', {
   whatsappPhoneNumberId: text('whatsapp_phone_number_id').default(''),
   whatsappAccessToken:   text('whatsapp_access_token').default(''),
   // Invoice template customisation
-  invoiceTemplate:    text('invoice_template').notNull().default('classic'), // classic|modern|minimal
+  invoiceTemplate:    text('invoice_template').notNull().default('classic'), // classic|modern|minimal|compact|elegant|custom
   invoiceAccentColor: text('invoice_accent_color').notNull().default('#8B7355'), // hex color
   invoiceFont:        text('invoice_font').notNull().default('helvetica'),       // helvetica|courier|times
+  // Custom invoice layout (JSON InvoiceLayoutConfig) — used when invoiceTemplate = 'custom'
+  invoiceLayout:      text('invoice_layout').notNull().default(''),
   // Google Drive cloud backup (client ID only — refresh token stored in safeStorage)
   googleClientId:     text('google_client_id').default(''),
   // UPI payment QR code

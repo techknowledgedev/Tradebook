@@ -21,6 +21,8 @@ import BackupPanel    from './Backup'
 import LicensePanel   from './License'
 import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import AppLogo from '@/components/ui/AppLogo'
+import { DEFAULT_INVOICE_LAYOUT } from '@/utils/pdfExport'
+import type { InvoiceLayoutConfig, InvoiceSection } from '@/utils/pdfExport'
 
 const settingsSchema = z.object({
   businessName:       z.string().max(100).default(''),
@@ -61,9 +63,10 @@ const settingsSchema = z.object({
   whatsappPhoneNumberId: z.string().max(100).default(''),
   whatsappAccessToken:   z.string().max(500).default(''),
   // Invoice template customisation
-  invoiceTemplate:    z.enum(['classic', 'modern', 'minimal']).default('classic'),
+  invoiceTemplate:    z.enum(['classic', 'modern', 'minimal', 'compact', 'elegant', 'custom']).default('classic'),
   invoiceAccentColor: z.string().regex(/^#[0-9a-f]{6}$/i).default('#8B7355'),
   invoiceFont:        z.enum(['helvetica', 'courier', 'times']).default('helvetica'),
+  invoiceLayout:      z.string().default(''),  // JSON InvoiceLayoutConfig (custom template)
   // Google Drive cloud backup
   googleClientId:     z.string().max(300).default(''),
 })
@@ -163,9 +166,10 @@ export default function Settings() {
         whatsappMode:          ((data as Record<string, unknown>).whatsappMode as 'manual' | 'cloud_api' | undefined) ?? 'manual',
         whatsappPhoneNumberId: (data as Record<string, unknown>).whatsappPhoneNumberId as string ?? '',
         whatsappAccessToken:   (data as Record<string, unknown>).whatsappAccessToken   as string ?? '',
-        invoiceTemplate:    ((data as Record<string, unknown>).invoiceTemplate   as 'classic' | 'modern' | 'minimal' | undefined) ?? 'classic',
+        invoiceTemplate:    ((data as Record<string, unknown>).invoiceTemplate   as SettingsForm['invoiceTemplate'] | undefined) ?? 'classic',
         invoiceAccentColor: ((data as Record<string, unknown>).invoiceAccentColor as string | undefined) ?? '#8B7355',
         invoiceFont:        ((data as Record<string, unknown>).invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined) ?? 'helvetica',
+        invoiceLayout:      ((data as Record<string, unknown>).invoiceLayout      as string | undefined) ?? '',
         googleClientId:     ((data as Record<string, unknown>).googleClientId     as string | undefined) ?? '',
         bankName:           (data as Record<string, unknown>).bankName           as string ?? '',
         bankAccountNumber:  (data as Record<string, unknown>).bankAccountNumber  as string ?? '',
@@ -655,6 +659,9 @@ export default function Settings() {
                       { id: 'classic', label: 'Classic', desc: 'Warm brown borders, traditional layout', preview: 'bg-amber-900/20 border-amber-700' },
                       { id: 'modern',  label: 'Modern',  desc: 'Blue accent, clean professional style',  preview: 'bg-blue-900/20 border-blue-700' },
                       { id: 'minimal', label: 'Minimal', desc: 'Grey lines, distraction-free layout',    preview: 'bg-slate-800 border-slate-600' },
+                      { id: 'compact', label: 'Compact', desc: 'Dense retail bill — no HSN or bank block', preview: 'bg-slate-700/40 border-slate-500' },
+                      { id: 'elegant', label: 'Elegant', desc: 'Purple accent, logo on the right',       preview: 'bg-purple-900/20 border-purple-700' },
+                      { id: 'custom',  label: 'Custom',  desc: 'Pick components and their positions',    preview: 'bg-indigo-900/20 border-indigo-600 border-dashed' },
                     ] as const).map((t) => (
                       <label key={t.id} className={`relative cursor-pointer rounded-xl border-2 p-4 transition-all ${watch('invoiceTemplate') === t.id ? 'border-indigo-500 bg-indigo-900/20' : 'border-slate-700 hover:border-slate-600'}`}>
                         <input {...register('invoiceTemplate')} type="radio" value={t.id} className="sr-only" />
@@ -675,6 +682,12 @@ export default function Settings() {
                     ))}
                   </div>
                 </div>
+                {watch('invoiceTemplate') === 'custom' && (
+                  <InvoiceLayoutBuilder
+                    value={watch('invoiceLayout')}
+                    onChange={(json) => setValue('invoiceLayout', json, { shouldDirty: true })}
+                  />
+                )}
                 <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-4">
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Accent Color &amp; Font</p>
                   <div className="grid grid-cols-2 gap-4">
@@ -1118,6 +1131,142 @@ function AboutPanel() {
       <div className="text-center pt-2">
         <p className="text-xs text-slate-400">TradeBook v3.0 · © {new Date().getFullYear()} · All rights reserved</p>
       </div>
+    </div>
+  )
+}
+
+// ── Custom Invoice Layout Builder ─────────────────────────────────────────────
+// Lets the user toggle each invoice component and reorder the post-table
+// sections. Serialises to JSON stored in settings.invoiceLayout.
+
+const SECTION_LABELS: Record<InvoiceSection, string> = {
+  taxBreakup: 'HSN / GST Tax Breakup table',
+  bank:       'Bank Details & Signatory box',
+  terms:      'Terms & Conditions',
+}
+
+const LAYOUT_TOGGLES: { key: keyof InvoiceLayoutConfig; label: string; hint?: string }[] = [
+  { key: 'showUpiQr',          label: 'UPI "Scan to Pay" QR code',   hint: 'Sale invoices only' },
+  { key: 'showHsnColumn',      label: 'HSN column in items table' },
+  { key: 'showDiscountColumn', label: 'Discount column in items table' },
+  { key: 'showTaxColumn',      label: 'Tax % column in items table' },
+  { key: 'showAmountInWords',  label: 'Amount in words' },
+  { key: 'showTaxBreakup',     label: 'HSN / GST tax breakup table' },
+  { key: 'showBankDetails',    label: 'Bank details' },
+  { key: 'showSignatory',      label: 'Authorised signatory block' },
+  { key: 'showTerms',          label: 'Terms & conditions box' },
+  { key: 'showFooter',         label: 'Footer message line' },
+]
+
+function parseLayout(json: string): InvoiceLayoutConfig {
+  if (json) {
+    try {
+      const parsed = JSON.parse(json) as Partial<InvoiceLayoutConfig>
+      if (parsed && typeof parsed === 'object') return { ...DEFAULT_INVOICE_LAYOUT, ...parsed }
+    } catch { /* fall through to defaults */ }
+  }
+  return { ...DEFAULT_INVOICE_LAYOUT }
+}
+
+function InvoiceLayoutBuilder({ value, onChange }: { value: string; onChange: (json: string) => void }) {
+  const layout = parseLayout(value)
+
+  const update = (patch: Partial<InvoiceLayoutConfig>) => {
+    onChange(JSON.stringify({ ...layout, ...patch }))
+  }
+
+  const moveSection = (index: number, dir: -1 | 1) => {
+    const order = [...layout.sectionOrder]
+    const target = index + dir
+    if (target < 0 || target >= order.length) return
+    const a = order[index]!, b = order[target]!
+    order[index] = b; order[target] = a
+    update({ sectionOrder: order })
+  }
+
+  return (
+    <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-5">
+      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Custom Layout</p>
+
+      {/* Header options */}
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <p className="text-xs text-slate-400 mb-1.5">Logo position</p>
+          <select
+            className="input w-full"
+            value={layout.logoPosition}
+            onChange={(e) => update({ logoPosition: e.target.value as InvoiceLayoutConfig['logoPosition'] })}
+          >
+            <option value="left">Left (QR on right)</option>
+            <option value="right">Right (QR on left)</option>
+            <option value="none">Hidden</option>
+          </select>
+        </div>
+        <div>
+          <p className="text-xs text-slate-400 mb-1.5">Title text (blank = default)</p>
+          <input
+            className="input w-full"
+            value={layout.titleText}
+            maxLength={40}
+            placeholder="TAX INVOICE"
+            onChange={(e) => update({ titleText: e.target.value })}
+          />
+        </div>
+      </div>
+
+      {/* Component toggles */}
+      <div>
+        <p className="text-xs text-slate-400 mb-2">Components</p>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+          {LAYOUT_TOGGLES.map(({ key, label, hint }) => (
+            <label key={key} className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                className="rounded border-slate-600 bg-slate-700 text-indigo-500 focus:ring-indigo-500"
+                checked={Boolean(layout[key])}
+                onChange={(e) => update({ [key]: e.target.checked } as Partial<InvoiceLayoutConfig>)}
+              />
+              <span>{label}{hint && <span className="text-[11px] text-slate-500 ml-1">({hint})</span>}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* Section ordering */}
+      <div>
+        <p className="text-xs text-slate-400 mb-2">Section order (below the items table)</p>
+        <div className="space-y-1.5">
+          {layout.sectionOrder.map((section, i) => (
+            <div key={section} className="flex items-center justify-between bg-slate-700/40 border border-slate-600/40 rounded-lg px-3 py-1.5">
+              <span className="text-sm text-slate-300">{i + 1}. {SECTION_LABELS[section]}</span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  disabled={i === 0}
+                  onClick={() => moveSection(i, -1)}
+                  className="px-2 py-0.5 text-xs rounded bg-slate-600 hover:bg-slate-500 disabled:opacity-30 text-white"
+                  aria-label={`Move ${SECTION_LABELS[section]} up`}
+                >↑</button>
+                <button
+                  type="button"
+                  disabled={i === layout.sectionOrder.length - 1}
+                  onClick={() => moveSection(i, 1)}
+                  className="px-2 py-0.5 text-xs rounded bg-slate-600 hover:bg-slate-500 disabled:opacity-30 text-white"
+                  aria-label={`Move ${SECTION_LABELS[section]} down`}
+                >↓</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onChange('')}
+        className="text-xs text-slate-400 hover:text-slate-200 underline"
+      >
+        Reset to default layout
+      </button>
     </div>
   )
 }

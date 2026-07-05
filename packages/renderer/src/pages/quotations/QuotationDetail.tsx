@@ -306,9 +306,10 @@ function QuotationDetailInner() {
     invoiceFooter:      (settings as Record<string, unknown>)?.invoiceFooter  as string ?? 'Thank you for your business!',
     upiId:              (settings as Record<string, unknown>)?.upiId          as string ?? undefined,
     logo:               (settings as { businessLogoBase64?: string } | undefined)?.businessLogoBase64 ?? undefined,
-    invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate  as 'classic' | 'modern' | 'minimal' | undefined ?? 'classic',
+    invoiceTemplate:    (settings as Record<string, unknown>)?.invoiceTemplate  as string | undefined ?? 'classic',
     invoiceAccentColor: (settings as Record<string, unknown>)?.invoiceAccentColor as string | undefined ?? undefined,
     invoiceFont:        (settings as Record<string, unknown>)?.invoiceFont        as 'helvetica' | 'courier' | 'times' | undefined ?? 'helvetica',
+    invoiceLayout:      (settings as Record<string, unknown>)?.invoiceLayout      as string | undefined ?? undefined,
   })
 
   // Full PDF payload: quotation + buyer details + per-item tax % (stored in basis points)

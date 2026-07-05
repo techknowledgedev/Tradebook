@@ -2,6 +2,8 @@ import { serve }                from '@hono/node-server'
 import { Hono }                from 'hono'
 import type { Context, Next }  from 'hono'
 import { cors }                from 'hono/cors'
+import { secureHeaders }       from 'hono/secure-headers'
+import { bodyLimit }           from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { serveStatic }         from '@hono/node-server/serve-static'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
@@ -18,7 +20,13 @@ const app = new Hono()
 const { compare } = bcrypt
 const REFRESH_COOKIE = 'tradebook_refresh'
 const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60
-const refreshTokenIds = new Map<string, number>()
+// tokenId → { userId, expiresAt } — expiry lets us sweep stale entries so the
+// map cannot grow without bound (every login adds one entry)
+const refreshTokenIds = new Map<string, { userId: number; expiresAt: number }>()
+setInterval(() => {
+  const now = Date.now()
+  for (const [k, v] of refreshTokenIds) if (v.expiresAt <= now) refreshTokenIds.delete(k)
+}, 60 * 60 * 1000).unref()
 
 // ── CORS ────────────────────────────────────────────────────────────────────
 // warn in production if CORS_ORIGIN is not explicitly configured
@@ -34,29 +42,89 @@ app.use(
   }),
 )
 
-// ── Rate limiter for login ─────────────────────────────────────────────────
-// In-memory Map: key = IP, value = { count, resetAt }
-const loginAttempts = new Map<string, { count: number; resetAt: number }>()
-const LOGIN_MAX_ATTEMPTS = 10
-const LOGIN_WINDOW_MS    = 15 * 60 * 1000 // 15 minutes
+// ── Security headers (OWASP A05 — Security Misconfiguration) ───────────────
+// HSTS is only meaningful over TLS; enable it in production where the app sits
+// behind an HTTPS-terminating proxy.
+app.use(
+  '*',
+  secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc:  ["'self'"],
+      scriptSrc:   ["'self'"],
+      styleSrc:    ["'self'", "'unsafe-inline'"],       // Tailwind runtime styles
+      imgSrc:      ["'self'", 'data:', 'blob:'],        // logo / QR data URLs
+      connectSrc:  ["'self'"],
+      objectSrc:   ["'none'"],
+      frameAncestors: ["'none'"],
+      workerSrc:   ["'self'", 'blob:'],                 // pdf.js worker
+    },
+    xFrameOptions:           'DENY',
+    xContentTypeOptions:     'nosniff',
+    referrerPolicy:          'no-referrer',
+    crossOriginResourcePolicy: 'same-origin',
+    strictTransportSecurity: process.env['NODE_ENV'] === 'production'
+      ? 'max-age=31536000; includeSubDomains'
+      : false,
+  }),
+)
 
-app.use('/trpc/auth.login', rateLimitLogin)
-app.use('/auth/login', rateLimitLogin)
+// ── Request body size cap (OWASP A04 — DoS via oversized payloads) ─────────
+// 10 MB accommodates base64 logo uploads; everything else is far smaller.
+app.use('*', bodyLimit({
+  maxSize: 10 * 1024 * 1024,
+  onError: (c) => c.json({ error: 'Request body too large' }, 413),
+}))
 
-async function rateLimitLogin(c: Context, next: Next) {
-  const ip  = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip') ?? 'unknown'
+// ── Rate limiter for auth endpoints ─────────────────────────────────────────
+// In-memory Maps: keyed by IP (all auth routes) and by username (login only,
+// prevents distributed password-spraying a single account).
+const loginAttempts    = new Map<string, { count: number; resetAt: number }>()
+const usernameAttempts = new Map<string, { count: number; resetAt: number }>()
+const LOGIN_MAX_ATTEMPTS    = 10
+const USERNAME_MAX_ATTEMPTS = 5
+const LOGIN_WINDOW_MS       = 15 * 60 * 1000 // 15 minutes
+
+// Bound memory: sweep expired rate-limit records every 10 minutes
+setInterval(() => {
   const now = Date.now()
-  let record = loginAttempts.get(ip)
+  for (const [k, v] of loginAttempts)    if (v.resetAt <= now) loginAttempts.delete(k)
+  for (const [k, v] of usernameAttempts) if (v.resetAt <= now) usernameAttempts.delete(k)
+}, 10 * 60 * 1000).unref()
+
+function bumpWindow(map: Map<string, { count: number; resetAt: number }>, key: string): number {
+  const now = Date.now()
+  let record = map.get(key)
   if (!record || record.resetAt <= now) {
     record = { count: 1, resetAt: now + LOGIN_WINDOW_MS }
-    loginAttempts.set(ip, record)
+    map.set(key, record)
   } else {
     record.count++
   }
-  if (record.count > LOGIN_MAX_ATTEMPTS) {
+  return record.count
+}
+
+app.use('/trpc/auth.login', rateLimitLogin)
+app.use('/auth/login', rateLimitLogin)
+app.use('/auth/refresh', rateLimitLogin)
+
+async function rateLimitLogin(c: Context, next: Next) {
+  const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip') ?? 'unknown'
+  if (bumpWindow(loginAttempts, ip) > LOGIN_MAX_ATTEMPTS) {
     return c.json({ error: 'Too many login attempts. Please try again in 15 minutes.' }, 429)
   }
   return await next()
+}
+
+/** Per-username lockout: call after each failed login; returns true when locked. */
+function usernameLocked(username: string): boolean {
+  const record = usernameAttempts.get(username.toLowerCase())
+  return !!record && record.resetAt > Date.now() && record.count >= USERNAME_MAX_ATTEMPTS
+}
+function recordFailedLogin(username: string): void {
+  bumpWindow(usernameAttempts, username.toLowerCase())
+}
+function clearFailedLogins(username: string): void {
+  usernameAttempts.delete(username.toLowerCase())
 }
 
 // ── Health check ─────────────────────────────────────────────────────────────
@@ -102,7 +170,7 @@ async function getActiveAuthUser(userId: number): Promise<AppContext['user']> {
 
 async function issueWebSession(c: Context, user: NonNullable<AppContext['user']>) {
   const tokenId = randomUUID()
-  refreshTokenIds.set(tokenId, user.id)
+  refreshTokenIds.set(tokenId, { userId: user.id, expiresAt: Date.now() + REFRESH_COOKIE_MAX_AGE * 1000 })
   const [accessToken, refreshToken] = await Promise.all([
     signAccessToken(user),
     signRefreshToken(user.id, tokenId),
@@ -116,6 +184,11 @@ app.post('/auth/login', async (c) => {
   const username = input?.username?.trim() ?? ''
   const password = input?.password ?? ''
   if (!username || !password) return c.json({ error: 'Invalid username or password' }, 401)
+
+  // Account lockout (OWASP A07): 5 failed attempts locks the username for 15 min
+  if (usernameLocked(username)) {
+    return c.json({ error: 'Account temporarily locked due to repeated failed logins. Try again in 15 minutes.' }, 429)
+  }
 
   const [user] = await getDb()
     .select({
@@ -133,7 +206,11 @@ app.post('/auth/login', async (c) => {
 
   const hashToCompare = user?.passwordHash ?? '$2b$12$invalidhashpadding000000000000000000000000000000000000'
   const isValid = await compare(password, hashToCompare)
-  if (!user || !user.isActive || !isValid) return c.json({ error: 'Invalid username or password' }, 401)
+  if (!user || !user.isActive || !isValid) {
+    recordFailedLogin(username)
+    return c.json({ error: 'Invalid username or password' }, 401)
+  }
+  clearFailedLogins(username)
 
   const authUser = {
     id:          user.id,
@@ -149,7 +226,7 @@ app.post('/auth/login', async (c) => {
 app.post('/auth/refresh', async (c) => {
   const token = getCookie(c, REFRESH_COOKIE)
   const payload = token ? await verifyRefreshToken(token) : null
-  if (!payload || refreshTokenIds.get(payload.tokenId) !== payload.userId) {
+  if (!payload || refreshTokenIds.get(payload.tokenId)?.userId !== payload.userId) {
     clearRefreshCookie(c)
     return c.json({ error: 'Invalid refresh token' }, 401)
   }

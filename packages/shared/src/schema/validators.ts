@@ -62,9 +62,14 @@ export const updateSettingsSchema = z.object({
   whatsappPhoneNumberId: z.string().max(100).optional(),
   whatsappAccessToken:   z.string().max(500).optional(),
   // Invoice template customisation
-  invoiceTemplate:     z.enum(['classic', 'modern', 'minimal']).optional(),
+  invoiceTemplate:     z.enum(['classic', 'modern', 'minimal', 'compact', 'elegant', 'custom']).optional(),
   invoiceAccentColor:  z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
   invoiceFont:         z.enum(['helvetica', 'courier', 'times']).optional(),
+  // Custom invoice layout — JSON string of InvoiceLayoutConfig; '' resets to template default
+  invoiceLayout:       z.string().max(2000).refine(
+    (v) => { if (v === '') return true; try { const p = JSON.parse(v); return typeof p === 'object' && p !== null && !Array.isArray(p) } catch { return false } },
+    { message: 'invoiceLayout must be a JSON object or empty string' },
+  ).optional(),
   // Google Drive cloud backup
   googleClientId:      z.string().max(300).optional(),
   // UPI payment QR code
@@ -247,6 +252,7 @@ export const createExpenseSchema = z.object({
   paidAt:      z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   method:      z.enum(['cash', 'card', 'bank_transfer', 'cheque']).default('cash'),
   reference:   z.string().max(100).default(''),
+  branchId:    z.number().int().positive().optional(), // honoured only for all-branch users
 })
 
 // ── Users (admin) ─────────────────────────────────────────────────────────

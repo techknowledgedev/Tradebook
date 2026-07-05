@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { eq, desc } from 'drizzle-orm'
+import { eq, desc, sql } from 'drizzle-orm'
+import { TRPCError } from '@trpc/server'
 import { router, protectedProcedure, adminProcedure } from '../init'
-import { branches } from '../../schema/tables'
+import { branches, users, products, saleInvoices, purchaseInvoices, customers, suppliers } from '../../schema/tables'
 
 const branchInputSchema = z.object({
   name:      z.string().min(1).max(100).trim(),
@@ -49,7 +50,33 @@ export const branchesRouter = router({
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ ctx, input }) => {
       const [row] = await ctx.db.select().from(branches).where(eq(branches.id, input.id)).limit(1)
-      if (row?.isDefault) throw new Error('Cannot delete the default branch')
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Branch not found' })
+      if (row.isDefault) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot delete the default branch' })
+
+      // Refuse to hard-delete a branch that still owns data — orphaned rows would
+      // silently escape branch isolation. Deactivate the branch instead.
+      const count = sql<number>`count(*)`
+      const [u, p, s, po, c, sp] = await Promise.all([
+        ctx.db.select({ count }).from(users).where(eq(users.branchId, input.id)),
+        ctx.db.select({ count }).from(products).where(eq(products.branchId, input.id)),
+        ctx.db.select({ count }).from(saleInvoices).where(eq(saleInvoices.branchId, input.id)),
+        ctx.db.select({ count }).from(purchaseInvoices).where(eq(purchaseInvoices.branchId, input.id)),
+        ctx.db.select({ count }).from(customers).where(eq(customers.branchId, input.id)),
+        ctx.db.select({ count }).from(suppliers).where(eq(suppliers.branchId, input.id)),
+      ])
+      const userCount     = u[0]?.count ?? 0
+      const productCount  = p[0]?.count ?? 0
+      const saleCount     = s[0]?.count ?? 0
+      const purchaseCount = po[0]?.count ?? 0
+      const customerCount = c[0]?.count ?? 0
+      const supplierCount = sp[0]?.count ?? 0
+      const total = userCount + productCount + saleCount + purchaseCount + customerCount + supplierCount
+      if (total > 0) {
+        throw new TRPCError({
+          code:    'BAD_REQUEST',
+          message: `Branch still has data (${userCount} users, ${productCount} products, ${saleCount} sales, ${purchaseCount} purchases, ${customerCount} customers, ${supplierCount} suppliers). Reassign or deactivate the branch instead.`,
+        })
+      }
       await ctx.db.delete(branches).where(eq(branches.id, input.id))
       return { success: true }
     }),

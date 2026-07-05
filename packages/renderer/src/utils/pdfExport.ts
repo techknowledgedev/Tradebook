@@ -102,9 +102,98 @@ export interface BusinessInfo {
   bankIfscCode?:      string
   bankBranch?:        string
   // Template customisation
-  invoiceTemplate?:   'classic' | 'modern' | 'minimal'  // default: classic
+  invoiceTemplate?:   string  // classic|modern|minimal|compact|elegant|custom (default: classic)
   invoiceAccentColor?: string  // hex e.g. '#8B7355'
   invoiceFont?:       'helvetica' | 'courier' | 'times'  // default: helvetica
+  // JSON-serialised InvoiceLayoutConfig — used when invoiceTemplate === 'custom'
+  invoiceLayout?:     string
+}
+
+// ── Invoice layout system ─────────────────────────────────────────────────────
+// A template = a colour palette + a layout preset. The 'custom' template lets the
+// user toggle each component and reorder the post-table sections.
+
+export type InvoiceSection = 'taxBreakup' | 'bank' | 'terms'
+
+export interface InvoiceLayoutConfig {
+  /** Logo placement in the header; QR code takes the opposite corner */
+  logoPosition:       'left' | 'right' | 'none'
+  /** UPI "Scan to Pay" QR on sale invoices */
+  showUpiQr:          boolean
+  /** Override the title strip text ('' = "TAX INVOICE" / "PURCHASE ORDER") */
+  titleText:          string
+  /** Items-table column toggles */
+  showHsnColumn:      boolean
+  showDiscountColumn: boolean
+  showTaxColumn:      boolean
+  /** Summary strip: amount-in-words block on the left side */
+  showAmountInWords:  boolean
+  /** Section visibility */
+  showTaxBreakup:     boolean
+  showBankDetails:    boolean
+  showSignatory:      boolean
+  showTerms:          boolean
+  showFooter:         boolean
+  /** Render order of the post-table sections */
+  sectionOrder:       InvoiceSection[]
+}
+
+export const DEFAULT_INVOICE_LAYOUT: InvoiceLayoutConfig = {
+  logoPosition:       'left',
+  showUpiQr:          true,
+  titleText:          '',
+  showHsnColumn:      true,
+  showDiscountColumn: true,
+  showTaxColumn:      true,
+  showAmountInWords:  true,
+  showTaxBreakup:     true,
+  showBankDetails:    true,
+  showSignatory:      true,
+  showTerms:          true,
+  showFooter:         true,
+  sectionOrder:       ['taxBreakup', 'bank', 'terms'],
+}
+
+/** Layout presets per template. Palettes are resolved separately. */
+export const TEMPLATE_LAYOUTS: Record<string, Partial<InvoiceLayoutConfig>> = {
+  classic: {},
+  modern:  {},
+  minimal: { showTaxBreakup: false, showUpiQr: false },
+  // Compact: dense retail counter bill — no HSN/statutory extras, no bank block
+  compact: { showHsnColumn: false, showTaxBreakup: false, showBankDetails: false, showAmountInWords: false, showTerms: false },
+  // Elegant: logo on the right, statutory sections in classic order
+  elegant: { logoPosition: 'right' },
+  custom:  {},
+}
+
+/** Colour palettes: [accent, tableHead, altRow] per template */
+const TEMPLATE_PALETTES: Record<string, [[number, number, number], [number, number, number], [number, number, number]] | null> = {
+  classic: null,  // null = derive from user accent colour
+  modern:  [[30, 58, 138],  [219, 234, 254], [239, 246, 255]],
+  minimal: [[55, 65, 81],   [249, 250, 251], [255, 255, 255]],
+  compact: [[51, 65, 85],   [241, 245, 249], [255, 255, 255]],
+  elegant: [[88, 28, 135],  [243, 232, 255], [250, 245, 255]],
+  custom:  null,
+}
+
+/** Merge template preset + user JSON overrides into a full layout config. */
+export function resolveInvoiceLayout(template: string | undefined, layoutJson: string | undefined): InvoiceLayoutConfig {
+  const tpl    = template && TEMPLATE_LAYOUTS[template] ? template : 'classic'
+  const preset = TEMPLATE_LAYOUTS[tpl] ?? {}
+  let overrides: Partial<InvoiceLayoutConfig> = {}
+  if (tpl === 'custom' && layoutJson) {
+    try {
+      const parsed = JSON.parse(layoutJson) as Partial<InvoiceLayoutConfig>
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) overrides = parsed
+    } catch { /* invalid JSON — fall back to defaults */ }
+  }
+  const merged = { ...DEFAULT_INVOICE_LAYOUT, ...preset, ...overrides }
+  // Sanitise sectionOrder: keep known sections, append any missing ones
+  const valid: InvoiceSection[] = ['taxBreakup', 'bank', 'terms']
+  const order = (Array.isArray(merged.sectionOrder) ? merged.sectionOrder : []).filter((s): s is InvoiceSection => valid.includes(s as InvoiceSection))
+  for (const s of valid) if (!order.includes(s)) order.push(s)
+  merged.sectionOrder = order
+  return merged
 }
 
 /**
@@ -131,18 +220,20 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   const margin = isA5 ? 10 : 14
   const sym    = business.currencySymbol ?? '₹'
 
-  // ── Template palette (based on template + accentColor setting) ──────────────
+  // ── Template palette + layout config ────────────────────────────────────────
   const tpl         = business.invoiceTemplate ?? 'classic'
+  const L           = resolveInvoiceLayout(tpl, business.invoiceLayout)
   const accentHex   = business.invoiceAccentColor ?? '#8B7355'
   const hexToRgb    = (h: string): [number, number, number] => {
     const v = h.replace('#', '')
     return [parseInt(v.slice(0,2),16), parseInt(v.slice(2,4),16), parseInt(v.slice(4,6),16)]
   }
   const accent      = hexToRgb(accentHex)
-  // Modern: blue tones; Minimal: gray tones; Classic: warm tones
-  const BROWN: [number, number, number] = tpl === 'modern' ? [30, 58, 138] : tpl === 'minimal' ? [55, 65, 81] : accent
-  const BEIGE: [number, number, number] = tpl === 'modern' ? [219, 234, 254] : tpl === 'minimal' ? [249, 250, 251] : [232, 213, 183]
-  const CREAM: [number, number, number] = tpl === 'modern' ? [239, 246, 255] : tpl === 'minimal' ? [255, 255, 255] : [245, 240, 232]
+  const palette     = TEMPLATE_PALETTES[tpl] ?? null
+  // classic/custom derive from the user accent colour; others use fixed palettes
+  const BROWN: [number, number, number] = palette ? palette[0] : accent
+  const BEIGE: [number, number, number] = palette ? palette[1] : [232, 213, 183]
+  const CREAM: [number, number, number] = palette ? palette[2] : [245, 240, 232]
   const BLACK: [number, number, number] = [0, 0, 0]
   const DARK:  [number, number, number] = [34, 34, 34]
   const MUTED: [number, number, number] = [85, 85, 85]
@@ -170,17 +261,20 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   const headerPadT  = isA5 ? 2 : 3
   const isPurchase  = invoice.type === 'purchase'
 
-  if (business.logo) {
-    try { doc.addImage(business.logo, 'auto' as 'PNG', margin, y + headerPadT, logoSz, logoSz) }
+  // Logo placement per layout config; the QR takes the opposite corner
+  const showLogo = L.logoPosition !== 'none' && !!business.logo
+  const logoX    = L.logoPosition === 'right' ? W - margin - logoSz : margin
+  if (showLogo) {
+    try { doc.addImage(business.logo!, 'auto' as 'PNG', logoX, y + headerPadT, logoSz, logoSz) }
     catch { /* unsupported format — skip */ }
   }
 
   // UPI QR — only on sale invoices (a buyer pays us, not our supplier)
   let qrColBottom = y
-  if (!isPurchase && business.upiId) {
+  if (!isPurchase && business.upiId && L.showUpiQr) {
     const qrImg = makeUpiQrDataUrl(business.upiId, business.name || '', invoice.total, `Invoice ${invoice.invoiceNo}`)
     if (qrImg) {
-      const qrX = W - margin - logoSz
+      const qrX = (showLogo && L.logoPosition === 'right') ? margin : W - margin - logoSz
       doc.addImage(qrImg, 'PNG', qrX, y + headerPadT, logoSz, logoSz)
       doc.setFontSize(isA5 ? 5.5 : 6.5)
       doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
@@ -210,24 +304,26 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
 
   // Track the bottom-most Y of the logo column (logo + GSTIN/Udyam text beneath it)
   let logoColBottom = y   // will stay at y if no logo
-  if (!business.logo) {
+  if (!showLogo) {
     // No logo — GSTIN/Udyam go in the centred text block
     if (business.taxId)       { hdrY += smallFs * 0.44; doc.text(`GSTIN: ${business.taxId}`, W / 2, hdrY, { align: 'center' }) }
     if (business.udyamNumber) { hdrY += smallFs * 0.44; doc.text(`Udyam: ${business.udyamNumber}`, W / 2, hdrY, { align: 'center' }) }
   } else {
-    // Print GSTIN/Udyam in small text under the logo image (left column), left-aligned at margin
+    // Print GSTIN/Udyam in small text under the logo image, aligned to the logo's side
     const subFs = smallFs * 0.82
     const lineH = subFs * 0.5   // ~4mm per line — generous spacing so text is clearly visible
     let logoSubY = y + headerPadT + logoSz + lineH
+    const subX     = L.logoPosition === 'right' ? W - margin : margin
+    const subAlign = L.logoPosition === 'right' ? 'right' as const : 'left' as const
     doc.setFontSize(subFs)
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(...MUTED)
     if (business.taxId) {
-      doc.text(`GSTIN: ${business.taxId}`, margin, logoSubY)
+      doc.text(`GSTIN: ${business.taxId}`, subX, logoSubY, { align: subAlign })
       logoSubY += lineH
     }
     if (business.udyamNumber) {
-      doc.text(`Udyam: ${business.udyamNumber}`, margin, logoSubY)
+      doc.text(`Udyam: ${business.udyamNumber}`, subX, logoSubY, { align: subAlign })
       logoSubY += lineH
     }
     doc.setFontSize(smallFs)
@@ -260,7 +356,7 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   doc.setFontSize(titleFs)
   doc.setFont('helvetica', 'bold')
   doc.setTextColor(...BLACK)
-  doc.text(isPurchase ? 'PURCHASE ORDER' : 'TAX INVOICE', W / 2, y + titleH * 0.67, { align: 'center' })
+  doc.text(L.titleText || (isPurchase ? 'PURCHASE ORDER' : 'TAX INVOICE'), W / 2, y + titleH * 0.67, { align: 'center' })
   y += titleH
 
   // ─── Invoice Meta / Bill To 2-col grid ────────────────────────────────────
@@ -329,46 +425,48 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   y += metaGridH
 
   // ─── Items Table ───────────────────────────────────────────────────────────
-  // Columns: # | Description | HSN | Qty | Rate/Unit | Amount | Disc% | Tax% | Subtotal
+  // Base columns: # | Description | HSN | Qty | Rate/Unit | Amount | Disc% | Tax% | Subtotal
+  // HSN / Disc% / Tax% columns are toggled by the layout config; hidden-column
+  // width flows into the Description column automatically (it has no fixed width).
   // Amount = rate × qty (no tax); Subtotal = Amount − discount (taxable value).
-  const cw = isA5
+  const cwMap = isA5
     ? { sno: 5, hsn: 12, qty: 11, rate: 15, amt: 16, disc: 9,  taxp: 9,  sub: 16 }
     : { sno: 7, hsn: 16, qty: 15, rate: 21, amt: 22, disc: 12, taxp: 12, sub: 22 }
 
-  // Alignment per column — applied identically to header and body cells so
-  // the data always sits directly under its heading.
-  const colAligns: ('left' | 'center' | 'right')[] =
-    ['center', 'left', 'center', 'center', 'right', 'right', 'right', 'right', 'right']
+  interface ItemCol {
+    header: string
+    width?: number
+    align:  'left' | 'center' | 'right'
+    cell:   (item: InvoiceLineItem, i: number) => string
+  }
+  const buildNameCell = (item: InvoiceLineItem): string => {
+    const serials = item.serialNumbers
+      ? item.serialNumbers.split(',').map((s) => s.trim()).filter(Boolean).join('\n')
+      : ''
+    return serials ? `${item.productName}\n${serials}` : item.productName
+  }
+  const itemCols: ItemCol[] = [
+    { header: '#',                   width: cwMap.sno,  align: 'center', cell: (_it, i) => String(i + 1) },
+    { header: 'Product Description',                    align: 'left',   cell: (it) => buildNameCell(it) },
+    ...(L.showHsnColumn ? [{ header: 'HSN', width: cwMap.hsn, align: 'center', cell: (it) => it.hsnCode ?? '' } as ItemCol] : []),
+    { header: 'Qty',                 width: cwMap.qty,  align: 'center', cell: (it) =>
+      (it.quantity % 1 === 0 ? String(it.quantity) : it.quantity.toFixed(2)) + (it.unit ? ' ' + it.unit : '') },
+    { header: 'Rate/Unit',           width: cwMap.rate, align: 'right',  cell: (it) => fmt(it.unitPrice, sym) },
+    { header: 'Amount',              width: cwMap.amt,  align: 'right',  cell: (it) => fmt(lineGross(it), sym) },
+    ...(L.showDiscountColumn ? [{ header: 'Disc%', width: cwMap.disc, align: 'right', cell: (it) =>
+      it.discountPercent && it.discountPercent > 0 ? `${it.discountPercent}%`
+        : (it.discountAmount > 0 ? fmt(it.discountAmount, sym) : '—') } as ItemCol] : []),
+    ...(L.showTaxColumn ? [{ header: 'Tax%', width: cwMap.taxp, align: 'right', cell: (it) =>
+      it.taxRate && it.taxRate > 0 ? `${it.taxRate}%` : '—' } as ItemCol] : []),
+    { header: 'Subtotal',            width: cwMap.sub,  align: 'right',  cell: (it) => fmt(lineTaxable(it), sym) },
+  ]
+  const columnStyles: Record<number, { cellWidth: number }> = {}
+  itemCols.forEach((col, idx) => { if (col.width) columnStyles[idx] = { cellWidth: col.width } })
 
   autoTable(doc, {
     startY: y,
-    head: [['#', 'Product Description', 'HSN', 'Qty', 'Rate/Unit', 'Amount', 'Disc%', 'Tax%', 'Subtotal']],
-    body: invoice.items.map((item, i) => {
-      const grossAmt   = lineGross(item)     // rate × qty, no tax
-      const taxableVal = lineTaxable(item)   // after discount, before tax
-      const qtyStr     = (item.quantity % 1 === 0 ? String(item.quantity) : item.quantity.toFixed(2))
-                         + (item.unit ? ' ' + item.unit : '')
-      // One serial number per line under the product name
-      const serials    = item.serialNumbers
-        ? item.serialNumbers.split(',').map((s) => s.trim()).filter(Boolean).join('\n')
-        : ''
-      const nameCell   = serials ? `${item.productName}\n${serials}` : item.productName
-      const discCell   = item.discountPercent && item.discountPercent > 0
-        ? `${item.discountPercent}%`
-        : (item.discountAmount > 0 ? fmt(item.discountAmount, sym) : '—')
-      const taxPctCell = item.taxRate && item.taxRate > 0 ? `${item.taxRate}%` : '—'
-      return [
-        String(i + 1),
-        nameCell,
-        item.hsnCode ?? '',
-        qtyStr,
-        fmt(item.unitPrice, sym),
-        fmt(grossAmt, sym),
-        discCell,
-        taxPctCell,
-        fmt(taxableVal, sym),
-      ]
-    }),
+    head: [itemCols.map((c) => c.header)],
+    body: invoice.items.map((item, i) => itemCols.map((c) => c.cell(item, i))),
     headStyles: {
       fillColor:  BEIGE,
       textColor:  BLACK,
@@ -378,18 +476,9 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
     },
     bodyStyles:         { fontSize: bodyFs, textColor: DARK },
     alternateRowStyles: { fillColor: CREAM },
-    columnStyles: {
-      0: { cellWidth: cw.sno  },
-      2: { cellWidth: cw.hsn  },
-      3: { cellWidth: cw.qty  },
-      4: { cellWidth: cw.rate },
-      5: { cellWidth: cw.amt  },
-      6: { cellWidth: cw.disc },
-      7: { cellWidth: cw.taxp },
-      8: { cellWidth: cw.sub  },
-    },
+    columnStyles,
     didParseCell: (data) => {
-      data.cell.styles.halign = colAligns[data.column.index] ?? 'left'
+      data.cell.styles.halign = itemCols[data.column.index]?.align ?? 'left'
     },
     tableLineColor: BROWN,
     tableLineWidth: 0.3,
@@ -447,12 +536,14 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
   doc.line(midX, y, midX, y + sumH)
 
   // Left — amount in words + paid/balance
-  let wY = y + (isA5 ? 4 : 5)
-  doc.setFontSize(isA5 ? 6.5 : 7.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
-  doc.text('Total Invoice Amount in Words:', margin + 2, wY)
-  wY += isA5 ? 3.5 : 4
-  doc.setFont('helvetica', 'bold'); doc.setTextColor(...DARK)
-  doc.text(doc.splitTextToSize(amountInWords(invoice.total), midX - margin - 4), margin + 2, wY)
+  if (L.showAmountInWords) {
+    let wY = y + (isA5 ? 4 : 5)
+    doc.setFontSize(isA5 ? 6.5 : 7.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+    doc.text('Total Invoice Amount in Words:', margin + 2, wY)
+    wY += isA5 ? 3.5 : 4
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(...DARK)
+    doc.text(doc.splitTextToSize(amountInWords(invoice.total), midX - margin - 4), margin + 2, wY)
+  }
 
   if (invoice.amountPaid > 0) {
     const pY = y + sumH - (isA5 ? 7 : 9)
@@ -482,7 +573,8 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
 
   // ─── HSN / rate-wise Tax Breakup (Tally style) — whenever tax applies ──────
   // Doubles as the statutory HSN summary: one row per (HSN code, GST rate).
-  if (invoice.taxAmount > 0) {
+  const drawTaxBreakup = (): void => {
+    if (!L.showTaxBreakup || invoice.taxAmount <= 0) return
     const breakup = taxBreakup(invoice.items, interState)
     if (breakup.length > 0) {
       const totTaxable = breakup.reduce((s, r) => s + r.taxable, 0)
@@ -518,7 +610,9 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
 
   // ─── Bank Details + Signatory ──────────────────────────────────────────────
   // For purchase orders: show supplier bank details. For sales: show business bank details.
-  const bankRows: [string, string][] = isPurchase
+  const drawBankAndSignatory = (): void => {
+    if (!L.showBankDetails && !L.showSignatory) return
+    const bankRows: [string, string][] = isPurchase
     ? [
         ...(invoice.partyBankAccount ? [['Supplier A/C No.:', invoice.partyBankAccount] as [string, string]] : []),
         ...(invoice.partyBankName    ? [['Bank Name:',        invoice.partyBankName]    as [string, string]] : []),
@@ -532,51 +626,59 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
         ...(business.bankIfscCode      ? [['IFSC Code:',    business.bankIfscCode]       as [string, string]] : []),
       ]
 
-  const bRowH  = isA5 ? 4 : 5
-  const bankH  = Math.max((bankRows.length + 1.5) * bRowH + (isA5 ? 5 : 7), isA5 ? 20 : 26)
+    const bRowH  = isA5 ? 4 : 5
+    const bankH  = Math.max((bankRows.length + 1.5) * bRowH + (isA5 ? 5 : 7), isA5 ? 20 : 26)
 
-  ensureSpace(bankH)
-  doc.setDrawColor(...BROWN)
-  doc.rect(margin, y, cW, bankH, 'S')
-  doc.line(midX, y, midX, y + bankH)
+    ensureSpace(bankH)
+    doc.setDrawColor(...BROWN)
+    doc.rect(margin, y, cW, bankH, 'S')
+    const both = L.showBankDetails && L.showSignatory
+    if (both) doc.line(midX, y, midX, y + bankH)
+    const sigX = both ? midX : margin   // signatory takes the whole box when solo
 
-  // Bank col
-  doc.setFontSize(isA5 ? 7 : 8.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-  doc.text(isPurchase ? 'Supplier Bank Details' : 'Bank Details', margin + 2, y + (isA5 ? 4 : 5))
-  let bY = y + (isA5 ? 8 : 10)
-  const bankLabelW = isA5 ? 18 : 24
-  doc.setFontSize(isA5 ? 6.5 : 8)
-  for (const [label, value] of bankRows) {
-    doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-    doc.text(label, margin + 2, bY)
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
-    doc.text(value, margin + 2 + bankLabelW, bY)
-    bY += bRowH
+    if (L.showBankDetails) {
+      doc.setFontSize(isA5 ? 7 : 8.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+      doc.text(isPurchase ? 'Supplier Bank Details' : 'Bank Details', margin + 2, y + (isA5 ? 4 : 5))
+      let bY = y + (isA5 ? 8 : 10)
+      const bankLabelW = isA5 ? 18 : 24
+      doc.setFontSize(isA5 ? 6.5 : 8)
+      for (const [label, value] of bankRows) {
+        doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+        doc.text(label, margin + 2, bY)
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
+        doc.text(value, margin + 2 + bankLabelW, bY)
+        bY += bRowH
+      }
+      if (bankRows.length === 0) {
+        doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+        doc.text('—', margin + 2, bY)
+      }
+    }
+
+    if (L.showSignatory) {
+      doc.setFontSize(isA5 ? 7 : 8.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
+      doc.text(`For ${business.name || 'Company'}`, sigX + 2, y + (isA5 ? 4 : 5))
+      doc.setFontSize(isA5 ? 6.5 : 8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+      doc.text('Certified that the particulars given above', sigX + 2, y + (isA5 ? 9 : 11))
+      doc.text('are true and correct', sigX + 2, y + (isA5 ? 13 : 16))
+
+      // Signature line
+      const sigY = y + bankH - (isA5 ? 5 : 7)
+      doc.setDrawColor(...BROWN); doc.setLineWidth(0.3)
+      doc.line(sigX + 2, sigY, W - margin - 2, sigY)
+      doc.setFontSize(isA5 ? 6.5 : 8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
+      doc.text('Authorised Signatory', sigX + 2, sigY + (isA5 ? 3 : 4))
+    }
+
+    y += bankH
   }
-  if (bankRows.length === 0) {
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
-    doc.text('—', margin + 2, bY)
-  }
-
-  // Signatory col
-  doc.setFontSize(isA5 ? 7 : 8.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MUTED)
-  doc.text(`For ${business.name || 'Company'}`, midX + 2, y + (isA5 ? 4 : 5))
-  doc.setFontSize(isA5 ? 6.5 : 8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
-  doc.text('Certified that the particulars given above', midX + 2, y + (isA5 ? 9 : 11))
-  doc.text('are true and correct', midX + 2, y + (isA5 ? 13 : 16))
-
-  // Signature line
-  const sigY = y + bankH - (isA5 ? 5 : 7)
-  doc.setDrawColor(...BROWN); doc.setLineWidth(0.3)
-  doc.line(midX + 2, sigY, W - margin - 2, sigY)
-  doc.setFontSize(isA5 ? 6.5 : 8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...MUTED)
-  doc.text('Authorised Signatory', midX + 2, sigY + (isA5 ? 3 : 4))
-
-  y += bankH
 
   // ─── Terms & Conditions (box grows with the text — no bleed) ──────────────
-  const termsText = [business.invoiceTerms, invoice.notes].filter(Boolean).join('  ·  ')
-  if (termsText) {
+  const drawTerms = (): void => {
+    if (!L.showTerms) return
+    const termsText = [business.invoiceTerms, invoice.notes].filter(Boolean).join('  ·  ')
+    if (!termsText) return
+    {
     const termsFs     = isA5 ? 6.5 : 7.5
     doc.setFontSize(termsFs)
     doc.setFont('helvetica', 'bold')
@@ -597,13 +699,24 @@ export function generateInvoicePdf(invoice: InvoicePdfData, business: BusinessIn
     doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK)
     doc.text(termsLines, margin + 5 + termsLabelW, firstLineY)
     y += termsH
+    }
   }
 
+  // ─── Render post-table sections in the configured order ───────────────────
+  const sectionDraw: Record<InvoiceSection, () => void> = {
+    taxBreakup: drawTaxBreakup,
+    bank:       drawBankAndSignatory,
+    terms:      drawTerms,
+  }
+  for (const section of L.sectionOrder) sectionDraw[section]()
+
   // ─── Invoice Footer line ───────────────────────────────────────────────────
-  const footerLine = business.invoiceFooter ?? 'Thank you for your business!'
-  doc.setFontSize(isA5 ? 7 : 8)
-  doc.setFont('helvetica', 'italic'); doc.setTextColor(...MUTED)
-  doc.text(footerLine, W / 2, y + (isA5 ? 4 : 5), { align: 'center' })
+  if (L.showFooter) {
+    const footerLine = business.invoiceFooter ?? 'Thank you for your business!'
+    doc.setFontSize(isA5 ? 7 : 8)
+    doc.setFont('helvetica', 'italic'); doc.setTextColor(...MUTED)
+    doc.text(footerLine, W / 2, y + (isA5 ? 4 : 5), { align: 'center' })
+  }
 
   return finishPdf(doc, `${invoice.invoiceNo}.pdf`, output)
 }
