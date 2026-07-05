@@ -11,6 +11,17 @@ export interface AuthUser {
   branchId:    number | null
 }
 
+/**
+ * Platform-provided symmetric cipher for encrypting API secrets at rest.
+ * Desktop: Electron safeStorage (OS keychain / DPAPI).
+ * Web:     AES-256-GCM keyed from the ENCRYPTION_KEY env var.
+ * Absent → secrets are stored in plaintext (legacy behaviour).
+ */
+export interface SecretCipher {
+  encrypt(plain: string): string
+  decrypt(cipher: string): string
+}
+
 export interface AppContext {
   /** Drizzle database instance (LibSQL for both desktop + server Phase 0) */
   db:   AppDB
@@ -38,4 +49,9 @@ export interface AppContext {
    * Optional to keep AppContext compatible with the web server package.
    */
   licenseFeatures?: string[]
+  /** Cipher for API secrets at rest (settings.smsApiKey etc.). */
+  secretCipher?: SecretCipher
+  /** Request origin (web only) — recorded in audit logs. */
+  requestIp?: string
+  userAgent?: string
 }

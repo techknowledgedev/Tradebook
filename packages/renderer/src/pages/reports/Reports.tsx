@@ -16,7 +16,7 @@ import { downloadCsv } from '@/utils/csvExport'
 import { generateReportPdf } from '@/utils/pdfExport'
 import { PageHeader, TabBar } from '@/components/ui/Design'
 
-type Tab = 'overview' | 'pl' | 'sales' | 'purchases' | 'aging' | 'inventory' | 'tax' | 'expenses' | 'cash' | 'balance' | 'gst-filing'
+type Tab = 'overview' | 'pl' | 'sales' | 'purchases' | 'aging' | 'inventory' | 'tax' | 'expenses' | 'cash' | 'balance' | 'gst-filing' | 'gst-returns'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview',    label: 'Analytics'      },
@@ -27,6 +27,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'inventory',   label: 'Inventory'      },
   { id: 'tax',         label: 'Tax'            },
   { id: 'gst-filing',  label: 'GST Filing'     },
+  { id: 'gst-returns', label: 'GST Returns'    },
   { id: 'expenses',    label: 'Expenses'       },
   { id: 'cash',        label: 'Daily Cash'     },
   { id: 'balance',     label: 'Balance Sheet'  },
@@ -1521,6 +1522,322 @@ function GstFilingTab() {
   )
 }
 
+// ── GST Returns Tab (GSTR-1 / GSTR-3B) ──────────────────────────────────────
+
+/** Paisa → rupees rounded to 2 decimals (for JSON/CSV exports). */
+const toRupees = (paisa: number) => Number((paisa / 100).toFixed(2))
+
+function downloadJsonFile(payload: unknown, filename: string) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url  = URL.createObjectURL(blob)
+  const a    = document.createElement('a')
+  a.href = url; a.download = filename.endsWith('.json') ? filename : `${filename}.json`
+  document.body.appendChild(a); a.click(); document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(url), 200)
+}
+
+function GstReturnsTab() {
+  const { payload: licensePay } = useLicense()
+  const addToast = useUIStore((s) => s.addToast)
+  const [dateFrom, setDateFrom] = useState(firstDayOfMonth())
+  const [dateTo,   setDateTo]   = useState(todayISO())
+
+  const { data: gstr1,  isLoading: loading1,  error: error1  } = trpc.reports.gstr1.useQuery({ from: dateFrom, to: dateTo })
+  const { data: gstr3b, isLoading: loading3b, error: error3b } = trpc.reports.gstr3b.useQuery({ from: dateFrom, to: dateTo })
+
+  const canExport = hasFeature(licensePay, 'data-export')
+  const premiumToast = () => addToast({ type: 'error', title: 'Premium Feature', message: 'Data export requires a premium license.' })
+
+  const exportGstr1Csv = () => {
+    if (!gstr1) return
+    const rows = [
+      ...gstr1.b2b.flatMap((inv) => {
+        const supplyType = inv.rateWise.some((r) => r.igst > 0) ? 'Inter-State' : 'Intra-State'
+        return inv.rateWise.map((r) => ({
+          'Section':        'B2B',
+          'GSTIN':          inv.gstin,
+          'Customer Name':  inv.customerName,
+          'Invoice No':     inv.invoiceNo,
+          'Invoice Date':   inv.invoiceDate,
+          'Place of Supply': inv.placeOfSupply,
+          'Supply Type':    supplyType,
+          'Tax Rate (%)':   r.taxRate,
+          'Taxable Value':  toRupees(r.taxableValue).toFixed(2),
+          'IGST':           toRupees(r.igst).toFixed(2),
+          'CGST':           toRupees(r.cgst).toFixed(2),
+          'SGST':           toRupees(r.sgst).toFixed(2),
+          'Invoice Value':  toRupees(inv.invoiceValue).toFixed(2),
+        }))
+      }),
+      ...gstr1.b2cs.map((r) => ({
+        'Section':        'B2CS',
+        'GSTIN':          '',
+        'Customer Name':  '',
+        'Invoice No':     '',
+        'Invoice Date':   '',
+        'Place of Supply': '',
+        'Supply Type':    r.interState ? 'Inter-State' : 'Intra-State',
+        'Tax Rate (%)':   r.taxRate,
+        'Taxable Value':  toRupees(r.taxableValue).toFixed(2),
+        'IGST':           toRupees(r.igst).toFixed(2),
+        'CGST':           toRupees(r.cgst).toFixed(2),
+        'SGST':           toRupees(r.sgst).toFixed(2),
+        'Invoice Value':  '',
+      })),
+    ]
+    if (rows.length === 0) { addToast({ type: 'error', title: 'Nothing to export', message: 'No invoices in this period.' }); return }
+    downloadCsv(rows, `GSTR1_${dateFrom}_${dateTo}`)
+  }
+
+  const exportGstr1Json = () => {
+    if (!gstr1) return
+    downloadJsonFile({
+      period: gstr1.period,
+      b2b: gstr1.b2b.map((inv) => ({
+        gstin:         inv.gstin,
+        customerName:  inv.customerName,
+        invoiceNo:     inv.invoiceNo,
+        invoiceDate:   inv.invoiceDate,
+        placeOfSupply: inv.placeOfSupply,
+        invoiceValue:  toRupees(inv.invoiceValue),
+        rateWise: inv.rateWise.map((r) => ({
+          taxRate:      r.taxRate,
+          taxableValue: toRupees(r.taxableValue),
+          igst:         toRupees(r.igst),
+          cgst:         toRupees(r.cgst),
+          sgst:         toRupees(r.sgst),
+        })),
+      })),
+      b2cs: gstr1.b2cs.map((r) => ({
+        taxRate:      r.taxRate,
+        interState:   r.interState,
+        taxableValue: toRupees(r.taxableValue),
+        igst:         toRupees(r.igst),
+        cgst:         toRupees(r.cgst),
+        sgst:         toRupees(r.sgst),
+      })),
+      summary: {
+        totalInvoices: gstr1.summary.totalInvoices,
+        totalTaxable:  toRupees(gstr1.summary.totalTaxable),
+        totalTax:      toRupees(gstr1.summary.totalTax),
+        totalValue:    toRupees(gstr1.summary.totalValue),
+      },
+    }, `GSTR1_${dateFrom}_${dateTo}`)
+  }
+
+  const exportGstr3bJson = () => {
+    if (!gstr3b) return
+    const heads = (h: { taxableValue: number; igst: number; cgst: number; sgst: number }) => ({
+      taxableValue: toRupees(h.taxableValue), igst: toRupees(h.igst), cgst: toRupees(h.cgst), sgst: toRupees(h.sgst),
+    })
+    downloadJsonFile({
+      period:     gstr3b.period,
+      outward:    heads(gstr3b.outward),
+      inwardITC:  heads(gstr3b.inwardITC),
+      netPayable: { igst: toRupees(gstr3b.netPayable.igst), cgst: toRupees(gstr3b.netPayable.cgst), sgst: toRupees(gstr3b.netPayable.sgst) },
+    }, `GSTR3B_${dateFrom}_${dateTo}`)
+  }
+
+  const exportBtn = (label: string, onClick: () => void, disabled: boolean, primary = false) => (
+    <button
+      onClick={canExport ? onClick : premiumToast}
+      disabled={disabled}
+      className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg disabled:opacity-40 transition-colors ${primary ? 'text-white bg-indigo-600 hover:bg-indigo-500' : 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700'} ${!canExport ? 'opacity-50 cursor-not-allowed' : ''}`}
+      title={!canExport ? 'Premium: data export' : undefined}
+    >
+      {canExport ? (primary ? <FileDown size={14} /> : <Download size={14} />) : <Lock size={14} />} {label}
+    </button>
+  )
+
+  const b2csTotals = (gstr1?.b2cs ?? []).reduce(
+    (acc, r) => ({ taxableValue: acc.taxableValue + r.taxableValue, igst: acc.igst + r.igst, cgst: acc.cgst + r.cgst, sgst: acc.sgst + r.sgst }),
+    { taxableValue: 0, igst: 0, cgst: 0, sgst: 0 },
+  )
+
+  return (
+    <div className="space-y-5">
+      <h3 className="text-sm font-semibold text-slate-300">GST Returns (GSTR-1 / GSTR-3B)</h3>
+
+      {/* Date range + export controls */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">From</label>
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="input" />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">To</label>
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="input" />
+        </div>
+        <div className="flex gap-2 ml-auto">
+          {exportBtn('Export GSTR-1 CSV',  exportGstr1Csv,  !gstr1)}
+          {exportBtn('Export GSTR-1 JSON', exportGstr1Json, !gstr1, true)}
+          {exportBtn('Export GSTR-3B JSON', exportGstr3bJson, !gstr3b, true)}
+        </div>
+      </div>
+
+      {(loading1 || loading3b) && <div className="flex justify-center py-16"><Spinner /></div>}
+      {error1  && <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg px-4 py-3 text-sm text-amber-300">{error1.message}</div>}
+      {error3b && <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg px-4 py-3 text-sm text-amber-300">{error3b.message}</div>}
+
+      {gstr1 && !loading1 && (
+        <div className="space-y-6">
+          {/* GSTR-1 summary */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <KpiCard label="Total Invoices" value={String(gstr1.summary.totalInvoices)} />
+            <KpiCard label="Taxable Value"  value={formatCurrency(gstr1.summary.totalTaxable, '₹')} />
+            <KpiCard label="Total Tax"      value={formatCurrency(gstr1.summary.totalTax, '₹')} />
+            <KpiCard label="Invoice Value"  value={formatCurrency(gstr1.summary.totalValue, '₹')} />
+          </div>
+
+          {/* B2B (rate-wise) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-300">GSTR-1 B2B ({gstr1.b2b.length} invoices)</h3>
+              <p className="text-xs text-slate-500">Registered customers, rate-wise</p>
+            </div>
+            {gstr1.b2b.length === 0 ? (
+              <div className="text-center py-8 text-sm text-slate-500">No B2B invoices in this period</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-slate-800">
+                    <tr>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Invoice No</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Date</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Customer</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">GSTIN</th>
+                      <th className="text-center px-4 py-2 text-slate-400 font-medium">POS</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Rate</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">IGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">CGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">SGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Invoice Value</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {gstr1.b2b.flatMap((inv) =>
+                      inv.rateWise.map((r, ri) => (
+                        <tr key={`${inv.invoiceNo}-${r.taxRate}`} className="hover:bg-slate-800/50">
+                          <td className="px-4 py-2 text-white font-medium">{ri === 0 ? inv.invoiceNo : ''}</td>
+                          <td className="px-4 py-2 text-slate-300">{ri === 0 ? fmtDate(inv.invoiceDate) : ''}</td>
+                          <td className="px-4 py-2 text-slate-300">{ri === 0 ? inv.customerName : ''}</td>
+                          <td className="px-4 py-2 text-slate-400 font-mono text-xs">{ri === 0 ? inv.gstin : ''}</td>
+                          <td className="px-4 py-2 text-center text-slate-400 font-mono text-xs">{ri === 0 ? inv.placeOfSupply : ''}</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-slate-300">{r.taxRate}%</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, '₹')}</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.igst, '₹')}</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.cgst, '₹')}</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.sgst, '₹')}</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-white">{ri === 0 ? formatCurrency(inv.invoiceValue, '₹') : ''}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* B2CS (consolidated) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-300">GSTR-1 B2CS (consolidated)</h3>
+              <p className="text-xs text-slate-500">Unregistered customers, grouped by rate &amp; supply type</p>
+            </div>
+            {gstr1.b2cs.length === 0 ? (
+              <div className="text-center py-8 text-sm text-slate-500">No B2C sales in this period</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-slate-800">
+                    <tr>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Rate</th>
+                      <th className="text-left px-4 py-2 text-slate-400 font-medium">Supply Type</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">IGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">CGST</th>
+                      <th className="text-right px-4 py-2 text-slate-400 font-medium">SGST</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {gstr1.b2cs.map((r) => (
+                      <tr key={`${r.taxRate}-${r.interState}`} className="hover:bg-slate-800/50">
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{r.taxRate}%</td>
+                        <td className="px-4 py-2 text-slate-300">{r.interState ? 'Inter-State' : 'Intra-State'}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-slate-300">{formatCurrency(r.taxableValue, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.igst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.cgst, '₹')}</td>
+                        <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(r.sgst, '₹')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-900 border-t border-slate-800">
+                    <tr>
+                      <td colSpan={2} className="px-4 py-2 text-slate-400">Total</td>
+                      <td className="px-4 py-2 text-right font-bold tabular-nums text-white">{formatCurrency(b2csTotals.taxableValue, '₹')}</td>
+                      <td className="px-4 py-2 text-right font-bold tabular-nums text-amber-400">{formatCurrency(b2csTotals.igst, '₹')}</td>
+                      <td className="px-4 py-2 text-right font-bold tabular-nums text-amber-400">{formatCurrency(b2csTotals.cgst, '₹')}</td>
+                      <td className="px-4 py-2 text-right font-bold tabular-nums text-amber-400">{formatCurrency(b2csTotals.sgst, '₹')}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* GSTR-3B summary card */}
+      {gstr3b && !loading3b && (
+        <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-5 py-3 border-b border-slate-800">
+            <h3 className="text-sm font-semibold text-slate-300">GSTR-3B Summary</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-800">
+                <tr>
+                  <th className="text-left px-4 py-2 text-slate-400 font-medium">Table</th>
+                  <th className="text-right px-4 py-2 text-slate-400 font-medium">Taxable Value</th>
+                  <th className="text-right px-4 py-2 text-slate-400 font-medium">IGST</th>
+                  <th className="text-right px-4 py-2 text-slate-400 font-medium">CGST</th>
+                  <th className="text-right px-4 py-2 text-slate-400 font-medium">SGST</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                <tr className="hover:bg-slate-800/50">
+                  <td className="px-4 py-2 text-slate-300">3.1(a) Outward taxable supplies</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(gstr3b.outward.taxableValue, '₹')}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(gstr3b.outward.igst, '₹')}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(gstr3b.outward.cgst, '₹')}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-amber-400">{formatCurrency(gstr3b.outward.sgst, '₹')}</td>
+                </tr>
+                <tr className="hover:bg-slate-800/50">
+                  <td className="px-4 py-2 text-slate-300">4(A)(5) Eligible ITC — all other</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-white">{formatCurrency(gstr3b.inwardITC.taxableValue, '₹')}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-emerald-400">{formatCurrency(gstr3b.inwardITC.igst, '₹')}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-emerald-400">{formatCurrency(gstr3b.inwardITC.cgst, '₹')}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-emerald-400">{formatCurrency(gstr3b.inwardITC.sgst, '₹')}</td>
+                </tr>
+              </tbody>
+              <tfoot className="bg-indigo-900/20 border-t border-slate-800">
+                <tr>
+                  <td className="px-4 py-2.5 font-semibold text-indigo-300">Net Tax Payable</td>
+                  <td className="px-4 py-2.5" />
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-indigo-300">{formatCurrency(gstr3b.netPayable.igst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-indigo-300">{formatCurrency(gstr3b.netPayable.cgst, '₹')}</td>
+                  <td className="px-4 py-2.5 text-right font-bold tabular-nums text-indigo-300">{formatCurrency(gstr3b.netPayable.sgst, '₹')}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Reports() {
   const [tab, setTab] = useState<Tab>('overview')
 
@@ -1538,6 +1855,7 @@ export default function Reports() {
       {tab === 'inventory'   && <InventoryTab />}
       {tab === 'tax'         && <TaxTab />}
       {tab === 'gst-filing'  && <GstFilingTab />}
+      {tab === 'gst-returns' && <GstReturnsTab />}
       {tab === 'expenses'    && <ExpensesTab />}
       {tab === 'cash'        && <DailyCashTab />}
       {tab === 'balance'     && <BalanceSheetTab />}

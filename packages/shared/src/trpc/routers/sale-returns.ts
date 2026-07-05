@@ -166,7 +166,7 @@ export const saleReturnsRouter = router({
 
         // emit audit log entry
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'create', entity: 'sale_return',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'create', entity: 'sale_return',
           entityId: ret!.id,
           newData: JSON.stringify({ returnNo, invoiceId: header.invoiceId, total }),
         })

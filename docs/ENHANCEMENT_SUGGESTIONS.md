@@ -42,14 +42,14 @@ See [AUDIT_REPORT_03-07-2026.md](AUDIT_REPORT_03-07-2026.md) — RBAC hierarchy,
 
 ## 3. Suggested roadmap
 
-### Near term (high value, low–medium effort)
+### Near term — ✅ ALL DELIVERED (05 July 2026)
 
-1. **Live invoice preview in Settings** — render a sample invoice through `generateInvoicePdf` into an `<iframe>` as the user toggles layout options. All plumbing already exists (`output: 'datauristring'`).
-2. **Per-branch invoice numbering & prefixes** (`BR1-INV-00042`) — expected by Indian multi-branch businesses; also addresses gapless-numbering audits.
-3. **Audit log origin data on web** — thread IP/user-agent into tRPC context (audit finding C-4).
-4. **Secrets encryption at rest** (audit E-1) — `safeStorage` on desktop, AES-GCM env-key on server.
-5. **GSTR-1 / GSTR-3B export** — you already store HSN, per-rate tax splits, and e-invoice IRNs; emitting the GSTN JSON/CSV formats is mostly report plumbing and is a major differentiator for the Indian market.
-6. **Barcode label printing** — products have barcodes and a scanner module exists; add a label-sheet PDF (40×20 mm grids) generator.
+1. ✅ **Live invoice preview in Settings** — sample invoice rendered through `generateInvoicePdf` into an iframe, debounced on every template/colour/font/layout change (Settings → Invoice Templates).
+2. ✅ **Per-branch invoice numbering & prefixes** — branches carry an optional `code` + per-branch sequence counter; invoices become `BR1-INV-00042` (gapless per branch), falling back to global `PREFIX-id` numbering when no code is set. Migrations 0018 (desktop) / 0016 (server).
+3. ✅ **Audit log origin data on web** — request IP (`x-forwarded-for`) and user-agent threaded through the tRPC context into every audit-log insert (sales, purchases, payments, returns).
+4. ✅ **Secrets encryption at rest** — `smsApiKey` / `whatsappAccessToken` are wrapped `enc:v1:…` before storage: Electron `safeStorage` (DPAPI/Keychain) on desktop, AES-256-GCM keyed from `ENCRYPTION_KEY` on the server (plaintext fallback + startup warning when unset). Legacy plaintext values keep working.
+5. ✅ **GSTR-1 / GSTR-3B export** — Reports → GST Returns: B2B (per-GSTIN, rate-wise) and B2CS (consolidated) tables with CSV/JSON export, plus a GSTR-3B summary (3.1a outward, 4A5 ITC, net payable).
+6. ✅ **Barcode label printing** — Products → Print Labels: per-product copies, Avery 65-up / 40-up A4 presets, CODE128 barcodes (jsbarcode), MRP or selling price.
 
 ### Medium term
 
@@ -66,8 +66,8 @@ See [AUDIT_REPORT_03-07-2026.md](AUDIT_REPORT_03-07-2026.md) — RBAC hierarchy,
 14. **Composite items / BOM** — bundles that deduct component stock (e.g. "gift hamper").
 15. **Read-replica reporting** — if web deployments grow, heavy reports (P&L, aging) can hit a replica to keep tills snappy.
 
-### Suggested priority order
+### Suggested priority order (remaining items)
 
-`1 → 3 → 5 → 2 → 4 → 6 → 10 → 7 → 8 → 9 → 11 → 12 → 13 → 14 → 15`
+`10 → 7 → 8 → 9 → 11 → 12 → 13 → 14 → 15`
 
-Rationale: 1/3/5 compound the features shipped today while their context is fresh; 7 (sync) should be prototyped early because it influences every schema decision after it.
+Rationale: 10 (day-close) is the most-requested retail gap; 7 (sync) should be prototyped early because it influences every schema decision after it.

@@ -8,6 +8,9 @@ const branchInputSchema = z.object({
   name:      z.string().min(1).max(100).trim(),
   address:   z.string().max(255).default(''),
   phone:     z.string().max(30).default(''),
+  // Short code for per-branch invoice numbers (BR1-INV-00042); '' = global numbering
+  code:      z.string().trim().regex(/^[A-Za-z0-9]{0,6}$/, 'Code must be 0-6 letters/digits')
+               .transform((s) => s.toUpperCase()).default(''),
   isDefault: z.boolean().default(false),
   isActive:  z.boolean().default(true),
 })

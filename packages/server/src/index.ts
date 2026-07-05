@@ -14,7 +14,8 @@ import type { AppContext }     from '@tradebook/shared/trpc/context'
 import { users }               from '@tradebook/shared/schema/tables'
 import { eq }                  from 'drizzle-orm'
 import bcrypt                  from 'bcryptjs'
-import { randomUUID }          from 'crypto'
+import { randomUUID, randomBytes, createHash, createCipheriv, createDecipheriv } from 'crypto'
+import type { SecretCipher }   from '@tradebook/shared/trpc/context'
 
 const app = new Hono()
 const { compare } = bcrypt
@@ -126,6 +127,31 @@ function recordFailedLogin(username: string): void {
 function clearFailedLogins(username: string): void {
   usernameAttempts.delete(username.toLowerCase())
 }
+
+// ── Secrets-at-rest cipher (AES-256-GCM, keyed from ENCRYPTION_KEY) ────────
+// Layout: base64( 12-byte IV ‖ 16-byte auth tag ‖ ciphertext ).
+// Without ENCRYPTION_KEY, API secrets in settings are stored in plaintext.
+const encryptionKeyRaw = process.env['ENCRYPTION_KEY']
+const encryptionKey = encryptionKeyRaw && encryptionKeyRaw.length >= 16
+  ? createHash('sha256').update(encryptionKeyRaw).digest()
+  : null
+if (!encryptionKey) {
+  console.warn('[server] ENCRYPTION_KEY not set (min 16 chars) — API secrets in settings will be stored unencrypted.')
+}
+const secretCipher: SecretCipher | undefined = encryptionKey ? {
+  encrypt(plain: string): string {
+    const iv     = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', encryptionKey, iv)
+    const data   = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
+    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64')
+  },
+  decrypt(payload: string): string {
+    const buf      = Buffer.from(payload, 'base64')
+    const decipher = createDecipheriv('aes-256-gcm', encryptionKey, buf.subarray(0, 12))
+    decipher.setAuthTag(buf.subarray(12, 28))
+    return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8')
+  },
+} : undefined
 
 // ── Health check ─────────────────────────────────────────────────────────────
 app.get('/health', (c) => c.json({ status: 'ok', ts: Date.now() }))
@@ -265,6 +291,10 @@ app.all('/trpc/*', async (c) => {
       user,
       createSession: (authUser) => signAccessToken(authUser),
       destroySession: () => void 0, // JWT is stateless; client discards token
+      secretCipher,
+      // Origin data for audit logs (finding C-4)
+      requestIp: c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip') ?? '',
+      userAgent: (c.req.header('user-agent') ?? '').slice(0, 300),
     }),
     onError: ({ path, error }) => {
       if (error.code === 'INTERNAL_SERVER_ERROR') {

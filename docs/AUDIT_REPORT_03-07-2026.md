@@ -48,7 +48,7 @@ Seven findings were fixed in this commit; the remainder are documented with reco
 | C-1 | 🟠 | **No security headers.** Responses lacked CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, HSTS — the SPA was frameable (clickjacking) and had no defence-in-depth against injected scripts. | ✅ Fixed: `hono/secure-headers` with a strict CSP (`script-src 'self'`, `frame-ancestors 'none'`, pdf.js `worker-src blob:`), nosniff, no-referrer, and HSTS in production ([server/index.ts](../packages/server/src/index.ts)). |
 | C-2 | 🟡 | **No request body size limit.** A single oversized JSON body could exhaust memory (DoS). | ✅ Fixed: 10 MB `bodyLimit` (accommodates base64 logo uploads) returning 413. |
 | C-3 | 🟡 | **Rate-limit map grew without bound** (one entry per unique IP, never swept). | ✅ Fixed: 10-minute sweep interval; refresh-token map likewise. |
-| C-4 | 🟡 | **Audit log IP/user-agent never populated on web.** The `audit_logs` table has `ip_address`/`user_agent` columns but the tRPC context doesn't receive the request, so all web audit entries lack origin data. | ⚠️ Open: pass `x-forwarded-for` + `user-agent` into `createContext` and thread them to audit inserts. |
+| C-4 | 🟡 | **Audit log IP/user-agent never populated on web.** The `audit_logs` table has `ip_address`/`user_agent` columns but the tRPC context doesn't receive the request, so all web audit entries lack origin data. | ✅ Fixed (05-07-2026): `requestIp`/`userAgent` threaded through `createContext` into every audit-log insert. |
 | C-5 | 🔵 | `X-Forwarded-For` is trusted unconditionally for rate limiting. Fine behind a reverse proxy; spoofable when exposed directly. | ⚠️ Document: deploy behind nginx/Caddy with header sanitisation (see Docker docs), or gate on a `TRUSTED_PROXY` env var. |
 | C-6 | 🔵 | JWT secret is properly fail-fast (min 32 chars, no fallback) — good. Access TTL 15 min, refresh rotation with jti tracking — good. | OK. |
 
@@ -65,7 +65,7 @@ Seven findings were fixed in this commit; the remainder are documented with reco
 
 | # | Sev | Finding | Status |
 |---|-----|---------|--------|
-| E-1 | 🟡 | **Third-party secrets stored in plaintext in the DB** (`smsApiKey`, `whatsappAccessToken`, bank account number in `settings`). Desktop DB is a plain SQLite file; a copied backup leaks them. Role-scrubbing on `settings.get` (cashier/viewer) exists and helps. | ⚠️ Open: encrypt at rest — desktop: `safeStorage` envelope; server: `ENCRYPTION_KEY` env + AES-GCM column encryption. Exclude from plaintext backups or warn users. |
+| E-1 | 🟡 | **Third-party secrets stored in plaintext in the DB** (`smsApiKey`, `whatsappAccessToken`, bank account number in `settings`). Desktop DB is a plain SQLite file; a copied backup leaks them. Role-scrubbing on `settings.get` (cashier/viewer) exists and helps. | ✅ Fixed (05-07-2026) for API secrets: `enc:v1:` envelope — desktop `safeStorage`, server AES-256-GCM via `ENCRYPTION_KEY`; plaintext fallback with startup warning. Bank account number intentionally left plaintext (printed on invoices). |
 | E-2 | 🔵 | Money handled as integer paisa throughout; invoice math centralised in `invoiceMath.ts`/`money.ts` with tests — good. | OK. |
 | E-3 | 🔵 | Invoice numbering `INV-{id}` is gapless only while ids are; deleting drafts leaves gaps (GST auditors may ask). | ⚠️ Open: per-fiscal-year sequence table if statutory gapless numbering is required. |
 

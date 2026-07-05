@@ -21,8 +21,8 @@ import BackupPanel    from './Backup'
 import LicensePanel   from './License'
 import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import AppLogo from '@/components/ui/AppLogo'
-import { DEFAULT_INVOICE_LAYOUT } from '@/utils/pdfExport'
-import type { InvoiceLayoutConfig, InvoiceSection } from '@/utils/pdfExport'
+import { DEFAULT_INVOICE_LAYOUT, generateInvoicePdf } from '@/utils/pdfExport'
+import type { InvoiceLayoutConfig, InvoiceSection, InvoicePdfData, BusinessInfo } from '@/utils/pdfExport'
 
 const settingsSchema = z.object({
   businessName:       z.string().max(100).default(''),
@@ -707,6 +707,29 @@ export default function Settings() {
                     </Field>
                   </div>
                 </div>
+                <InvoicePreviewPane
+                  business={{
+                    name:               watch('businessName') || 'My Business',
+                    address:            watch('businessAddress'),
+                    phone:              watch('businessPhone'),
+                    email:              watch('businessEmail'),
+                    taxId:              watch('businessTaxId'),
+                    udyamNumber:        watch('udyamNumber'),
+                    currencySymbol:     watch('currencySymbol') || '₹',
+                    invoiceTerms:       watch('invoiceTerms'),
+                    invoiceFooter:      watch('invoiceFooter'),
+                    upiId:              watch('upiId'),
+                    logo:               logoPreview ?? undefined,
+                    bankName:           watch('bankName'),
+                    bankAccountNumber:  watch('bankAccountNumber'),
+                    bankIfscCode:       watch('bankIfscCode'),
+                    bankBranch:         watch('bankBranch'),
+                    invoiceTemplate:    watch('invoiceTemplate'),
+                    invoiceAccentColor: /^#[0-9a-f]{6}$/i.test(watch('invoiceAccentColor')) ? watch('invoiceAccentColor') : undefined,
+                    invoiceFont:        watch('invoiceFont'),
+                    invoiceLayout:      watch('invoiceLayout'),
+                  }}
+                />
               </div>
             )}
 
@@ -1267,6 +1290,78 @@ function InvoiceLayoutBuilder({ value, onChange }: { value: string; onChange: (j
       >
         Reset to default layout
       </button>
+    </div>
+  )
+}
+
+// ── Live Invoice Preview ──────────────────────────────────────────────────────
+// Renders a sample invoice through the real PDF generator whenever template,
+// colour, font, or layout settings change (debounced), so users see exactly
+// what will print before saving.
+
+const SAMPLE_PREVIEW_INVOICE: InvoicePdfData = {
+  type:           'sale',
+  invoiceNo:      'INV-00042',
+  invoiceDate:    new Date().toISOString().slice(0, 10),
+  dueDate:        '',
+  partyName:      'Sample Customer',
+  partyCompanyName: 'Acme Traders Pvt Ltd',
+  partyAddress:   '12 Market Road, Mumbai, Maharashtra',
+  partyPhone:     '98765 43210',
+  partyTaxId:     '27ABCDE1234F1Z5',
+  paymentMethod:  'cash',
+  subtotal:       125000,      // ₹1,250.00
+  discountAmount: 5000,        // ₹50.00
+  taxAmount:      21600,       // ₹216.00
+  total:          141600,      // ₹1,416.00
+  amountPaid:     100000,      // ₹1,000.00 (partial → shows balance line)
+  status:         'partial',
+  notes:          '',
+  items: [
+    { productName: 'Premium Widget',   sku: 'WID-001', unit: 'pcs', quantity: 2, unitPrice: 25000, discountPercent: 0, discountAmount: 0,    taxRate: 18, taxAmount: 9000, lineTotal: 59000, hsnCode: '8479' },
+    { productName: 'Steel Bracket',    sku: 'BRK-114', unit: 'pcs', quantity: 5, unitPrice: 10000, discountPercent: 10, discountAmount: 5000, taxRate: 18, taxAmount: 8100, lineTotal: 53100, hsnCode: '7326' },
+    { productName: 'Copper Wire Roll', sku: 'WIR-220', unit: 'mtr', quantity: 10, unitPrice: 2500, discountPercent: 0, discountAmount: 0,    taxRate: 18, taxAmount: 4500, lineTotal: 29500, hsnCode: '7408', serialNumbers: 'SN-8841' },
+  ],
+}
+
+function InvoicePreviewPane({ business }: { business: BusinessInfo }) {
+  const [pdfUri, setPdfUri] = useState<string | null>(null)
+  const [error, setError]   = useState(false)
+  // Stable dependency: regenerate only when any business/template field changes
+  const businessKey = JSON.stringify(business)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const uri = generateInvoicePdf(SAMPLE_PREVIEW_INVOICE, business, 'a4', 'datauristring')
+        setPdfUri(typeof uri === 'string' ? uri : null)
+        setError(false)
+      } catch {
+        setError(true)
+      }
+    }, 400)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [businessKey])
+
+  return (
+    <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Live Preview</p>
+        <p className="text-[11px] text-slate-500">Sample data — updates as you change settings above</p>
+      </div>
+      {error ? (
+        <p className="text-sm text-red-400">Could not render preview with the current settings.</p>
+      ) : pdfUri ? (
+        <iframe
+          title="Invoice preview"
+          src={`${pdfUri}#toolbar=0&navpanes=0`}
+          className="w-full rounded-lg border border-slate-700 bg-white"
+          style={{ height: 560 }}
+        />
+      ) : (
+        <div className="flex items-center justify-center h-40 text-slate-500 text-sm">Generating preview…</div>
+      )}
     </div>
   )
 }

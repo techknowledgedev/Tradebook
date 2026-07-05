@@ -15,6 +15,11 @@ export const branches = sqliteTable('branches', {
   name:      text('name').notNull(),
   address:   text('address').default(''),
   phone:     text('phone').default(''),
+  // Short code used in per-branch invoice numbers, e.g. 'BR1' → BR1-INV-00042.
+  // Empty = branch uses the global numbering sequence.
+  code:       text('code').notNull().default(''),
+  // Last assigned per-branch invoice sequence number (0 = none yet)
+  invoiceSeq: integer('invoice_seq').notNull().default(0),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(true),
   isActive:  integer('is_active',  { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull().default(now),

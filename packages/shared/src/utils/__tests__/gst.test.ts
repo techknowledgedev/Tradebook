@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { gstStateCode, isInterState, splitGst } from '../gst'
+import {
+  gstStateCode, isInterState, splitGst, splitTaxByPlace,
+  rateWiseTax, totalGstHeads, netGstPayable,
+} from '../gst'
 
 const MH_GSTIN = '27AAPFU0939F1ZV'  // Maharashtra (27)
 const DL_GSTIN = '07AABCU9603R1ZM'  // Delhi (07)
@@ -48,5 +51,78 @@ describe('splitGst', () => {
   })
   it('treats unregistered buyers as intra-state', () => {
     expect(splitGst(100, MH_GSTIN, '')).toEqual({ cgst: 50, sgst: 50, igst: 0 })
+  })
+})
+
+describe('splitTaxByPlace', () => {
+  it('assigns the full amount to IGST when inter-state', () => {
+    expect(splitTaxByPlace(500, true)).toEqual({ cgst: 0, sgst: 0, igst: 500 })
+  })
+  it('splits intra-state tax equally, giving the odd paisa to SGST', () => {
+    expect(splitTaxByPlace(101, false)).toEqual({ cgst: 50, sgst: 51, igst: 0 })
+  })
+})
+
+describe('rateWiseTax', () => {
+  const lines = [
+    { taxRate: 1800, lineTotal: 118_00, taxAmount: 18_00 },  // 18% — ₹100 taxable
+    { taxRate: 1800, lineTotal: 236_00, taxAmount: 36_00 },  // 18% — ₹200 taxable
+    { taxRate: 500,  lineTotal: 105_00, taxAmount: 5_00 },   //  5% — ₹100 taxable
+    { taxRate: 0,    lineTotal: 50_00,  taxAmount: 0 },      //  0% — ₹50 taxable
+  ]
+
+  it('groups by rate, converts basis points to percent, and sorts ascending', () => {
+    const rows = rateWiseTax(lines, false)
+    expect(rows.map((r) => r.taxRate)).toEqual([0, 5, 18])
+    expect(rows[2]).toEqual({ taxRate: 18, taxableValue: 300_00, cgst: 27_00, sgst: 27_00, igst: 0 })
+    expect(rows[1]).toEqual({ taxRate: 5, taxableValue: 100_00, cgst: 2_50, sgst: 2_50, igst: 0 })
+    expect(rows[0]).toEqual({ taxRate: 0, taxableValue: 50_00, cgst: 0, sgst: 0, igst: 0 })
+  })
+
+  it('puts the entire tax into IGST for inter-state supplies', () => {
+    const rows = rateWiseTax(lines, true)
+    expect(rows[2]).toEqual({ taxRate: 18, taxableValue: 300_00, cgst: 0, sgst: 0, igst: 54_00 })
+  })
+
+  it('gives the odd paisa of a group to SGST', () => {
+    const rows = rateWiseTax([{ taxRate: 1800, lineTotal: 200, taxAmount: 101 }], false)
+    expect(rows[0]).toEqual({ taxRate: 18, taxableValue: 99, cgst: 50, sgst: 51, igst: 0 })
+  })
+
+  it('returns an empty array for no lines', () => {
+    expect(rateWiseTax([], false)).toEqual([])
+  })
+})
+
+describe('totalGstHeads', () => {
+  it('accrues inter-state tax to IGST and pools intra-state tax into CGST/SGST', () => {
+    const heads = totalGstHeads([
+      { lineTotal: 118_00, taxAmount: 18_00, interState: false },
+      { lineTotal: 118_00, taxAmount: 18_00, interState: true },
+      { lineTotal: 105_00, taxAmount: 5_00,  interState: false },
+    ])
+    expect(heads).toEqual({ taxableValue: 300_00, igst: 18_00, cgst: 11_50, sgst: 11_50 })
+  })
+  it('gives the odd paisa of the pooled intra-state tax to SGST', () => {
+    const heads = totalGstHeads([{ lineTotal: 200, taxAmount: 101, interState: false }])
+    expect(heads).toEqual({ taxableValue: 99, igst: 0, cgst: 50, sgst: 51 })
+  })
+  it('is all zeros for no lines', () => {
+    expect(totalGstHeads([])).toEqual({ taxableValue: 0, igst: 0, cgst: 0, sgst: 0 })
+  })
+})
+
+describe('netGstPayable', () => {
+  it('subtracts ITC from the outward liability per head', () => {
+    expect(netGstPayable(
+      { igst: 100, cgst: 200, sgst: 200 },
+      { igst: 40,  cgst: 50,  sgst: 50 },
+    )).toEqual({ igst: 60, cgst: 150, sgst: 150 })
+  })
+  it('floors each head at zero when ITC exceeds the liability', () => {
+    expect(netGstPayable(
+      { igst: 10, cgst: 0, sgst: 5 },
+      { igst: 40, cgst: 50, sgst: 5 },
+    )).toEqual({ igst: 0, cgst: 0, sgst: 0 })
   })
 })

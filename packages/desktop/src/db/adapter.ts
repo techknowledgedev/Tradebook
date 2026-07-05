@@ -234,6 +234,9 @@ async function applySchemaPatches(client: ReturnType<typeof createClient>): Prom
     `ALTER TABLE sale_invoices ADD COLUMN eway_bill_no TEXT DEFAULT ''`,
     // ── 2026-07 enhancement: custom invoice layout (template builder) ────
     `ALTER TABLE settings ADD COLUMN invoice_layout TEXT NOT NULL DEFAULT ''`,
+    // ── 2026-07 enhancement: per-branch invoice numbering ────────────────
+    `ALTER TABLE branches ADD COLUMN code        TEXT    NOT NULL DEFAULT ''`,
+    `ALTER TABLE branches ADD COLUMN invoice_seq INTEGER NOT NULL DEFAULT 0`,
   ]
   for (const stmt of patches) {
     try {

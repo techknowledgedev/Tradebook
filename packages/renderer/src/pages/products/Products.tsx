@@ -2,7 +2,7 @@ import { useState, useCallback, useRef } from 'react'
 import { useForm }              from 'react-hook-form'
 import { zodResolver }          from '@hookform/resolvers/zod'
 import { z }                    from 'zod'
-import { Plus, Pencil, Trash2, Package, Upload, Download, RefreshCw, X, FileDown, ScanLine } from 'lucide-react'
+import { Plus, Pencil, Trash2, Package, Upload, Download, RefreshCw, X, FileDown, ScanLine, Tags } from 'lucide-react'
 import { trpc }                 from '@/trpc'
 import { useUIStore }           from '@/stores/ui.store'
 import { formatCurrency, parseAmount, formatAmount } from '@tradebook/shared'
@@ -16,6 +16,7 @@ import Badge          from '@/components/ui/Badge'
 import EmptyState     from '@/components/ui/EmptyState'
 import Spinner        from '@/components/ui/Spinner'
 import BarcodeScanner from '@/components/ui/BarcodeScanner'
+import LabelPrintModal from './LabelPrintModal'
 import UpgradePrompt  from '@/components/ui/UpgradePrompt'
 import { useLicense, hasFeature } from '@/hooks/useLicense'
 
@@ -58,6 +59,9 @@ export default function Products() {
   const [modalOpen, setModalOpen]       = useState(false)
   const [editId, setEditId]             = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+
+  // ── Label printing state ──
+  const [labelModalOpen, setLabelModalOpen] = useState(false)
 
   // ── Barcode scanner state ──
   const [scannerOpen, setScannerOpen]       = useState(false)
@@ -250,6 +254,13 @@ export default function Products() {
             className="px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
           >
             Categories
+          </button>
+          <button
+            onClick={() => setLabelModalOpen(true)}
+            className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors"
+            title="Print barcode label sheets for the listed products"
+          >
+            <Tags size={14} /> Print Labels
           </button>
           <button
             onClick={handleDownloadTemplate}
@@ -621,6 +632,15 @@ export default function Products() {
         loading={deleteMut.isPending}
         message="This will soft-delete the product. Existing invoices will not be affected."
       />
+
+      {/* Barcode label sheet printing */}
+      {labelModalOpen && (
+        <LabelPrintModal
+          open={labelModalOpen}
+          onClose={() => setLabelModalOpen(false)}
+          products={rows}
+        />
+      )}
 
       {/* Barcode Scanner modal (premium — gated by license) */}
       {scannerOpen && (

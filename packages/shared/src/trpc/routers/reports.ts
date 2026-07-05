@@ -7,12 +7,21 @@ import {
   products, productStocks, customers, suppliers, categories, settings,
 } from '../../schema/tables'
 import { reportDateRangeSchema } from '../../schema/validators'
-import { splitGst } from '../../utils/gst'
+import {
+  splitGst, gstStateCode, isInterState,
+  rateWiseTax, totalGstHeads, netGstPayable,
+  type RateTaxLine,
+} from '../../utils/gst'
 import type { AppContext } from '../context'
 
 function scopedBranchId(ctx: Pick<AppContext, 'user'>, requested?: number): number | undefined {
   return ctx.user?.branchId ?? requested
 }
+
+const gstReturnRangeSchema = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to:   z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+})
 
 export const reportsRouter = router({
   /** Dashboard KPIs for a date range */
@@ -834,6 +843,178 @@ export const reportsRouter = router({
         b2b,
         b2c,
         hsnSummary,
+      }
+    }),
+
+  /**
+   * GSTR-1 return data — B2B invoices (rate-wise) and consolidated B2CS rows.
+   * Excludes deleted, cancelled and draft invoices; branch-isolated.
+   */
+  gstr1: protectedProcedure
+    .input(gstReturnRangeSchema)
+    .query(async ({ ctx, input }) => {
+      const { from, to } = input
+      const branchId = scopedBranchId(ctx)
+      const [business] = await ctx.db.select({ gstin: settings.businessTaxId }).from(settings).limit(1)
+      const sellerGstin = business?.gstin
+
+      const invoiceFilter = and(
+        isNull(saleInvoices.deletedAt),
+        ne(saleInvoices.status, 'cancelled'),
+        ne(saleInvoices.status, 'draft'),
+        gte(saleInvoices.invoiceDate, from),
+        lte(saleInvoices.invoiceDate, to),
+        branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
+      )
+
+      const invoices = await ctx.db
+        .select({
+          id:            saleInvoices.id,
+          invoiceNo:     saleInvoices.invoiceNo,
+          invoiceDate:   saleInvoices.invoiceDate,
+          total:         saleInvoices.total,
+          taxAmount:     saleInvoices.taxAmount,
+          customerName:  customers.name,
+          customerGstin: customers.taxId,
+        })
+        .from(saleInvoices)
+        .leftJoin(customers, eq(saleInvoices.customerId, customers.id))
+        .where(invoiceFilter)
+        .orderBy(saleInvoices.invoiceDate, saleInvoices.id)
+
+      const itemRows = await ctx.db
+        .select({
+          invoiceId: saleInvoiceItems.invoiceId,
+          taxRate:   saleInvoiceItems.taxRate,
+          taxAmount: saleInvoiceItems.taxAmount,
+          lineTotal: saleInvoiceItems.lineTotal,
+        })
+        .from(saleInvoiceItems)
+        .innerJoin(saleInvoices, eq(saleInvoiceItems.invoiceId, saleInvoices.id))
+        .where(invoiceFilter)
+
+      const itemsByInvoice = new Map<number, RateTaxLine[]>()
+      for (const row of itemRows) {
+        const list = itemsByInvoice.get(row.invoiceId) ?? []
+        list.push({ taxRate: row.taxRate, taxAmount: row.taxAmount, lineTotal: row.lineTotal })
+        itemsByInvoice.set(row.invoiceId, list)
+      }
+
+      const b2b: {
+        gstin: string
+        customerName: string
+        invoiceNo: string
+        invoiceDate: string
+        invoiceValue: number
+        placeOfSupply: string
+        rateWise: ReturnType<typeof rateWiseTax>
+      }[] = []
+      // Unregistered lines pooled by supply type for the consolidated B2CS rows
+      const b2csIntraLines: RateTaxLine[] = []
+      const b2csInterLines: RateTaxLine[] = []
+
+      for (const inv of invoices) {
+        const buyerState = gstStateCode(inv.customerGstin)
+        const interState = isInterState(sellerGstin, inv.customerGstin)
+        const lines = itemsByInvoice.get(inv.id) ?? []
+        if (buyerState !== null) {
+          b2b.push({
+            gstin:         (inv.customerGstin ?? '').trim().toUpperCase(),
+            customerName:  inv.customerName ?? 'Unknown',
+            invoiceNo:     inv.invoiceNo,
+            invoiceDate:   inv.invoiceDate,
+            invoiceValue:  inv.total,
+            placeOfSupply: buyerState,
+            rateWise:      rateWiseTax(lines, interState),
+          })
+        } else {
+          // Unregistered buyers default to intra-state (point-of-sale supply)
+          ;(interState ? b2csInterLines : b2csIntraLines).push(...lines)
+        }
+      }
+
+      const b2cs = [
+        ...rateWiseTax(b2csIntraLines, false).map((r) => ({ ...r, interState: false })),
+        ...rateWiseTax(b2csInterLines, true).map((r) => ({ ...r, interState: true })),
+      ].sort((a, b) => a.taxRate - b.taxRate || Number(a.interState) - Number(b.interState))
+
+      return {
+        period: { from, to },
+        b2b,
+        b2cs,
+        summary: {
+          totalInvoices: invoices.length,
+          totalTaxable:  invoices.reduce((s, i) => s + i.total - i.taxAmount, 0),
+          totalTax:      invoices.reduce((s, i) => s + i.taxAmount, 0),
+          totalValue:    invoices.reduce((s, i) => s + i.total, 0),
+        },
+      }
+    }),
+
+  /**
+   * GSTR-3B summary — outward liability (3.1a), eligible ITC on purchases (4A5)
+   * and net payable per head. Same exclusions and branch isolation as GSTR-1.
+   */
+  gstr3b: protectedProcedure
+    .input(gstReturnRangeSchema)
+    .query(async ({ ctx, input }) => {
+      const { from, to } = input
+      const branchId = scopedBranchId(ctx)
+      const [business] = await ctx.db.select({ gstin: settings.businessTaxId }).from(settings).limit(1)
+      const sellerGstin = business?.gstin
+
+      const saleLines = await ctx.db
+        .select({
+          lineTotal:  saleInvoiceItems.lineTotal,
+          taxAmount:  saleInvoiceItems.taxAmount,
+          buyerGstin: customers.taxId,
+        })
+        .from(saleInvoiceItems)
+        .innerJoin(saleInvoices, eq(saleInvoiceItems.invoiceId, saleInvoices.id))
+        .leftJoin(customers, eq(saleInvoices.customerId, customers.id))
+        .where(and(
+          isNull(saleInvoices.deletedAt),
+          ne(saleInvoices.status, 'cancelled'),
+          ne(saleInvoices.status, 'draft'),
+          gte(saleInvoices.invoiceDate, from),
+          lte(saleInvoices.invoiceDate, to),
+          branchId !== undefined ? eq(saleInvoices.branchId, branchId) : undefined,
+        ))
+
+      const purchaseLines = await ctx.db
+        .select({
+          lineTotal:     purchaseInvoiceItems.lineTotal,
+          taxAmount:     purchaseInvoiceItems.taxAmount,
+          supplierGstin: suppliers.taxId,
+        })
+        .from(purchaseInvoiceItems)
+        .innerJoin(purchaseInvoices, eq(purchaseInvoiceItems.invoiceId, purchaseInvoices.id))
+        .leftJoin(suppliers, eq(purchaseInvoices.supplierId, suppliers.id))
+        .where(and(
+          isNull(purchaseInvoices.deletedAt),
+          ne(purchaseInvoices.status, 'cancelled'),
+          ne(purchaseInvoices.status, 'draft'),
+          gte(purchaseInvoices.invoiceDate, from),
+          lte(purchaseInvoices.invoiceDate, to),
+          branchId !== undefined ? eq(purchaseInvoices.branchId, branchId) : undefined,
+        ))
+
+      const outward = totalGstHeads(saleLines.map((l) => ({
+        lineTotal:  l.lineTotal,
+        taxAmount:  l.taxAmount,
+        interState: isInterState(sellerGstin, l.buyerGstin),
+      })))
+      const inwardITC = totalGstHeads(purchaseLines.map((l) => ({
+        lineTotal:  l.lineTotal,
+        taxAmount:  l.taxAmount,
+        interState: isInterState(sellerGstin, l.supplierGstin),
+      })))
+
+      return {
+        period: { from, to },
+        outward,
+        inwardITC,
+        netPayable: netGstPayable(outward, inwardITC),
       }
     }),
 

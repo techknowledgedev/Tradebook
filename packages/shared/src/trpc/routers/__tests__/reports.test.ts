@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { createTestDb, makeCtx, OWNER_USER, type TestDB } from '../../../test/db'
 import { reportsRouter } from '../reports'
 import { saleInvoicesRouter } from '../sale-invoices'
 import { purchaseInvoicesRouter } from '../purchase-invoices'
-import { users, products, expenses as expensesTable } from '../../../schema/tables'
+import { users, products, expenses as expensesTable, customers, suppliers, settings, saleInvoices } from '../../../schema/tables'
 
 const saleLineItem = {
   productName:    'Widget',
@@ -179,5 +180,105 @@ describe('reports router', () => {
     expect(result[0]!.date).toBe('2025-01-15')
     expect(result[0]!.count).toBe(2)
     expect(result[0]!.revenue).toBe(4000)
+  })
+
+  // ── gstr1 / gstr3b ────────────────────────────────────────────────────────
+
+  const MH_GSTIN = '27AAPFU0939F1ZV'   // seller — Maharashtra (27)
+  const DL_GSTIN = '07AABCU9603R1ZM'   // buyer  — Delhi (07) → inter-state
+  const MH_GSTIN_2 = '27AABCU9603R1ZX' // supplier — Maharashtra → intra-state
+
+  /** Seed seller GSTIN + one registered (DL) and one unregistered customer. */
+  async function seedGstParties() {
+    await db.insert(settings)
+      .values({ id: 1, businessTaxId: MH_GSTIN })
+      .onConflictDoUpdate({ target: settings.id, set: { businessTaxId: MH_GSTIN } })
+    await db.insert(customers).values([
+      { id: 1, name: 'Regd Corp',  taxId: DL_GSTIN },
+      { id: 2, name: 'Walk-in Wale', taxId: '' },
+    ])
+    await db.insert(suppliers).values({ id: 1, name: 'Local Supplier', taxId: MH_GSTIN_2 })
+  }
+
+  // sellingPrice 10000 × qty 1 @ 18% → taxable 10000, tax 1800, lineTotal 11800
+  const gstSaleItem = { ...saleLineItem, quantity: 1, sellingPrice: 10000, taxRate: 1800 }
+
+  it('gstr1: splits B2B (rate-wise, inter-state) from consolidated B2CS', async () => {
+    await seedGstParties()
+    const sales = saleInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    await sales.create({ invoiceDate: '2025-01-10', customerId: 1, items: [gstSaleItem] })  // B2B, MH→DL
+    await sales.create({ invoiceDate: '2025-01-11', customerId: 2, items: [gstSaleItem] })  // B2CS, intra
+
+    const caller = reportsRouter.createCaller(makeCtx(db, OWNER_USER))
+    const result = await caller.gstr1({ from: '2025-01-01', to: '2025-01-31' })
+
+    expect(result.b2b).toHaveLength(1)
+    expect(result.b2b[0]!.gstin).toBe(DL_GSTIN)
+    expect(result.b2b[0]!.placeOfSupply).toBe('07')
+    expect(result.b2b[0]!.invoiceValue).toBe(11800)
+    expect(result.b2b[0]!.rateWise).toEqual([
+      { taxRate: 18, taxableValue: 10000, igst: 1800, cgst: 0, sgst: 0 },
+    ])
+
+    expect(result.b2cs).toEqual([
+      { taxRate: 18, interState: false, taxableValue: 10000, igst: 0, cgst: 900, sgst: 900 },
+    ])
+
+    expect(result.summary).toEqual({
+      totalInvoices: 2,
+      totalTaxable:  20000,
+      totalTax:      3600,
+      totalValue:    23600,
+    })
+  })
+
+  it('gstr1: excludes cancelled and draft invoices', async () => {
+    await seedGstParties()
+    const sales = saleInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    await sales.create({ invoiceDate: '2025-01-10', customerId: 1, items: [gstSaleItem] })
+    const cancelled = await sales.create({ invoiceDate: '2025-01-11', customerId: 1, items: [gstSaleItem] })
+    const draft     = await sales.create({ invoiceDate: '2025-01-12', customerId: 1, items: [gstSaleItem] })
+    await db.update(saleInvoices).set({ status: 'cancelled' }).where(eq(saleInvoices.id, cancelled!.id))
+    await db.update(saleInvoices).set({ status: 'draft' }).where(eq(saleInvoices.id, draft!.id))
+
+    const caller = reportsRouter.createCaller(makeCtx(db, OWNER_USER))
+    const result = await caller.gstr1({ from: '2025-01-01', to: '2025-01-31' })
+    expect(result.summary.totalInvoices).toBe(1)
+    expect(result.b2b).toHaveLength(1)
+  })
+
+  it('gstr3b: outward minus ITC, floored at zero per head', async () => {
+    await seedGstParties()
+    const sales     = saleInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    const purchases = purchaseInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    await sales.create({ invoiceDate: '2025-01-10', customerId: 1, items: [gstSaleItem] })  // inter → IGST 1800
+    await sales.create({ invoiceDate: '2025-01-11', customerId: 2, items: [gstSaleItem] })  // intra → CGST 900 / SGST 900
+    // Purchase: costPrice 5000 × qty 1 @ 18% → taxable 5000, tax 900 (intra → 450/450)
+    await purchases.create({
+      invoiceDate: '2025-01-12', supplierId: 1,
+      items: [{ ...purchaseLineItem, quantity: 1, costPrice: 5000, taxRate: 1800 }],
+    })
+
+    const caller = reportsRouter.createCaller(makeCtx(db, OWNER_USER))
+    const result = await caller.gstr3b({ from: '2025-01-01', to: '2025-01-31' })
+
+    expect(result.outward).toEqual({ taxableValue: 20000, igst: 1800, cgst: 900, sgst: 900 })
+    expect(result.inwardITC).toEqual({ taxableValue: 5000, igst: 0, cgst: 450, sgst: 450 })
+    expect(result.netPayable).toEqual({ igst: 1800, cgst: 450, sgst: 450 })
+  })
+
+  it('gstr3b: net payable never goes negative when ITC exceeds output tax', async () => {
+    await seedGstParties()
+    const purchases = purchaseInvoicesRouter.createCaller(makeCtx(db, OWNER_USER))
+    await purchases.create({
+      invoiceDate: '2025-01-12', supplierId: 1,
+      items: [{ ...purchaseLineItem, quantity: 1, costPrice: 5000, taxRate: 1800 }],
+    })
+
+    const caller = reportsRouter.createCaller(makeCtx(db, OWNER_USER))
+    const result = await caller.gstr3b({ from: '2025-01-01', to: '2025-01-31' })
+    expect(result.outward).toEqual({ taxableValue: 0, igst: 0, cgst: 0, sgst: 0 })
+    expect(result.inwardITC.cgst).toBe(450)
+    expect(result.netPayable).toEqual({ igst: 0, cgst: 0, sgst: 0 })
   })
 })

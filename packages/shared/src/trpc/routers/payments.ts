@@ -122,7 +122,7 @@ export const paymentsRouter = router({
 
         // emit audit log entry
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'create', entity: 'payment',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'create', entity: 'payment',
           entityId: payment!.id,
           newData: JSON.stringify({ referenceType: input.referenceType, referenceId: input.referenceId, amount: input.amount }),
         })

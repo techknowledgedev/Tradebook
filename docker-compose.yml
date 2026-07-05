@@ -12,6 +12,9 @@ services:
       PORT:           3000
       DATABASE_URL:   'file:./data/tradebook.db'
       JWT_SECRET:     '${JWT_SECRET:?JWT_SECRET must be set}'
+      # Optional (min 16 chars): encrypts API secrets (SMS/WhatsApp keys) at rest.
+      # Unset = secrets stored in plaintext with a startup warning.
+      ENCRYPTION_KEY: '${ENCRYPTION_KEY:-}'
       ADMIN_USERNAME: '${ADMIN_USERNAME:-admin}'
       ADMIN_PASSWORD: '${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set}'
       CORS_ORIGIN:    'http://localhost:${PORT:-3000}'

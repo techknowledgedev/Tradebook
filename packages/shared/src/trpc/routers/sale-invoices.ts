@@ -6,6 +6,7 @@ import { router, protectedProcedure } from '../init'
 import {
   saleInvoices, saleInvoiceItems,
   products, productStocks, payments, inventoryTransactions, auditLogs, customers, accountingEntries,
+  branches, settings,
 } from '../../schema/tables'
 import { createSaleInvoiceSchema, updateSaleInvoiceSchema, paginationSchema } from '../../schema/validators'
 import { applyDiscount, calcLineTotals } from '../../utils/money'
@@ -73,7 +74,9 @@ export const saleInvoicesRouter = router({
         .returning({ id: saleInvoices.id })
       if (!updated) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found' })
       await ctx.db.insert(auditLogs).values({
-        userId:   ctx.user.id,
+        userId:    ctx.user.id,
+        ipAddress: ctx.requestIp ?? '',
+        userAgent: ctx.userAgent ?? '',
         action:   'update',
         entity:   'sale_invoice',
         entityId: input.id,
@@ -130,7 +133,21 @@ export const saleInvoicesRouter = router({
           createdBy: ctx.user.id,
         }).returning()
 
-        const invoiceNo = `INV-${String(invoice!.id).padStart(5, '0')}`
+        // ── Invoice numbering ─────────────────────────────────────────────
+        // Branch with a code → per-branch gapless sequence: CODE-PREFIX-00042.
+        // Otherwise → global numbering from the row id: PREFIX-00042.
+        const [st] = await tx.select({ invoicePrefix: settings.invoicePrefix }).from(settings).limit(1)
+        const prefix = st?.invoicePrefix?.trim() || 'INV'
+        let invoiceNo = `${prefix}-${String(invoice!.id).padStart(5, '0')}`
+        if (branchId !== null) {
+          const [br] = await tx.update(branches)
+            .set({ invoiceSeq: sql`${branches.invoiceSeq} + 1` })
+            .where(eq(branches.id, branchId))
+            .returning({ code: branches.code, seq: branches.invoiceSeq })
+          if (br?.code) {
+            invoiceNo = `${br.code}-${prefix}-${String(br.seq).padStart(5, '0')}`
+          }
+        }
         await tx.update(saleInvoices).set({ invoiceNo }).where(eq(saleInvoices.id, invoice!.id))
 
         await tx.insert(saleInvoiceItems).values(
@@ -199,7 +216,7 @@ export const saleInvoicesRouter = router({
 
         // emit audit log entry for the create
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'create', entity: 'sale_invoice',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'create', entity: 'sale_invoice',
           entityId: invoice!.id,
           newData: JSON.stringify({ invoiceNo, total, status }),
         })
@@ -277,7 +294,7 @@ export const saleInvoicesRouter = router({
 
         // emit audit log entry for the delete
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'delete', entity: 'sale_invoice',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'delete', entity: 'sale_invoice',
           entityId: input.id,
           oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total, status: existing.status }),
         })
@@ -464,7 +481,7 @@ export const saleInvoicesRouter = router({
         }).where(eq(saleInvoices.id, id))
 
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'update', entity: 'sale_invoice',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'update', entity: 'sale_invoice',
           entityId: id,
           oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total, status: existing.status }),
           newData: JSON.stringify({ invoiceNo: existing.invoiceNo, total, status }),

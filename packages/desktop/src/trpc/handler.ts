@@ -1,12 +1,30 @@
 import { ipcMain }           from 'electron'
-import { app }               from 'electron'
+import { app, safeStorage }  from 'electron'
 import { join }              from 'path'
 import { getDb, getDbPath }  from '../db/adapter'
 import { appRouter }         from '@tradebook/shared/trpc/router'
 import { sessionStore }      from '../services/auth-session'
-import type { AppContext }   from '@tradebook/shared/trpc/context'
+import type { AppContext, SecretCipher } from '@tradebook/shared/trpc/context'
 import { verifyLicenseKey }  from '../main/license'
 import { loadLicenseState }  from '../main/license-store'
+
+/**
+ * API-secret cipher backed by Electron safeStorage (DPAPI on Windows,
+ * Keychain on macOS). Undefined when OS encryption is unavailable —
+ * the settings router then falls back to plaintext storage.
+ */
+function getSecretCipher(): SecretCipher | undefined {
+  try {
+    if (!safeStorage?.isEncryptionAvailable()) return undefined
+    return {
+      encrypt: (plain)  => safeStorage.encryptString(plain).toString('base64'),
+      decrypt: (cipher) => safeStorage.decryptString(Buffer.from(cipher, 'base64')),
+    }
+  } catch {
+    // safeStorage unavailable (e.g. app not ready, test environment) → plaintext fallback
+    return undefined
+  }
+}
 
 type IpcTrpcPayload = {
   path:  string
@@ -40,6 +58,7 @@ export function registerTrpcHandler(): void {
       dbPath:    getDbPath(),
       backupDir: join(app.getPath('userData'), 'backups'),
       licenseFeatures,
+      secretCipher: getSecretCipher(),
     }
 
     // Navigate the nested router caller using dot-path (e.g. "auth.login")

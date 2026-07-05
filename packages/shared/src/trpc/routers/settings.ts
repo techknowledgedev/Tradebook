@@ -3,6 +3,42 @@ import { eq } from 'drizzle-orm'
 import { router, protectedProcedure, adminProcedure } from '../init'
 import { settings } from '../../schema/tables'
 import { updateSettingsSchema } from '../../schema/validators'
+import type { SecretCipher } from '../context'
+
+// ── Secrets-at-rest encryption ────────────────────────────────────────────────
+// Third-party API secrets are wrapped with the platform cipher (when available)
+// before hitting the DB, prefixed so plaintext legacy values keep working.
+const SECRET_FIELDS = ['smsApiKey', 'whatsappAccessToken'] as const
+const ENC_PREFIX = 'enc:v1:'
+
+function encryptSecretFields<T extends Record<string, unknown>>(data: T, cipher?: SecretCipher): T {
+  if (!cipher) return data
+  const out: Record<string, unknown> = { ...data }
+  for (const field of SECRET_FIELDS) {
+    const value = out[field]
+    if (typeof value === 'string' && value !== '' && !value.startsWith(ENC_PREFIX)) {
+      out[field] = ENC_PREFIX + cipher.encrypt(value)
+    }
+  }
+  return out as T
+}
+
+function decryptSecretFields<T extends Record<string, unknown> | undefined>(row: T, cipher?: SecretCipher): T {
+  if (!row) return row
+  const out: Record<string, unknown> = { ...row }
+  for (const field of SECRET_FIELDS) {
+    const value = out[field]
+    if (typeof value === 'string' && value.startsWith(ENC_PREFIX)) {
+      if (cipher) {
+        try { out[field] = cipher.decrypt(value.slice(ENC_PREFIX.length)) }
+        catch { out[field] = '' }  // key changed / different machine — treat as unset
+      } else {
+        out[field] = ''  // never leak ciphertext to the client
+      }
+    }
+  }
+  return out as T
+}
 
 /** Convert a Uint8Array blob to a base64 data URL, or null */
 function blobToBase64(blob: unknown): string | null {
@@ -28,7 +64,7 @@ export const settingsRouter = router({
     if (!row) return null
     // Convert blob logo to base64 data URL for the renderer
     const base = {
-      ...row,
+      ...decryptSecretFields(row, ctx.secretCipher),
       businessLogo:       undefined,                             // strip raw blob
       businessLogoBase64: blobToBase64(row.businessLogo),       // add base64 string
     }
@@ -68,12 +104,12 @@ export const settingsRouter = router({
       await ctx.db
         .update(settings)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .set({ ...rest, ...logoUpdate, updatedAt: new Date().toISOString() } as any)
+        .set({ ...encryptSecretFields(rest, ctx.secretCipher), ...logoUpdate, updatedAt: new Date().toISOString() } as any)
         .where(eq(settings.id, 1))
 
       const [updated] = await ctx.db.select().from(settings).where(eq(settings.id, 1)).limit(1)
       return {
-        ...updated,
+        ...decryptSecretFields(updated, ctx.secretCipher),
         businessLogo:       undefined,
         businessLogoBase64: blobToBase64(updated?.businessLogo),
       }

@@ -11,11 +11,12 @@ interface BranchForm {
   name: string
   address: string
   phone: string
+  code: string
   isDefault: boolean
   isActive: boolean
 }
 
-const EMPTY_FORM: BranchForm = { name: '', address: '', phone: '', isDefault: false, isActive: true }
+const EMPTY_FORM: BranchForm = { name: '', address: '', phone: '', code: '', isDefault: false, isActive: true }
 
 export default function Branches() {
   const [showModal, setShowModal] = useState(false)
@@ -33,11 +34,12 @@ export default function Branches() {
   const setDefault = trpc.branches.setDefault.useMutation({ onSuccess: () => utils.branches.list.invalidate() })
 
   const openCreate = () => { setForm(EMPTY_FORM); setEditId(null); setFormError(''); setShowModal(true) }
-  const openEdit   = (b: typeof branches[0]) => { setForm({ name: b.name, address: b.address ?? '', phone: b.phone ?? '', isDefault: b.isDefault, isActive: b.isActive }); setEditId(b.id); setFormError(''); setShowModal(true) }
+  const openEdit   = (b: typeof branches[0]) => { setForm({ name: b.name, address: b.address ?? '', phone: b.phone ?? '', code: (b as { code?: string }).code ?? '', isDefault: b.isDefault, isActive: b.isActive }); setEditId(b.id); setFormError(''); setShowModal(true) }
   const closeModal = () => setShowModal(false)
 
   const handleSave = () => {
     if (!form.name.trim()) { setFormError('Branch name is required'); return }
+    if (form.code && !/^[A-Za-z0-9]{1,6}$/.test(form.code)) { setFormError('Branch code must be 1-6 letters/digits'); return }
     setFormError('')
     if (editId) {
       update.mutate({ id: editId, ...form })
@@ -151,6 +153,19 @@ export default function Branches() {
               value={form.phone}
               onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
             />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">Invoice Code</label>
+            <input
+              className="input w-full font-mono uppercase"
+              placeholder="e.g. BR1"
+              maxLength={6}
+              value={form.code}
+              onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Optional 1-6 letter/digit code. Invoices for this branch get their own sequence, e.g. <span className="font-mono">BR1-INV-00042</span>. Leave blank for global numbering.
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-2 cursor-pointer">

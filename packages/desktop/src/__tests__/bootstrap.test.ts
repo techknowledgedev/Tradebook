@@ -14,6 +14,9 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn(),
   },
+  safeStorage: {
+    isEncryptionAvailable: vi.fn(() => false),
+  },
 }))
 
 // ── Set test environment ─────────────────────────────────────────────────────

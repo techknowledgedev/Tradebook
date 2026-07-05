@@ -166,7 +166,7 @@ export const purchaseInvoicesRouter = router({
 
         // emit audit log entry
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'create', entity: 'purchase_invoice',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'create', entity: 'purchase_invoice',
           entityId: invoice!.id,
           newData: JSON.stringify({ invoiceNo, total, status }),
         })
@@ -244,7 +244,7 @@ export const purchaseInvoicesRouter = router({
 
         // emit audit log entry
         await tx.insert(auditLogs).values({
-          userId: ctx.user.id, action: 'delete', entity: 'purchase_invoice',
+          userId: ctx.user.id, ipAddress: ctx.requestIp ?? '', userAgent: ctx.userAgent ?? '', action: 'delete', entity: 'purchase_invoice',
           entityId: input.id,
           oldData: JSON.stringify({ invoiceNo: existing.invoiceNo, total: existing.total }),
         })
