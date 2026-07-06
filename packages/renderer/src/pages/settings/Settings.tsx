@@ -23,6 +23,7 @@ import UpgradePrompt from '@/components/ui/UpgradePrompt'
 import AppLogo from '@/components/ui/AppLogo'
 import { DEFAULT_INVOICE_LAYOUT, generateInvoicePdf } from '@/utils/pdfExport'
 import type { InvoiceLayoutConfig, InvoiceSection, InvoicePdfData, BusinessInfo } from '@/utils/pdfExport'
+import { pdfDataUriToImages } from '@/utils/pdfToImages'
 
 const settingsSchema = z.object({
   businessName:       z.string().max(100).default(''),
@@ -693,8 +694,20 @@ export default function Settings() {
                   <div className="grid grid-cols-2 gap-4">
                     <Field label="Accent Color">
                       <div className="flex items-center gap-2">
-                        <input {...register('invoiceAccentColor')} type="color" className="w-10 h-10 rounded cursor-pointer border border-slate-700 bg-transparent" />
-                        <input {...register('invoiceAccentColor')} type="text" className="input flex-1 font-mono text-sm" placeholder="#8B7355" maxLength={7} />
+                        <input
+                          type="color"
+                          className="w-10 h-10 rounded cursor-pointer border border-slate-700 bg-transparent"
+                          value={/^#[0-9a-f]{6}$/i.test(watch('invoiceAccentColor') || '') ? watch('invoiceAccentColor') : '#8B7355'}
+                          onChange={(e) => setValue('invoiceAccentColor', e.target.value, { shouldDirty: true, shouldValidate: true })}
+                        />
+                        <input
+                          type="text"
+                          className="input flex-1 font-mono text-sm"
+                          placeholder="#8B7355"
+                          maxLength={7}
+                          value={watch('invoiceAccentColor') ?? ''}
+                          onChange={(e) => setValue('invoiceAccentColor', e.target.value, { shouldDirty: true, shouldValidate: true })}
+                        />
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">Used for borders and header strips (Classic template)</p>
                     </Field>
@@ -1325,22 +1338,33 @@ const SAMPLE_PREVIEW_INVOICE: InvoicePdfData = {
 }
 
 function InvoicePreviewPane({ business }: { business: BusinessInfo }) {
-  const [pdfUri, setPdfUri] = useState<string | null>(null)
+  const [pages, setPages]   = useState<string[] | null>(null)
   const [error, setError]   = useState(false)
   // Stable dependency: regenerate only when any business/template field changes
   const businessKey = JSON.stringify(business)
 
   useEffect(() => {
+    let cancelled = false
     const timer = setTimeout(() => {
+      let uri: string | void
       try {
-        const uri = generateInvoicePdf(SAMPLE_PREVIEW_INVOICE, business, 'a4', 'datauristring')
-        setPdfUri(typeof uri === 'string' ? uri : null)
-        setError(false)
+        uri = generateInvoicePdf(SAMPLE_PREVIEW_INVOICE, business, 'a4', 'datauristring')
       } catch {
-        setError(true)
+        if (!cancelled) setError(true)
+        return
       }
+      if (typeof uri !== 'string') { if (!cancelled) setError(true); return }
+      // Electron's built-in PDF viewer rejects jsPDF data URIs (renders a
+      // blank/gray frame instead of the document), so the preview is
+      // rasterised with pdf.js into images — the same approach PdfPreviewModal
+      // uses for invoice previews everywhere else in the app.
+      setPages(null)
+      setError(false)
+      pdfDataUriToImages(uri)
+        .then((result) => { if (!cancelled) setPages(result.images) })
+        .catch(() => { if (!cancelled) setError(true) })
     }, 400)
-    return () => clearTimeout(timer)
+    return () => { cancelled = true; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessKey])
 
@@ -1352,13 +1376,14 @@ function InvoicePreviewPane({ business }: { business: BusinessInfo }) {
       </div>
       {error ? (
         <p className="text-sm text-red-400">Could not render preview with the current settings.</p>
-      ) : pdfUri ? (
-        <iframe
-          title="Invoice preview"
-          src={`${pdfUri}#toolbar=0&navpanes=0`}
-          className="w-full rounded-lg border border-slate-700 bg-white"
-          style={{ height: 560 }}
-        />
+      ) : pages ? (
+        <div className="rounded-lg border border-slate-700 bg-slate-950/60 overflow-y-auto p-3" style={{ maxHeight: 560 }}>
+          <div className="flex flex-col items-center gap-3">
+            {pages.map((src, i) => (
+              <img key={i} src={src} alt={`Preview page ${i + 1}`} className="w-full max-w-md bg-white rounded shadow-lg" />
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="flex items-center justify-center h-40 text-slate-500 text-sm">Generating preview…</div>
       )}

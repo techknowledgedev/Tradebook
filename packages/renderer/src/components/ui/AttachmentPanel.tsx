@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
-import { Paperclip, Trash2, Eye, Upload } from 'lucide-react'
+import { Paperclip, Trash2, Eye, Upload, Download } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { fmtDate } from '@tradebook/shared'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
+import Modal from '@/components/ui/Modal'
+import PdfPreviewModal from '@/components/ui/PdfPreviewModal'
 
 const MAX_BYTES = 2 * 1024 * 1024
 
@@ -13,12 +15,21 @@ interface AttachmentPanelProps {
   entityId: number
 }
 
+interface LoadedAttachment {
+  id:         number
+  filename:   string
+  mimeType:   string
+  dataBase64: string
+}
+
 /** Bill images / receipts attached to a record (max 5 × 2 MB, images + PDF). */
 export default function AttachmentPanel({ entity, entityId }: AttachmentPanelProps) {
   const addToast = useUIStore((s) => s.addToast)
   const utils    = trpc.useUtils()
   const fileRef  = useRef<HTMLInputElement>(null)
-  const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [deleteId, setDeleteId]   = useState<number | null>(null)
+  const [preview, setPreview]     = useState<LoadedAttachment | null>(null)
+  const [loadingId, setLoadingId] = useState<number | null>(null)
 
   const { data: files = [], isLoading } = trpc.attachments.list.useQuery({ entity, entityId })
 
@@ -30,6 +41,7 @@ export default function AttachmentPanel({ entity, entityId }: AttachmentPanelPro
     onSuccess: () => { utils.attachments.list.invalidate({ entity, entityId }); setDeleteId(null) },
     onError:   (e) => { addToast({ type: 'error', title: 'Delete failed', message: e.message }); setDeleteId(null) },
   })
+
   const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -43,18 +55,37 @@ export default function AttachmentPanel({ entity, entityId }: AttachmentPanelPro
     reader.readAsDataURL(file)
   }
 
+  /** Fetch the full file (with bytes) on demand — the list query only carries metadata. */
+  const loadAttachment = async (id: number): Promise<LoadedAttachment | null> => {
+    setLoadingId(id)
+    try {
+      const result = await utils.attachments.get.fetch({ id })
+      if (!result) { addToast({ type: 'error', title: 'Attachment not found' }); return null }
+      return result
+    } catch (e) {
+      addToast({ type: 'error', title: 'Could not load attachment', message: (e as Error).message })
+      return null
+    } finally {
+      setLoadingId(null)
+    }
+  }
+
   const view = async (id: number) => {
-    const result = await utils.attachments.get.fetch({ id })
-    if (!result) { addToast({ type: 'error', title: 'Attachment not found' }); return }
-    // Convert the data URL to a Blob URL so the browser/Electron viewer opens it
-    const [meta, b64] = result.dataBase64.split(',', 2)
-    const mime   = /^data:([^;]+);/.exec(meta ?? '')?.[1] ?? 'application/octet-stream'
-    const binary = atob(b64 ?? '')
-    const bytes  = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
-    window.open(blobUrl, '_blank')
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+    const result = await loadAttachment(id)
+    if (result) setPreview(result)
+  }
+
+  // Data-URL download via a same-page anchor click — window.open() is blocked
+  // in the desktop app (setWindowOpenHandler denies non-whitelisted origins,
+  // which includes blob:/data:), but a simulated anchor click is a normal
+  // in-page download and triggers Electron's native save flow.
+  const download = async (id: number, filename: string) => {
+    const result = await loadAttachment(id)
+    if (!result) return
+    const a = document.createElement('a')
+    a.href = result.dataBase64
+    a.download = filename
+    a.click()
   }
 
   return (
@@ -87,11 +118,20 @@ export default function AttachmentPanel({ entity, entityId }: AttachmentPanelPro
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0 ml-3">
                 <button
-                  title="View / download"
+                  title="Preview"
+                  disabled={loadingId === f.id}
                   onClick={() => void view(f.id)}
-                  className="p-1.5 rounded-lg bg-slate-600/60 hover:bg-slate-500 text-slate-200 transition-colors"
+                  className="p-1.5 rounded-lg bg-slate-600/60 hover:bg-slate-500 text-slate-200 disabled:opacity-40 transition-colors"
                 >
-                  <Eye size={13} />
+                  {loadingId === f.id ? <Spinner size={13} /> : <Eye size={13} />}
+                </button>
+                <button
+                  title="Download"
+                  disabled={loadingId === f.id}
+                  onClick={() => void download(f.id, f.filename)}
+                  className="p-1.5 rounded-lg bg-slate-600/60 hover:bg-slate-500 text-slate-200 disabled:opacity-40 transition-colors"
+                >
+                  <Download size={13} />
                 </button>
                 <button
                   title="Delete attachment"
@@ -113,6 +153,26 @@ export default function AttachmentPanel({ entity, entityId }: AttachmentPanelPro
         onConfirm={() => deleteId !== null && remove.mutate({ id: deleteId })}
         onCancel={() => setDeleteId(null)}
       />
+
+      {/* PDF preview reuses the app's pdf.js rasteriser — Electron's built-in
+          PDF viewer rejects data URIs, so this is the only path that works. */}
+      {preview && preview.mimeType === 'application/pdf' && (
+        <PdfPreviewModal
+          open
+          onClose={() => setPreview(null)}
+          title={preview.filename}
+          dataUri={preview.dataBase64}
+          filename={preview.filename}
+          allowDownload
+        />
+      )}
+      {preview && preview.mimeType !== 'application/pdf' && (
+        <Modal open onClose={() => setPreview(null)} title={preview.filename} size="lg">
+          <div className="flex justify-center">
+            <img src={preview.dataBase64} alt={preview.filename} className="max-w-full max-h-[70vh] rounded-lg" />
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }
