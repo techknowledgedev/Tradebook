@@ -8,7 +8,17 @@ export interface AuthUser {
   username:    string
   displayName: string
   role:        'owner' | 'admin' | 'cashier' | 'viewer'
+  /**
+   * ACTIVE branch for this session — every router scopes data to it
+   * (null = unrestricted, sees all branches).
+   */
   branchId:    number | null
+  /**
+   * Branches this user is ALLOWED to work in (multi-branch managers).
+   * Present and non-empty only for users with user_branches rows; such users
+   * switch their active branch via auth.switchBranch, always within this set.
+   */
+  branchIds?:  number[]
 }
 
 /**

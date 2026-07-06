@@ -8,7 +8,7 @@ import { writeFile, unlink } from 'fs/promises'
 import { pathToFileURL } from 'url'
 import { optimizer }  from '@electron-toolkit/utils'
 import { createClient } from '@libsql/client'
-import { initDb }            from '../db/adapter'
+import { initDb, loadSyncConfig, saveSyncConfig, getSyncStatus, syncNow } from '../db/adapter'
 import { registerTrpcHandler } from '../trpc/handler'
 import { createMenu }         from './menu'
 import { verifyLicenseKey }  from './license'
@@ -183,6 +183,31 @@ async function bootstrap(): Promise<void> {
   
   // ── Error log path (for user troubleshooting) ──────────────────────────────
   ipcMain.handle('get-log-path', () => logFile)
+
+  // ── Cloud Sync (Beta): LibSQL embedded replica config ──────────────────────
+  // Config changes require an app restart because the DB client must be
+  // recreated with the sync URL.
+  ipcMain.handle('sync:get-config', () => {
+    const config = loadSyncConfig()
+    // never send the auth token back to the renderer — only whether one is set
+    return config ? { url: config.url, hasToken: !!config.authToken, intervalSec: config.intervalSec ?? 300 } : null
+  })
+  ipcMain.handle('sync:set-config', (_event, config: { url: string; authToken?: string; intervalSec?: number } | null) => {
+    if (config === null) { saveSyncConfig(null); return { ok: true } }
+    if (!/^(libsql|https|wss):\/\//.test(config.url ?? '')) {
+      return { ok: false, error: 'Sync URL must start with libsql://, https:// or wss://' }
+    }
+    const existing = loadSyncConfig()
+    saveSyncConfig({
+      url:         config.url.trim(),
+      // empty token field on save = keep the existing stored token
+      authToken:   config.authToken?.trim() || existing?.authToken || undefined,
+      intervalSec: Math.max(30, config.intervalSec ?? 300),
+    })
+    return { ok: true }
+  })
+  ipcMain.handle('sync:status', () => getSyncStatus())
+  ipcMain.handle('sync:now', () => syncNow())
 
   // ── File picker dialog ─────────────────────────────────────────────────────
   ipcMain.handle('select-file', async (_event, filters?: Electron.FileFilter[]) => {

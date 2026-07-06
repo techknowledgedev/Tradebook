@@ -126,6 +126,23 @@ const api = {
   /** Downloads a Drive file and restarts the app to apply the restored DB. */
   gdriveRestore: (clientId: string, fileId: string): Promise<void> =>
     ipcRenderer.invoke('backup:gdrive:restore', clientId, fileId),
+
+  // ── Cloud Sync (Beta) — LibSQL embedded replica ────────────────────────────
+  /** Current sync config (auth token is never returned, only hasToken). */
+  syncGetConfig: (): Promise<{ url: string; hasToken: boolean; intervalSec: number } | null> =>
+    ipcRenderer.invoke('sync:get-config'),
+
+  /** Save (or clear with null) the sync config. Takes effect after app restart. */
+  syncSetConfig: (config: { url: string; authToken?: string; intervalSec?: number } | null): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('sync:set-config', config),
+
+  /** Live sync status: enabled, url, lastSyncAt, lastError. */
+  syncStatus: (): Promise<{ enabled: boolean; url: string; lastSyncAt: string | null; lastError: string | null }> =>
+    ipcRenderer.invoke('sync:status'),
+
+  /** Trigger an immediate sync with the remote primary. */
+  syncNow: (): Promise<{ enabled: boolean; url: string; lastSyncAt: string | null; lastError: string | null }> =>
+    ipcRenderer.invoke('sync:now'),
 }
 
 contextBridge.exposeInMainWorld('api', api)

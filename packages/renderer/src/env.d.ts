@@ -62,5 +62,9 @@ interface Window {
     gdriveUpload:      (clientId: string) => Promise<{ id: string; name: string; createdTime: string }>
     gdriveList:        (clientId: string) => Promise<Array<{ id: string; name: string; createdTime: string; size?: string }>>
     gdriveRestore:     (clientId: string, fileId: string) => Promise<void>
+    syncGetConfig:     () => Promise<{ url: string; hasToken: boolean; intervalSec: number } | null>
+    syncSetConfig:     (config: { url: string; authToken?: string; intervalSec?: number } | null) => Promise<{ ok: boolean; error?: string }>
+    syncStatus:        () => Promise<{ enabled: boolean; url: string; lastSyncAt: string | null; lastError: string | null }>
+    syncNow:           () => Promise<{ enabled: boolean; url: string; lastSyncAt: string | null; lastError: string | null }>
   }
 }

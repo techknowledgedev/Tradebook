@@ -14,6 +14,9 @@ vi.mock('@/trpc', () => ({
       resetPassword:{ useMutation: vi.fn() },
       toggleActive: { useMutation: vi.fn() },
     },
+    branches: {
+      list: { useQuery: vi.fn(() => ({ data: [], isLoading: false })) },
+    },
     useUtils: vi.fn(),
   },
 }))

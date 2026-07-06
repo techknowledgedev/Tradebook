@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm }  from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z }        from 'zod'
-import { Plus, Trash2, Receipt } from 'lucide-react'
+import { Plus, Trash2, Receipt, Paperclip } from 'lucide-react'
 import { trpc }     from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
 import { formatCurrency, parseAmount, fmtDate, todayISO, firstDayOfMonth } from '@tradebook/shared'
@@ -10,6 +10,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Pagination    from '@/components/ui/Pagination'
 import EmptyState    from '@/components/ui/EmptyState'
 import Spinner       from '@/components/ui/Spinner'
+import Modal         from '@/components/ui/Modal'
+import AttachmentPanel from '@/components/ui/AttachmentPanel'
 
 
 const categorySchema = z.object({
@@ -42,6 +44,7 @@ export default function Expenses() {
   const [showAdd, setShowAdd]   = useState(false)
   const [showCat, setShowCat]   = useState(false)
   const [delTarget, setDelTarget] = useState<number | null>(null)
+  const [attachTarget, setAttachTarget] = useState<{ id: number; description: string } | null>(null)
 
   // Server uses from/to (reportDateRangeSchema merged with paginationSchema)
   const { data, isLoading } = trpc.expenses.list.useQuery({ page, perPage: 20, from: dateFrom, to: dateTo })
@@ -130,7 +133,10 @@ export default function Expenses() {
                   <td className="px-4 py-3 text-slate-400 text-xs capitalize">{row.method?.replace('_', ' ')}</td>
                   <td className="px-4 py-3 text-right tabular-nums font-medium text-white">{formatCurrency(row.amount, '₹')}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => setDelTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                    <div className="flex items-center gap-1">
+                      <button title="Attachments" onClick={() => setAttachTarget({ id: row.id, description: row.description })} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"><Paperclip size={14} /></button>
+                      <button onClick={() => setDelTarget(row.id)} className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"><Trash2 size={14} /></button>
+                    </div>
                   </td>
                 </tr>
               )
@@ -140,6 +146,13 @@ export default function Expenses() {
       </div>
 
       {total > 20 && <Pagination page={page} perPage={20} total={total} onPage={setPage} />}
+
+      {/* Attachments modal (bill photos / receipts) */}
+      {attachTarget && (
+        <Modal open onClose={() => setAttachTarget(null)} title={`Attachments — ${attachTarget.description}`} size="md">
+          <AttachmentPanel entity="expense" entityId={attachTarget.id} />
+        </Modal>
+      )}
 
       {/* Add Expense Panel */}
       {showAdd && (

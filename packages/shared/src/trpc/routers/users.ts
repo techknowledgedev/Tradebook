@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { eq, and, ne, sql } from 'drizzle-orm'
 import { router, adminProcedure } from '../init'
-import { users } from '../../schema/tables'
+import { users, userBranches } from '../../schema/tables'
 import { createUserSchema, updateUserSchema } from '../../schema/validators'
 import bcrypt from 'bcryptjs'
 const { hash } = bcrypt
@@ -36,16 +36,26 @@ async function assertNotLastOwner(db: AppDB, targetId: number): Promise<void> {
 
 export const usersRouter = router({
   list: adminProcedure.query(async ({ ctx }) => {
-    return ctx.db.select({
-      id:          users.id,
-      username:    users.username,
-      displayName: users.displayName,
-      role:        users.role,
-      branchId:    users.branchId,
-      isActive:    users.isActive,
-      lastLoginAt: users.lastLoginAt,
-      createdAt:   users.createdAt,
-    }).from(users).orderBy(users.displayName)
+    const [rows, assignments] = await Promise.all([
+      ctx.db.select({
+        id:          users.id,
+        username:    users.username,
+        displayName: users.displayName,
+        role:        users.role,
+        branchId:    users.branchId,
+        isActive:    users.isActive,
+        lastLoginAt: users.lastLoginAt,
+        createdAt:   users.createdAt,
+      }).from(users).orderBy(users.displayName),
+      ctx.db.select().from(userBranches),
+    ])
+    const setsByUser = new Map<number, number[]>()
+    for (const a of assignments) {
+      const list = setsByUser.get(a.userId) ?? []
+      list.push(a.branchId)
+      setsByUser.set(a.userId, list)
+    }
+    return rows.map((r) => ({ ...r, branchIds: setsByUser.get(r.id) ?? [] }))
   }),
 
   create: adminProcedure
@@ -55,10 +65,16 @@ export const usersRouter = router({
       const exists = await ctx.db.select({ id: users.id }).from(users).where(eq(users.username, input.username)).limit(1)
       if (exists.length) throw new TRPCError({ code: 'CONFLICT', message: 'Username already taken' })
       const passwordHash = await hash(input.password, 12)
-      const [row] = await ctx.db.insert(users).values({ ...input, passwordHash }).returning({
+      const { branchIds, ...userData } = input
+      // Multi-branch set: primary/active branch defaults to the first of the set
+      const branchId = branchIds?.length ? (userData.branchId && branchIds.includes(userData.branchId) ? userData.branchId : branchIds[0]) : userData.branchId
+      const [row] = await ctx.db.insert(users).values({ ...userData, branchId, passwordHash }).returning({
         id: users.id, username: users.username, displayName: users.displayName,
         role: users.role, isActive: users.isActive,
       })
+      if (branchIds?.length) {
+        await ctx.db.insert(userBranches).values(branchIds.map((b) => ({ userId: row!.id, branchId: b })))
+      }
       return row
     }),
 
@@ -75,7 +91,18 @@ export const usersRouter = router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot change your own role' })
       }
       if (data.role !== undefined && data.role !== 'owner') await assertNotLastOwner(ctx.db, id)
-      await ctx.db.update(users).set({ ...data, updatedAt: new Date().toISOString() }).where(eq(users.id, id))
+      const { branchIds, ...userData } = data
+      if (branchIds !== undefined) {
+        // Replace the allowed-branch set; keep the active branch inside it
+        await ctx.db.delete(userBranches).where(eq(userBranches.userId, id))
+        if (branchIds.length) {
+          await ctx.db.insert(userBranches).values(branchIds.map((b) => ({ userId: id, branchId: b })))
+          if (userData.branchId === undefined || userData.branchId === null || !branchIds.includes(userData.branchId)) {
+            userData.branchId = branchIds[0]
+          }
+        }
+      }
+      await ctx.db.update(users).set({ ...userData, updatedAt: new Date().toISOString() }).where(eq(users.id, id))
       const [row] = await ctx.db.select({ id: users.id, username: users.username, displayName: users.displayName, role: users.role, isActive: users.isActive }).from(users).where(eq(users.id, id)).limit(1)
       return row
     }),

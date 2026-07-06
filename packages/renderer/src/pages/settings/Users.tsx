@@ -43,13 +43,18 @@ export default function UsersPage() {
   const [toggleTarget, setToggleTarget] = useState<{ id: number; active: boolean } | null>(null)
 
   const { data: rows = [], isLoading } = trpc.users.list.useQuery()
+  const { data: branchList = [] } = trpc.branches.list.useQuery()
+  const activeBranches = branchList.filter((b) => b.isActive)
+  const [createBranchIds, setCreateBranchIds] = useState<number[]>([])
+  const [editBranchIds, setEditBranchIds]     = useState<number[]>([])
+  const toggleId = (list: number[], id: number) => list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
 
   const createForm = useForm<CreateForm>({ resolver: zodResolver(createSchema), defaultValues: { role: 'cashier' } })
   const pwForm     = useForm<PwForm>({ resolver: zodResolver(pwSchema) })
   const editForm   = useForm<EditForm>({ resolver: zodResolver(editSchema) })
 
   const createMut = trpc.users.create.useMutation({
-    onSuccess: () => { utils.users.list.invalidate(); setShowCreate(false); createForm.reset({ role: 'cashier' }); addToast({ type: 'success', title: 'User created' }) },
+    onSuccess: () => { utils.users.list.invalidate(); setShowCreate(false); createForm.reset({ role: 'cashier' }); setCreateBranchIds([]); addToast({ type: 'success', title: 'User created' }) },
     onError: (e) => addToast({ type: 'error', title: 'Error', message: e.message }),
   })
   const resetPwMut = trpc.users.resetPassword.useMutation({
@@ -98,7 +103,7 @@ export default function UsersPage() {
                 <td className="px-4 py-3 text-xs text-slate-500">{row.lastLoginAt ? fmtDateTime(row.lastLoginAt) : 'Never'}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1 justify-end">
-                    <button onClick={() => { setEditTarget({ id: row.id, displayName: row.displayName, role: row.role }); editForm.reset({ displayName: row.displayName, role: row.role as EditForm['role'] }) }} title="Edit user" className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
+                    <button onClick={() => { setEditTarget({ id: row.id, displayName: row.displayName, role: row.role }); setEditBranchIds(((row as Record<string, unknown>).branchIds as number[] | undefined) ?? []); editForm.reset({ displayName: row.displayName, role: row.role as EditForm['role'] }) }} title="Edit user" className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"><Pencil size={14} /></button>
                     <button onClick={() => { setResetTarget(row.id); pwForm.reset() }} title="Reset password" className="p-1.5 text-slate-400 hover:text-yellow-400 rounded-lg hover:bg-slate-800 transition-colors"><KeyRound size={14} /></button>
                     <button onClick={() => setToggleTarget({ id: row.id, active: row.isActive })} title={row.isActive ? 'Deactivate' : 'Activate'} className="p-1.5 text-slate-400 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors">
                       {row.isActive ? <UserX size={14} /> : <UserCheck size={14} />}
@@ -113,7 +118,7 @@ export default function UsersPage() {
 
       {/* Create User Modal */}
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Add User" size="sm">
-        <form onSubmit={createForm.handleSubmit((d) => createMut.mutate(d))} className="space-y-4">
+        <form onSubmit={createForm.handleSubmit((d) => createMut.mutate({ ...d, branchIds: createBranchIds }))} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1">Display Name *</label>
             <input {...createForm.register('displayName')} className="input w-full" />
@@ -138,6 +143,21 @@ export default function UsersPage() {
               <option value="owner">Owner</option>
             </select>
           </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">Branches</label>
+            <div className="space-y-1.5 max-h-36 overflow-y-auto border border-slate-700/60 rounded-lg p-2">
+              {activeBranches.length === 0 && <p className="text-xs text-slate-500">No branches defined.</p>}
+              {activeBranches.map((b) => (
+                <label key={b.id} className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+                  <input type="checkbox" className="rounded border-slate-600 bg-slate-700 text-indigo-500"
+                    checked={createBranchIds.includes(b.id)}
+                    onChange={() => setCreateBranchIds((l) => toggleId(l, b.id))} />
+                  {b.name}
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">None = all branches · one = fixed branch · several = switchable set</p>
+          </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors">Cancel</button>
             <button type="submit" disabled={createMut.isPending} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg disabled:opacity-50 transition-colors">
@@ -149,7 +169,7 @@ export default function UsersPage() {
 
       {/* Edit User Modal */}
       <Modal open={editTarget !== null} onClose={() => { setEditTarget(null); editForm.reset() }} title="Edit User" size="sm">
-        <form onSubmit={editForm.handleSubmit((d) => editTarget && updateMut.mutate({ id: editTarget.id, ...d }))} className="space-y-4">
+        <form onSubmit={editForm.handleSubmit((d) => editTarget && updateMut.mutate({ id: editTarget.id, ...d, branchIds: editBranchIds }))} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1">Display Name *</label>
             <input {...editForm.register('displayName')} className="input w-full" />
@@ -163,6 +183,21 @@ export default function UsersPage() {
               <option value="viewer">Viewer</option>
               <option value="owner">Owner</option>
             </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-400 mb-1">Branches</label>
+            <div className="space-y-1.5 max-h-36 overflow-y-auto border border-slate-700/60 rounded-lg p-2">
+              {activeBranches.length === 0 && <p className="text-xs text-slate-500">No branches defined.</p>}
+              {activeBranches.map((b) => (
+                <label key={b.id} className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+                  <input type="checkbox" className="rounded border-slate-600 bg-slate-700 text-indigo-500"
+                    checked={editBranchIds.includes(b.id)}
+                    onChange={() => setEditBranchIds((l) => toggleId(l, b.id))} />
+                  {b.name}
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-1">None = all branches · one = fixed branch · several = switchable set</p>
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => { setEditTarget(null); editForm.reset() }} className="px-4 py-2 text-sm text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors">Cancel</button>

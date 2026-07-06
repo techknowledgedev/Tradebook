@@ -11,6 +11,7 @@ import Badge, { statusVariant } from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Spinner from '@/components/ui/Spinner'
+import AttachmentPanel from '@/components/ui/AttachmentPanel'
 import PdfPreviewModal from '@/components/ui/PdfPreviewModal'
 import { generateInvoicePdf } from '@/utils/pdfExport'
 import { printPdfDataUri } from '@/utils/printPdf'
@@ -387,6 +388,9 @@ export default function PurchaseDetail() {
         loading={cancelMut.isPending}
       />
       </div>{/* end #screen-invoice */}
+
+      {/* Bill images / receipts */}
+      <AttachmentPanel entity="purchase_invoice" entityId={invoiceId} />
 
       {/* PDF preview — the exact document that will print or download */}
       <PdfPreviewModal

@@ -11,7 +11,7 @@ import { appRouter }           from '@tradebook/shared/trpc/router'
 import { initDb, getDb }       from './db/adapter'
 import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from './auth/jwt'
 import type { AppContext }     from '@tradebook/shared/trpc/context'
-import { users }               from '@tradebook/shared/schema/tables'
+import { users, userBranches } from '@tradebook/shared/schema/tables'
 import { eq }                  from 'drizzle-orm'
 import bcrypt                  from 'bcryptjs'
 import { randomUUID, randomBytes, createHash, createCipheriv, createDecipheriv } from 'crypto'
@@ -170,6 +170,15 @@ function clearRefreshCookie(c: Context): void {
   deleteCookie(c, REFRESH_COOKIE, { path: '/auth' })
 }
 
+async function resolveBranchScope(userId: number, fixedBranchId: number | null): Promise<{ branchId: number | null; branchIds?: number[] }> {
+  const assigned = await getDb().select({ branchId: userBranches.branchId })
+    .from(userBranches).where(eq(userBranches.userId, userId))
+  const branchIds = assigned.map((a) => a.branchId)
+  if (!branchIds.length) return { branchId: fixedBranchId }
+  const active = fixedBranchId !== null && branchIds.includes(fixedBranchId) ? fixedBranchId : branchIds[0]!
+  return { branchId: active, branchIds }
+}
+
 async function getActiveAuthUser(userId: number): Promise<AppContext['user']> {
   const [user] = await getDb()
     .select({
@@ -185,12 +194,13 @@ async function getActiveAuthUser(userId: number): Promise<AppContext['user']> {
     .limit(1)
 
   if (!user?.isActive) return null
+  const scope = await resolveBranchScope(user.id, user.branchId)
   return {
     id:          user.id,
     username:    user.username,
     displayName: user.displayName,
     role:        user.role as NonNullable<AppContext['user']>['role'],
-    branchId:    user.branchId,
+    ...scope,
   }
 }
 
@@ -238,12 +248,13 @@ app.post('/auth/login', async (c) => {
   }
   clearFailedLogins(username)
 
+  const scope = await resolveBranchScope(user.id, user.branchId)
   const authUser = {
     id:          user.id,
     username:    user.username,
     displayName: user.displayName,
     role:        user.role as NonNullable<AppContext['user']>['role'],
-    branchId:    user.branchId,
+    ...scope,
   }
   getDb().update(users).set({ lastLoginAt: new Date().toISOString() }).where(eq(users.id, user.id)).catch(() => void 0)
   return c.json(await issueWebSession(c, authUser))

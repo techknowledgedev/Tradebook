@@ -208,6 +208,8 @@ export const customers = sqliteTable('customers', {
   openingBalance: integer('opening_balance').notNull().default(0),
   balance:        integer('balance').notNull().default(0),
   loyaltyPoints:  integer('loyalty_points').notNull().default(0),
+  // Excluded from automated payment-reminder sends when true
+  reminderOptOut: integer('reminder_opt_out', { mode: 'boolean' }).notNull().default(false),
   notes:          text('notes').default(''),
   // Bank details
   bankName:          text('bank_name').default(''),
@@ -547,6 +549,57 @@ export const recurringInvoices = sqliteTable('recurring_invoices', {
   updatedAt:       text('updated_at').notNull().default(now),
 })
 
+// ── User ↔ Branch assignments (multi-branch managers) ─────────────────────────
+// A user with rows here may act in that SET of branches. Users with no rows
+// fall back to users.branchId (single branch) or all branches when that's null.
+export const userBranches = sqliteTable('user_branches', {
+  id:       integer('id').primaryKey({ autoIncrement: true }),
+  userId:   integer('user_id').notNull().references(() => users.id),
+  branchId: integer('branch_id').notNull().references(() => branches.id),
+}, (table) => ({
+  userBranchesUnique: uniqueIndex('user_branches_user_branch_unique').on(table.userId, table.branchId),
+  userBranchesUserIdx: index('user_branches_user_idx').on(table.userId),
+}))
+
+// ── Attachments (bill images / receipts on records) ───────────────────────────
+export const attachments = sqliteTable('attachments', {
+  id:        integer('id').primaryKey({ autoIncrement: true }),
+  // entity: purchase_invoice | expense | sale_invoice
+  entity:    text('entity').notNull(),
+  entityId:  integer('entity_id').notNull(),
+  filename:  text('filename').notNull(),
+  mimeType:  text('mime_type').notNull(),
+  size:      integer('size').notNull().default(0),   // bytes
+  data:      blob('data').notNull(),                 // raw file bytes
+  createdBy: integer('created_by').references(() => users.id),
+  createdAt: text('created_at').notNull().default(now),
+}, (table) => ({
+  attachmentsEntityIdx: index('attachments_entity_idx').on(table.entity, table.entityId),
+}))
+
+// ── Cash Sessions (POS day-close / Z-report) ──────────────────────────────────
+// One open session per branch scope. Expected cash is computed at close time
+// from cash payments/expenses recorded while the session was open.
+export const cashSessions = sqliteTable('cash_sessions', {
+  id:            integer('id').primaryKey({ autoIncrement: true }),
+  branchId:      integer('branch_id').references(() => branches.id), // null = all-branch scope
+  status:        text('status').notNull().default('open'), // open|closed
+  openingFloat:  integer('opening_float').notNull().default(0),   // paisa
+  cashSales:     integer('cash_sales').notNull().default(0),      // filled at close
+  cashPurchases: integer('cash_purchases').notNull().default(0),
+  cashExpenses:  integer('cash_expenses').notNull().default(0),
+  expectedCash:  integer('expected_cash').notNull().default(0),
+  countedCash:   integer('counted_cash').notNull().default(0),
+  variance:      integer('variance').notNull().default(0),        // counted − expected
+  notes:         text('notes').default(''),
+  openedBy:      integer('opened_by').references(() => users.id),
+  openedAt:      text('opened_at').notNull().default(now),
+  closedBy:      integer('closed_by').references(() => users.id),
+  closedAt:      text('closed_at'),
+}, (table) => ({
+  cashSessionsBranchStatusIdx: index('cash_sessions_branch_status_idx').on(table.branchId, table.status),
+}))
+
 // ── Type exports ──────────────────────────────────────────────────────────────
 export type Branch             = typeof branches.$inferSelect
 export type User               = typeof users.$inferSelect
@@ -572,3 +625,6 @@ export type StockTransfer = typeof stockTransfers.$inferSelect
 export type Expense            = typeof expenses.$inferSelect
 export type AuditLog           = typeof auditLogs.$inferSelect
 export type RecurringInvoice   = typeof recurringInvoices.$inferSelect
+export type CashSession        = typeof cashSessions.$inferSelect
+export type UserBranch         = typeof userBranches.$inferSelect
+export type Attachment         = typeof attachments.$inferSelect

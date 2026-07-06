@@ -1,7 +1,9 @@
 import { createClient }  from '@libsql/client'
+import type { Client }   from '@libsql/client'
 import { drizzle }       from 'drizzle-orm/libsql'
 import { migrate }       from 'drizzle-orm/libsql/migrator'
 import { join }          from 'path'
+import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'fs'
 import { app }           from 'electron'
 import bcrypt            from 'bcryptjs'
 const { hash } = bcrypt
@@ -12,6 +14,7 @@ import { users, settings, branches } from '@tradebook/shared/schema/tables'
 // Module-level singleton
 let _db: ReturnType<typeof drizzle<typeof schema>> | null = null
 let _dbPath = ''
+let _client: Client | null = null
 
 export function getDb(): ReturnType<typeof drizzle<typeof schema>> {
   if (!_db) throw new Error('Database not initialised — call initDb() first')
@@ -20,6 +23,57 @@ export function getDb(): ReturnType<typeof drizzle<typeof schema>> {
 
 export function getDbPath(): string { return _dbPath }
 
+// ── Cloud Sync (Beta) — LibSQL embedded replica ─────────────────────────────
+// When sync.json exists in userData ({ url, authToken, intervalSec? }), the
+// local SQLite file is opened as an embedded replica of a remote libsql/Turso
+// database: reads stay local, writes are forwarded to the primary, and
+// client.sync() pulls the latest state on an interval. Delete sync.json (via
+// the Backup panel) to return to a plain local database.
+export interface SyncConfig { url: string; authToken?: string; intervalSec?: number }
+
+interface SyncStatus {
+  enabled:    boolean
+  url:        string
+  lastSyncAt: string | null
+  lastError:  string | null
+}
+const syncStatus: SyncStatus = { enabled: false, url: '', lastSyncAt: null, lastError: null }
+let syncTimer: NodeJS.Timeout | null = null
+
+function syncConfigPath(): string { return join(app.getPath('userData'), 'sync.json') }
+
+export function loadSyncConfig(): SyncConfig | null {
+  try {
+    const raw = JSON.parse(readFileSync(syncConfigPath(), 'utf-8')) as SyncConfig
+    if (typeof raw?.url === 'string' && /^(libsql|https|wss):\/\//.test(raw.url)) return raw
+  } catch { /* absent or invalid — sync disabled */ }
+  return null
+}
+
+export function saveSyncConfig(config: SyncConfig | null): void {
+  if (config === null) {
+    try { if (existsSync(syncConfigPath())) unlinkSync(syncConfigPath()) } catch { /* ignore */ }
+  } else {
+    writeFileSync(syncConfigPath(), JSON.stringify(config, null, 2))
+  }
+}
+
+export function getSyncStatus(): SyncStatus { return { ...syncStatus } }
+
+export async function syncNow(): Promise<SyncStatus> {
+  if (!_client || !syncStatus.enabled) {
+    return { ...syncStatus, lastError: syncStatus.enabled ? 'Database not ready' : 'Sync is not configured' }
+  }
+  try {
+    await _client.sync()
+    syncStatus.lastSyncAt = new Date().toISOString()
+    syncStatus.lastError  = null
+  } catch (err) {
+    syncStatus.lastError = err instanceof Error ? err.message : String(err)
+  }
+  return { ...syncStatus }
+}
+
 export async function initDb(): Promise<void> {
   const isTest  = process.env.NODE_ENV === 'test'
   const dbPath  = isTest
@@ -27,9 +81,39 @@ export async function initDb(): Promise<void> {
     : join(app.getPath('userData'), 'tradebook.db')
   _dbPath = dbPath
 
-  const client = createClient({
-    url: dbPath === ':memory:' ? ':memory:' : `file:${dbPath}`,
-  })
+  const syncConfig = isTest ? null : loadSyncConfig()
+  if (syncConfig) {
+    syncStatus.enabled = true
+    syncStatus.url     = syncConfig.url
+  }
+
+  const client = createClient(
+    syncConfig
+      ? {
+          url:       `file:${dbPath}`,
+          syncUrl:   syncConfig.url,
+          authToken: syncConfig.authToken || undefined,
+        }
+      : { url: dbPath === ':memory:' ? ':memory:' : `file:${dbPath}` },
+  )
+  _client = client
+
+  // Initial pull from the remote primary (non-fatal when offline — the local
+  // replica keeps serving reads; writes will fail until connectivity returns)
+  if (syncConfig) {
+    try {
+      await client.sync()
+      syncStatus.lastSyncAt = new Date().toISOString()
+    } catch (err) {
+      syncStatus.lastError = err instanceof Error ? err.message : String(err)
+      console.warn('[DB] Initial cloud sync failed (continuing with local replica):', syncStatus.lastError)
+    }
+    // Periodic background sync
+    const intervalMs = Math.max(30, syncConfig.intervalSec ?? 300) * 1000
+    if (syncTimer) clearInterval(syncTimer)
+    syncTimer = setInterval(() => { void syncNow() }, intervalMs)
+    syncTimer.unref()
+  }
 
   _db = drizzle(client, { schema })
 
@@ -237,6 +321,15 @@ async function applySchemaPatches(client: ReturnType<typeof createClient>): Prom
     // ── 2026-07 enhancement: per-branch invoice numbering ────────────────
     `ALTER TABLE branches ADD COLUMN code        TEXT    NOT NULL DEFAULT ''`,
     `ALTER TABLE branches ADD COLUMN invoice_seq INTEGER NOT NULL DEFAULT 0`,
+    // ── 2026-07 enhancement: day-close, user-branch sets, attachments, reminders ──
+    `CREATE TABLE IF NOT EXISTS cash_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, branch_id INTEGER REFERENCES branches(id), status TEXT NOT NULL DEFAULT 'open', opening_float INTEGER NOT NULL DEFAULT 0, cash_sales INTEGER NOT NULL DEFAULT 0, cash_purchases INTEGER NOT NULL DEFAULT 0, cash_expenses INTEGER NOT NULL DEFAULT 0, expected_cash INTEGER NOT NULL DEFAULT 0, counted_cash INTEGER NOT NULL DEFAULT 0, variance INTEGER NOT NULL DEFAULT 0, notes TEXT DEFAULT '', opened_by INTEGER REFERENCES users(id), opened_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), closed_by INTEGER REFERENCES users(id), closed_at TEXT)`,
+    `CREATE INDEX IF NOT EXISTS cash_sessions_branch_status_idx ON cash_sessions (branch_id, status)`,
+    `CREATE TABLE IF NOT EXISTS user_branches (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id), branch_id INTEGER NOT NULL REFERENCES branches(id))`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS user_branches_user_branch_unique ON user_branches (user_id, branch_id)`,
+    `CREATE INDEX IF NOT EXISTS user_branches_user_idx ON user_branches (user_id)`,
+    `CREATE TABLE IF NOT EXISTS attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, filename TEXT NOT NULL, mime_type TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, data BLOB NOT NULL, created_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`,
+    `CREATE INDEX IF NOT EXISTS attachments_entity_idx ON attachments (entity, entity_id)`,
+    `ALTER TABLE customers ADD COLUMN reminder_opt_out INTEGER NOT NULL DEFAULT 0`,
   ]
   for (const stmt of patches) {
     try {

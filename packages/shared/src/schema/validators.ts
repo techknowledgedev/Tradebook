@@ -148,6 +148,7 @@ export const createCustomerSchema = z.object({
   creditLimit:    z.number().int().min(0).default(0),
   creditDays:     z.number().int().min(0).default(0),
   openingBalance: z.number().int().default(0),
+  reminderOptOut: z.boolean().default(false),
   notes:          z.string().max(1000).default(''),
   // Bank details
   bankName:          z.string().max(100).default(''),
@@ -262,6 +263,9 @@ export const createUserSchema = z.object({
   displayName: z.string().min(1).max(100),
   role:        z.enum(['owner', 'admin', 'cashier', 'viewer']),
   branchId:    z.number().int().positive().optional(),
+  // Multi-branch managers: full set of branches the user may work in.
+  // [] / omitted = unrestricted (or single-branch via branchId above).
+  branchIds:   z.array(z.number().int().positive()).max(50).optional(),
 })
 export const updateUserSchema = createUserSchema.omit({ password: true }).partial().extend({ id: z.number().int().positive() })
 

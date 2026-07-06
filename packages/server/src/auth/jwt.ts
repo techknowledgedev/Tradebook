@@ -49,12 +49,16 @@ export async function verifyAccessToken(token: string): Promise<AuthUser | null>
   try {
     const { payload } = await jwtVerify(token, secret)
     if (typeof payload['id'] !== 'number') return null
+    const branchIds = Array.isArray(payload['branchIds'])
+      ? (payload['branchIds'] as unknown[]).filter((b): b is number => typeof b === 'number')
+      : undefined
     return {
       id:          payload['id'] as number,
       username:    payload['username'] as string,
       displayName: payload['displayName'] as string,
       role:        payload['role'] as AuthUser['role'],
       branchId:    (payload['branchId'] as number | null) ?? null,
+      ...(branchIds && branchIds.length ? { branchIds } : {}),
     }
   } catch {
     return null

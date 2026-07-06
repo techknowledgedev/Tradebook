@@ -17,6 +17,11 @@ vi.mock('@/trpc', () => ({
     },
     suppliers: { list: { useQuery: vi.fn() } },
     settings:  { get:  { useQuery: vi.fn() } },
+    attachments: {
+      list:   { useQuery: vi.fn(() => ({ data: [], isLoading: false })) },
+      upload: { useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })) },
+      delete: { useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })) },
+    },
     useUtils: vi.fn(),
   },
 }))

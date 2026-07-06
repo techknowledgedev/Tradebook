@@ -4,7 +4,7 @@ import {
   LogOut, Moon, Sun, Monitor, Search, ChevronRight,
   Settings, Bell, LayoutDashboard, ShoppingCart,
   PackageSearch, Users, Truck, Warehouse, Package, BarChart3,
-  CreditCard, RotateCcw, ClipboardList, Star,
+  CreditCard, RotateCcw, ClipboardList, Star, Wallet, BellRing,
 } from 'lucide-react'
 import { useAuthStore }  from '@/stores/auth.store'
 import { useUIStore }    from '@/stores/ui.store'
@@ -26,6 +26,8 @@ const ROUTE_LABELS: Record<string, { label: string; icon?: React.ElementType }> 
   '/expenses':     { label: 'Expenses',        icon: CreditCard },
   '/reports':      { label: 'Reports',         icon: BarChart3 },
   '/premium':      { label: 'Premium Features',icon: Star },
+  '/day-close':    { label: 'Day Close',       icon: Wallet },
+  '/reminders':    { label: 'Payment Reminders', icon: BellRing },
   '/settings':     { label: 'Settings',        icon: Settings },
 }
 
@@ -162,6 +164,9 @@ export default function Header() {
           <Bell size={15} />
         </button>
 
+        {/* Branch switcher — multi-branch managers & unrestricted admins/owners */}
+        {user && <BranchSwitcher />}
+
         {/* Avatar + dropdown */}
         {user && (
           <div className="relative" ref={dropdownRef}>
@@ -260,3 +265,55 @@ export default function Header() {
   )
 }
 
+
+
+/**
+ * Active-branch switcher.
+ * Shown for users with a multi-branch set (switch within the set) and for
+ * unrestricted owners/admins (focus any branch, or "All branches").
+ * Switching re-issues the session token scoped to the chosen branch.
+ */
+function BranchSwitcher() {
+  const user    = useAuthStore((s) => s.user)
+  const setAuth = useAuthStore((s) => s.setAuth)
+  const utils   = trpc.useUtils()
+  const { data: branches = [] } = trpc.branches.list.useQuery(undefined, { staleTime: 60_000 })
+
+  const switchMut = trpc.auth.switchBranch.useMutation({
+    onSuccess: ({ user: nextUser, token }) => {
+      setAuth(nextUser, token)
+      void utils.invalidate()
+    },
+  })
+
+  if (!user) return null
+  const allowedIds    = user.branchIds ?? []
+  const isSetUser     = allowedIds.length > 1
+  const isUnrestricted = allowedIds.length === 0 && user.branchId === null && (user.role === 'owner' || user.role === 'admin')
+  // Unrestricted users who focused a branch need the switcher to get back to "All"
+  const isFocusable   = allowedIds.length === 0 && (user.role === 'owner' || user.role === 'admin')
+  if (!isSetUser && !isUnrestricted && !(isFocusable && user.branchId !== null)) return null
+
+  const options = isSetUser
+    ? branches.filter((b) => allowedIds.includes(b.id) && b.isActive)
+    : branches.filter((b) => b.isActive)
+
+  return (
+    <select
+      value={user.branchId ?? ''}
+      disabled={switchMut.isPending}
+      onChange={(e) => {
+        const value = e.target.value === '' ? null : Number(e.target.value)
+        switchMut.mutate({ branchId: value })
+      }}
+      title="Active branch"
+      className="text-xs rounded-lg px-2 py-1.5 border cursor-pointer"
+      style={{ backgroundColor: 'var(--nav-hover-bg)', color: 'var(--text-secondary)', borderColor: 'var(--border-color, transparent)' }}
+    >
+      {!isSetUser && <option value="">All branches</option>}
+      {options.map((b) => (
+        <option key={b.id} value={b.id}>{b.name}</option>
+      ))}
+    </select>
+  )
+}

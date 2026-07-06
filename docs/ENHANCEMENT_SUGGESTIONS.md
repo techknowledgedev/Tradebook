@@ -51,13 +51,13 @@ See [AUDIT_REPORT_03-07-2026.md](AUDIT_REPORT_03-07-2026.md) — RBAC hierarchy,
 5. ✅ **GSTR-1 / GSTR-3B export** — Reports → GST Returns: B2B (per-GSTIN, rate-wise) and B2CS (consolidated) tables with CSV/JSON export, plus a GSTR-3B summary (3.1a outward, 4A5 ITC, net payable).
 6. ✅ **Barcode label printing** — Products → Print Labels: per-product copies, Avery 65-up / 40-up A4 presets, CODE128 barcodes (jsbarcode), MRP or selling price.
 
-### Medium term
+### Medium term — ✅ ALL DELIVERED (05 July 2026)
 
-7. **Desktop ↔ cloud sync** — both platforms already use LibSQL; embedded replicas (Turso-style) would give shops offline desktops that sync to a central server when online. This is the single biggest architectural unlock (multi-shop + offline).
-8. **Multi-branch manager role** — users scoped to a *set* of branches (today: one or all). Requires a `user_branches` join table and swapping the scalar guard for an `inArray` check — the guard pattern is already centralised.
-9. **Payment reminders automation** — recurring engine + SMS/WhatsApp integrations exist; add scheduled dunning for invoices past `dueDate` with per-customer opt-out.
-10. **Cash drawer / day-close (Z-report)** — POS mode exists but there's no shift open/close with expected-vs-counted cash reconciliation; heavily requested in retail.
-11. **Attachment support** — purchase bills/expense receipts as images on records (desktop: file copy into userData; web: volume storage with size limits).
+7. ✅ **Desktop ↔ cloud sync (Beta)** — the desktop DB can run as a LibSQL **embedded replica** of a remote libsql/Turso primary: reads stay local, writes forward to the cloud, background pull every 5 min (configurable). Configure in Backup & Restore → Cloud Sync (`sync.json` in userData); restart to apply. Offline reads always work; writes need connectivity while sync is on.
+8. ✅ **Multi-branch manager role** — `user_branches` join table + an **active-branch switcher** in the header. Managers get a SET of allowed branches; every existing branch guard keeps working against the session's active branch, and `auth.switchBranch` re-issues the session after validating the target against the set (server-side). Unrestricted owners/admins can also focus a single branch or return to "All branches". Users panel now has branch-assignment checkboxes (none = all · one = fixed · several = switchable set).
+9. ✅ **Payment reminders** — Finance → Payment Reminders: overdue-invoice list (days-overdue badges, outstanding summary), per-row SMS/WhatsApp sends using the configured `smsTemplate` placeholders, bulk WhatsApp (max 20), and per-customer opt-out (`customers.reminder_opt_out`).
+10. ✅ **Cash drawer / day-close (Z-report)** — Finance → Day Close: open a session with a float, live expected-cash (float + cash sales − cash purchases − cash expenses, branch-scoped), close with counted cash → variance archived in `cash_sessions` history.
+11. ✅ **Attachments** — bill photos / PDF receipts (max 5 × 2 MB, PNG/JPEG/WebP/PDF) on purchase invoices (detail page) and expenses (paperclip per row), stored as blobs with audit logging.
 
 ### Longer term
 
@@ -68,6 +68,6 @@ See [AUDIT_REPORT_03-07-2026.md](AUDIT_REPORT_03-07-2026.md) — RBAC hierarchy,
 
 ### Suggested priority order (remaining items)
 
-`10 → 7 → 8 → 9 → 11 → 12 → 13 → 14 → 15`
+`12 → 13 → 14 → 15`
 
-Rationale: 10 (day-close) is the most-requested retail gap; 7 (sync) should be prototyped early because it influences every schema decision after it.
+Rationale: 12 (PWA/mobile dashboard) is nearly free given the SPA is already served by Hono; 13 (IRP e-invoice API) matters for larger customers; 14/15 as demand appears.

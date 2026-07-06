@@ -278,6 +278,123 @@ export default function Backup() {
           )}
         </div>
       )}
+
+      {/* ── Cloud Sync (Beta) — LibSQL embedded replica ─────────────────── */}
+      {isElectron && <CloudSyncCard />}
+    </div>
+  )
+}
+
+/**
+ * Cloud Sync (Beta): keeps the local desktop DB as an embedded replica of a
+ * remote libsql/Turso database. Reads stay local; writes are forwarded to the
+ * primary; a background pull runs on an interval. Requires an app restart
+ * after changing the configuration.
+ */
+function CloudSyncCard() {
+  const addToast = useUIStore((s) => s.addToast)
+  const [config, setConfig]   = useState<{ url: string; hasToken: boolean; intervalSec: number } | null>(null)
+  const [status, setStatus]   = useState<{ enabled: boolean; url: string; lastSyncAt: string | null; lastError: string | null } | null>(null)
+  const [url, setUrl]         = useState('')
+  const [token, setToken]     = useState('')
+  const [busy, setBusy]       = useState(false)
+  const [syncBusy, setSyncBusy] = useState(false)
+
+  const refresh = useCallback(async () => {
+    if (!window.api) return
+    const [cfg, st] = await Promise.all([window.api.syncGetConfig(), window.api.syncStatus()])
+    setConfig(cfg)
+    setStatus(st)
+    if (cfg) setUrl(cfg.url)
+  }, [])
+  useEffect(() => { void refresh() }, [refresh])
+
+  const save = async () => {
+    if (!window.api) return
+    setBusy(true)
+    const res = await window.api.syncSetConfig({ url: url.trim(), authToken: token.trim() || undefined })
+    setBusy(false)
+    if (!res.ok) { addToast({ type: 'error', title: 'Invalid sync config', message: res.error }); return }
+    setToken('')
+    addToast({ type: 'success', title: 'Sync configured', message: 'Restart TradeBook to activate cloud sync.' })
+    void refresh()
+  }
+
+  const disable = async () => {
+    if (!window.api) return
+    if (!confirm('Disable cloud sync? The local database keeps all data; it just stops syncing. Restart required.')) return
+    await window.api.syncSetConfig(null)
+    setUrl(''); setToken('')
+    addToast({ type: 'success', title: 'Sync disabled', message: 'Restart TradeBook to apply.' })
+    void refresh()
+  }
+
+  const syncNowClick = async () => {
+    if (!window.api) return
+    setSyncBusy(true)
+    const st = await window.api.syncNow()
+    setSyncBusy(false)
+    setStatus(st)
+    if (st.lastError) addToast({ type: 'error', title: 'Sync failed', message: st.lastError })
+    else addToast({ type: 'success', title: 'Synced with cloud' })
+  }
+
+  return (
+    <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+      <div className="flex items-center gap-3">
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${status?.enabled ? 'bg-green-500/10' : 'bg-slate-700/50'}`}>
+          {status?.enabled ? <Cloud size={18} className="text-green-400" /> : <CloudOff size={18} className="text-slate-400" />}
+        </div>
+        <div className="flex-1">
+          <h3 className="font-semibold text-white">Cloud Sync <span className="text-[10px] align-middle bg-indigo-600/30 text-indigo-300 px-1.5 py-0.5 rounded-full ml-1">BETA</span></h3>
+          <p className="text-xs text-slate-400">
+            {status?.enabled
+              ? `Replicating from ${status.url}${status.lastSyncAt ? ` · last sync ${new Date(status.lastSyncAt).toLocaleTimeString()}` : ''}`
+              : 'Turn this desktop into a live replica of a libsql/Turso cloud database'}
+          </p>
+        </div>
+        <div className={`text-xs px-2.5 py-1 rounded-full font-medium ${status?.enabled ? 'bg-green-500/20 text-green-400' : 'bg-slate-700 text-slate-400'}`}>
+          {status?.enabled ? 'Active' : 'Off'}
+        </div>
+      </div>
+
+      {status?.lastError && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-xs text-red-300">
+          Last sync error: {status.lastError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3">
+        <div>
+          <label className="block text-xs font-medium text-slate-400 mb-1">Sync URL (libsql:// or https://)</label>
+          <input className="input w-full font-mono text-sm" placeholder="libsql://your-db.turso.io" value={url} onChange={(e) => setUrl(e.target.value)} />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-400 mb-1">Auth Token {config?.hasToken && <span className="text-slate-500">(saved — leave blank to keep)</span>}</label>
+          <input className="input w-full font-mono text-sm" type="password" placeholder={config?.hasToken ? '••••••••' : 'eyJhbGciOi…'} value={token} onChange={(e) => setToken(e.target.value)} />
+        </div>
+      </div>
+
+      <div className="flex gap-2 flex-wrap">
+        <button onClick={save} disabled={busy || !url.trim()} className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg disabled:opacity-50 transition-colors">
+          <CloudUpload size={14} /> {busy ? 'Saving…' : 'Save & Enable'}
+        </button>
+        {status?.enabled && (
+          <button onClick={syncNowClick} disabled={syncBusy} className="flex items-center gap-2 px-4 py-2 text-sm bg-slate-700 hover:bg-slate-600 text-white rounded-lg disabled:opacity-50 transition-colors">
+            <RefreshCw size={14} className={syncBusy ? 'animate-spin' : ''} /> Sync Now
+          </button>
+        )}
+        {config && (
+          <button onClick={disable} className="flex items-center gap-2 px-4 py-2 text-sm bg-red-600/20 hover:bg-red-600/30 text-red-300 rounded-lg transition-colors">
+            <Trash2 size={14} /> Disable
+          </button>
+        )}
+      </div>
+
+      <p className="text-[11px] text-slate-500">
+        Writes are forwarded to the cloud primary, so creating invoices needs connectivity while sync is on.
+        Reads always work offline from the local replica. Changing this setting requires an app restart.
+      </p>
     </div>
   )
 }

@@ -36,6 +36,8 @@ const Quotations      = lazy(() => import('./pages/quotations/Quotations'))
 const QuotationDetail = lazy(() => import('./pages/quotations/QuotationDetail'))
 const RecurringInvoices = lazy(() => import('./pages/sales/RecurringInvoices'))
 const PremiumFeatures = lazy(() => import('./pages/premium/PremiumFeatures'))
+const DayClose        = lazy(() => import('./pages/finance/DayClose'))
+const Reminders       = lazy(() => import('./pages/finance/Reminders'))
 
 const PageFallback = () => (
   <div className="flex items-center justify-center h-full text-slate-400">
@@ -68,6 +70,8 @@ function AppRoutes() {
         <Route path="sales/:id"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleDetail /></Suspense></ErrorBoundary>} />
         <Route path="sales/:id/return" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><SaleReturn /></Suspense></ErrorBoundary>} />
         <Route path="recurring"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><RecurringInvoices /></Suspense></ErrorBoundary>} />
+        <Route path="day-close"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><DayClose /></Suspense></ErrorBoundary>} />
+        <Route path="reminders"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Reminders /></Suspense></ErrorBoundary>} />
         <Route path="purchases"    element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Purchases /></Suspense></ErrorBoundary>} />
         <Route path="purchases/:id" element={<ErrorBoundary><Suspense fallback={<PageFallback />}><PurchaseDetail /></Suspense></ErrorBoundary>} />
         <Route path="products/*"   element={<ErrorBoundary><Suspense fallback={<PageFallback />}><Products /></Suspense></ErrorBoundary>} />
