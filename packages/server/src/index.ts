@@ -15,6 +15,8 @@ import { users, userBranches } from '@tradebook/shared/schema/tables'
 import { eq }                  from 'drizzle-orm'
 import bcrypt                  from 'bcryptjs'
 import { randomUUID, randomBytes, createHash, createCipheriv, createDecipheriv } from 'crypto'
+import { existsSync, readFileSync } from 'fs'
+import { join } from 'path'
 import type { SecretCipher }   from '@tradebook/shared/trpc/context'
 
 const app = new Hono()
@@ -316,19 +318,32 @@ app.all('/trpc/*', async (c) => {
 })
 
 // ── Serve renderer SPA ───────────────────────────────────────────────────────
-app.use(
-  '/*',
-  serveStatic({
-    root: './public',
-    onNotFound: (_path, c) => {
-      // SPA fallback — serve index.html for all unmatched routes
-      void c.html(
-        '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
-        '<p>Build the renderer first: <code>pnpm build</code></p></body></html>',
-      )
-    },
-  }),
-)
+// Cache policy: hashed /assets/* are immutable; sw.js must revalidate on every
+// fetch so PWA updates roll out promptly; index.html is never cached.
+app.use('/*', async (c, next) => {
+  await next()
+  const path = new URL(c.req.url).pathname
+  if (path.startsWith('/assets/')) {
+    c.header('Cache-Control', 'public, max-age=31536000, immutable')
+  } else if (path === '/sw.js' || path === '/' || path === '/index.html' || path === '/manifest.webmanifest') {
+    c.header('Cache-Control', 'no-cache')
+  }
+})
+app.use('/*', serveStatic({ root: './public' }))
+
+// SPA fallback — client-side routes (e.g. /sales, /reports) load the app shell
+const spaIndexPath = join(process.cwd(), 'public', 'index.html')
+app.get('/*', (c) => {
+  if (!existsSync(spaIndexPath)) {
+    return c.html(
+      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+      '<p>Build the renderer first: <code>pnpm build</code></p></body></html>',
+      503,
+    )
+  }
+  c.header('Cache-Control', 'no-cache')
+  return c.html(readFileSync(spaIndexPath, 'utf8'))
+})
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 const PORT = Number(process.env['PORT'] ?? 3000)

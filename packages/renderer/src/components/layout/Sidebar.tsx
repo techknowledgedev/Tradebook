@@ -5,7 +5,7 @@ import {
   Settings, ChevronLeft, ChevronRight, CreditCard, Monitor, ClipboardList,
   RotateCcw, Star, Tag, ChevronDown, Wallet, BellRing,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useUIStore }  from '@/stores/ui.store'
 import { useAuthStore } from '@/stores/auth.store'
 import AppLogo from '@/components/ui/AppLogo'
@@ -209,31 +209,47 @@ function NavGroupSection({
 }
 
 export default function Sidebar() {
-  const { sidebarCollapsed, toggleSidebar } = useUIStore()
+  const { sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNav } = useUIStore()
   const user = useAuthStore((s) => s.user)
+  const location = useLocation()
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
 
   const toggleGroup = (id: string) =>
     setOpenGroups(prev => ({ ...prev, [id]: prev[id] === false ? true : false }))
 
+  // Close the mobile drawer after navigating
+  useEffect(() => { setMobileNav(false) }, [location.pathname, setMobileNav])
+
+  // The phone drawer is always shown expanded — icon-only mode is a desktop affordance
+  const collapsed = sidebarCollapsed && !mobileNavOpen
+
   return (
+    <>
+      {/* Mobile backdrop */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          onClick={() => setMobileNav(false)}
+        />
+      )}
     <aside
       className={`
         fixed left-0 top-0 h-screen z-40 flex flex-col
         border-r transition-all duration-200 no-select
-        ${sidebarCollapsed ? 'w-16' : 'w-[var(--sidebar-width)]'}
+        ${collapsed ? 'w-16' : 'w-[var(--sidebar-width)]'}
+        ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0
       `}
       style={{ backgroundColor: 'var(--bg-sidebar)', borderColor: 'var(--border-color)' }}
     >
       {/* Logo */}
       <div
-        className={`flex items-center gap-3 px-4 h-14 border-b flex-shrink-0 ${sidebarCollapsed ? 'justify-center' : ''}`}
+        className={`flex items-center gap-3 px-4 h-14 border-b flex-shrink-0 ${collapsed ? 'justify-center' : ''}`}
         style={{ borderColor: 'var(--border-color)' }}
       >
         <div className="flex-shrink-0">
           <AppLogo size={30} />
         </div>
-        {!sidebarCollapsed && (
+        {!collapsed && (
           <div className="min-w-0">
             <span
               className="font-bold tracking-tight text-sm block"
@@ -254,7 +270,7 @@ export default function Sidebar() {
           <NavGroupSection
             key={group.id}
             group={group}
-            collapsed={sidebarCollapsed}
+            collapsed={collapsed}
             openGroups={openGroups}
             toggleGroup={toggleGroup}
           />
@@ -268,14 +284,14 @@ export default function Sidebar() {
       >
         <NavLink
           to="/settings"
-          title={sidebarCollapsed ? 'Settings' : undefined}
+          title={collapsed ? 'Settings' : undefined}
           className={({ isActive }) =>
             [
               'relative flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-all duration-150 mb-1',
               isActive
                 ? 'text-[var(--nav-active-text)]'
                 : 'text-[var(--nav-text)] hover:text-[var(--text-primary)]',
-              sidebarCollapsed ? 'justify-center' : '',
+              collapsed ? 'justify-center' : '',
             ].join(' ')
           }
           style={({ isActive }) => ({
@@ -297,15 +313,15 @@ export default function Sidebar() {
                 />
               )}
               <Settings size={16} style={{ flexShrink: 0 }} />
-              {!sidebarCollapsed && <span>Settings</span>}
+              {!collapsed && <span>Settings</span>}
             </>
           )}
         </NavLink>
 
         <button
           onClick={toggleSidebar}
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex items-center gap-2.5 px-3 py-2 rounded-lg w-full text-[13px] transition-all duration-150"
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden lg:flex items-center gap-2.5 px-3 py-2 rounded-lg w-full text-[13px] transition-all duration-150"
           style={{ color: 'var(--text-muted)' }}
           onMouseEnter={(e) => {
             e.currentTarget.style.backgroundColor = 'var(--nav-hover-bg)'
@@ -316,8 +332,8 @@ export default function Sidebar() {
             e.currentTarget.style.color = 'var(--text-muted)'
           }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', justifyContent: sidebarCollapsed ? 'center' : undefined, width: '100%' }}>
-            {sidebarCollapsed
+          <span style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', justifyContent: collapsed ? 'center' : undefined, width: '100%' }}>
+            {collapsed
               ? <ChevronRight size={16} />
               : <><ChevronLeft size={16} /><span>Collapse</span></>}
           </span>
@@ -325,7 +341,7 @@ export default function Sidebar() {
       </div>
 
       {/* User footer */}
-      {user && !sidebarCollapsed && (
+      {user && !collapsed && (
         <div
           className="px-4 py-3 border-t flex items-center gap-3 flex-shrink-0"
           style={{ borderColor: 'var(--border-color)' }}
@@ -348,6 +364,7 @@ export default function Sidebar() {
         </div>
       )}
     </aside>
+    </>
   )
 }
 

@@ -2,7 +2,7 @@ import { useNavigate, useLocation }   from 'react-router-dom'
 import { useState, useRef, useEffect } from 'react'
 import {
   LogOut, Moon, Sun, Monitor, Search, ChevronRight,
-  Settings, Bell, LayoutDashboard, ShoppingCart,
+  Settings, Menu, LayoutDashboard, ShoppingCart,
   PackageSearch, Users, Truck, Warehouse, Package, BarChart3,
   CreditCard, RotateCcw, ClipboardList, Star, Wallet, BellRing,
 } from 'lucide-react'
@@ -41,7 +41,7 @@ function getBreadcrumb(pathname: string) {
 export default function Header() {
   const user      = useAuthStore((s) => s.user)
   const clearAuth = useAuthStore((s) => s.clearAuth)
-  const { theme, setTheme, setCommandPalette } = useUIStore()
+  const { theme, setTheme, setCommandPalette, setMobileNav } = useUIStore()
   const navigate  = useNavigate()
   const location  = useLocation()
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -99,6 +99,17 @@ export default function Header() {
     >
       {/* Left: business brand + breadcrumb */}
       <div className="flex items-center gap-2 min-w-0">
+        {/* Mobile nav toggle */}
+        <button
+          onClick={() => setMobileNav(true)}
+          title="Menu"
+          aria-label="Open navigation menu"
+          className="lg:hidden p-2 -ml-1 rounded-lg flex-shrink-0"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <Menu size={18} />
+        </button>
+
         {/* Business logo / app logo */}
         {bizLogo ? (
           <img src={bizLogo} alt={bizName} className="w-7 h-7 rounded-lg object-contain flex-shrink-0" />
@@ -145,23 +156,6 @@ export default function Header() {
           >
             Ctrl+K
           </span>
-        </button>
-
-        {/* Notification bell (placeholder) */}
-        <button
-          title="Notifications"
-          className="p-2 rounded-lg transition-all duration-150"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = 'var(--nav-hover-bg)'
-            e.currentTarget.style.color = 'var(--text-primary)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = ''
-            e.currentTarget.style.color = 'var(--text-muted)'
-          }}
-        >
-          <Bell size={15} />
         </button>
 
         {/* Branch switcher — multi-branch managers & unrestricted admins/owners */}

@@ -18,9 +18,8 @@
 async function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
   const pdfjs = await import('pdfjs-dist')
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-    // Vite turns the worker file into a served asset URL.
+    // Vite turns the worker file into a served asset URL ('?url' typed by vite/client).
     // pdfjs-dist v4 ships pdf.worker.mjs (no .min variant in the build dir).
-    // @ts-expect-error — Vite '?url' import has no type declaration
     const workerUrl = (await import('pdfjs-dist/build/pdf.worker.mjs?url')).default as string
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
   }

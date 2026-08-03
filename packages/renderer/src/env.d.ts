@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 /**
  * Type declarations for globals injected by the desktop preload or Vite define.
  */

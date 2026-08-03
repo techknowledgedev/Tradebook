@@ -8,6 +8,7 @@ out/
 build/
 .turbo/
 *.tsbuildinfo
+packages/server/public/
 
 # ── Runtime data ──────────────────────────────────────────────────────────────
 *.db

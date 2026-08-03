@@ -10,11 +10,13 @@ interface Toast {
 
 interface UIState {
   sidebarCollapsed:    boolean
+  mobileNavOpen:       boolean
   theme:               'light' | 'dark' | 'system'
   toasts:              Toast[]
   commandPaletteOpen:  boolean
 
   toggleSidebar:      () => void
+  setMobileNav:       (open: boolean) => void
   setTheme:           (theme: UIState['theme']) => void
   addToast:           (toast: Omit<Toast, 'id'>) => void
   dismissToast:       (id: string) => void
@@ -25,11 +27,14 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       sidebarCollapsed:   false,
+      mobileNavOpen:      false,
       theme:              'light',
       toasts:             [],
       commandPaletteOpen: false,
 
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+
+      setMobileNav: (open) => set({ mobileNavOpen: open }),
 
       setTheme: (theme) => {
         set({ theme })

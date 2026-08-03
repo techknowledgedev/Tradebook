@@ -381,7 +381,7 @@
 <nav id="sidebar">
   <div class="logo">
     <h2>TradeBook</h2>
-    <span>Version 3.0 — Complete Guide</span>
+    <span>Version 3.2 — Complete Guide</span>
   </div>
   <nav>
     <div class="section-label">Getting Started</div>
@@ -399,6 +399,7 @@
     <a href="#web-overview"><span class="icon">🌐</span> Web Overview</a>
     <a href="#web-deploy"><span class="icon">🐳</span> Deployment</a>
     <a href="#web-auth"><span class="icon">🔒</span> Authentication</a>
+    <a href="#mobile-pwa"><span class="icon">📱</span> Mobile App (PWA)</a>
 
     <div class="section-label">Using TradeBook</div>
     <a href="#dashboard"><span class="icon">📊</span> Dashboard</a>
@@ -411,6 +412,9 @@
     <a href="#suppliers"><span class="icon">🏭</span> Suppliers</a>
     <a href="#expenses"><span class="icon">💸</span> Expenses</a>
     <a href="#reports"><span class="icon">📈</span> Reports</a>
+    <a href="#day-close"><span class="icon">💰</span> Day Close</a>
+    <a href="#reminders"><span class="icon">🔔</span> Payment Reminders</a>
+    <a href="#shortcuts"><span class="icon">⌨️</span> Keyboard Shortcuts</a>
     <a href="#settings"><span class="icon">⚙️</span> Settings</a>
     <a href="#invoice-settings"><span class="icon">🧾</span> Invoice Layout</a>
 
@@ -844,8 +848,8 @@ cp .env.example .env
       <table>
         <thead><tr><th>Token</th><th>Storage</th><th>TTL</th><th>Purpose</th></tr></thead>
         <tbody>
-          <tr><td>Access Token</td><td>In-memory (JS)</td><td>15 min</td><td>API calls</td></tr>
-          <tr><td>Refresh Token</td><td>httpOnly cookie</td><td>7 days</td><td>Re-issue access token silently</td></tr>
+          <tr><td>Access Token</td><td>In-memory (JS)</td><td>15 min (JWT_ACCESS_EXPIRY)</td><td>API calls</td></tr>
+          <tr><td>Refresh Token</td><td>httpOnly cookie</td><td>30 days (JWT_REFRESH_EXPIRY)</td><td>Re-issue access token silently</td></tr>
         </tbody>
       </table>
     </div>
@@ -855,6 +859,53 @@ cp .env.example .env
     <div class="tip">
       <span class="info-icon">✅</span>
       <div>The httpOnly cookie makes the refresh token invisible to JavaScript — it cannot be stolen via XSS attacks.</div>
+    </div>
+
+    <div class="tip">
+      <span class="info-icon">ℹ️</span>
+      <div>Refresh-token sessions are held in server memory — restarting the server signs everyone out (they simply log in again).</div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="mobile-pwa">
+    <h2><div class="h2-icon">📱</div> Mobile App (PWA)</h2>
+    <p>The web portal is a <strong>Progressive Web App</strong>: it can be installed on a phone or tablet like a native app — home-screen icon, full-screen window, and an offline-capable app shell. This gives owners a phone dashboard for checking sales, stock, and payment reminders from anywhere.</p>
+
+    <h3>Requirements</h3>
+    <ul class="feature-list">
+      <li>A deployed web portal reachable over <strong>HTTPS</strong> (or <code>http://localhost</code> for testing) — browsers only allow service workers on secure origins</li>
+      <li>Any modern mobile browser — Chrome / Edge / Samsung Internet on Android, Safari on iOS 16.4+</li>
+    </ul>
+
+    <h3>Install on Android (Chrome / Edge)</h3>
+    <ol class="steps">
+      <li>Open your TradeBook URL in the browser and log in</li>
+      <li>Tap the <strong>⋮ menu → Add to Home screen</strong> (or accept the "Install app" prompt)</li>
+      <li>Confirm — TradeBook appears on the home screen and opens full-screen</li>
+    </ol>
+
+    <h3>Install on iPhone / iPad (Safari)</h3>
+    <ol class="steps">
+      <li>Open your TradeBook URL in Safari</li>
+      <li>Tap <strong>Share → Add to Home Screen</strong></li>
+      <li>Tap <strong>Add</strong> — the app icon appears on the home screen</li>
+    </ol>
+
+    <h3>App shortcuts</h3>
+    <p>Long-press the installed icon (Android) to jump straight to <strong>Point of Sale</strong>, <strong>Reports</strong>, or <strong>Payment Reminders</strong>.</p>
+
+    <h3>What works offline?</h3>
+    <p>The app shell (layout, icons, code) is cached by a service worker, so the app opens instantly even with a poor connection. Business data always comes from your server — viewing or entering data needs connectivity. Nothing sensitive is cached on the phone: API responses and credentials are never stored by the service worker.</p>
+
+    <div class="tip">
+      <span class="info-icon">💡</span>
+      <div>On a phone, navigation lives behind the ☰ menu button in the header. The full sidebar appears automatically on tablets in landscape and desktops.</div>
+    </div>
+
+    <div class="warn">
+      <span class="info-icon">⚠️</span>
+      <div>The desktop (Electron) app is unaffected by the PWA — service workers only register in web builds.</div>
     </div>
   </section>
 
@@ -1178,6 +1229,59 @@ cp .env.example .env
         <h4>Customer Aging</h4>
         <p>Outstanding balances grouped by 0–30, 31–60, 61–90, and 90+ days overdue.</p>
       </div>
+      <div class="card">
+        <div class="card-icon">🧮</div>
+        <h4>GST Returns</h4>
+        <p>GSTR-1 (B2B per-GSTIN and B2CS consolidated) and GSTR-3B summary with CSV / JSON export for your CA or the GST portal.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="day-close">
+    <h2><div class="h2-icon">💰</div> Day Close (Cash Sessions)</h2>
+    <p>Track the physical cash drawer against recorded transactions. Found under <strong>Finance → Day Close</strong>.</p>
+    <ol class="steps">
+      <li><strong>Open a session</strong> at the start of the day with a float (opening cash)</li>
+      <li>During the day the page shows <strong>live expected cash</strong>: float + cash sales − cash purchases − cash expenses (scoped to your branch)</li>
+      <li><strong>Close the session</strong> by entering the counted cash — the variance (over/short) is archived</li>
+      <li>Past sessions appear in the history list — an audit-friendly Z-report per day</li>
+    </ol>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="reminders">
+    <h2><div class="h2-icon">🔔</div> Payment Reminders</h2>
+    <p><strong>Finance → Payment Reminders</strong> lists every overdue invoice with days-overdue badges and an outstanding summary.</p>
+    <ul class="feature-list">
+      <li>Send per-invoice <strong>SMS or WhatsApp</strong> reminders using your configured template (placeholders for name, amount, invoice no., due date)</li>
+      <li><strong>Bulk WhatsApp</strong> — up to 20 reminders in one go</li>
+      <li>Per-customer <strong>opt-out</strong> so respected customers are never nagged</li>
+      <li>SMS / WhatsApp API credentials are configured under <strong>Settings</strong> and stored encrypted at rest</li>
+    </ul>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════ -->
+  <section id="shortcuts">
+    <h2><div class="h2-icon">⌨️</div> Keyboard Shortcuts</h2>
+    <p>Press <kbd>?</kbd> anywhere to see this list in-app. Shortcuts are disabled while typing in a field.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td><td>Open the command palette (search &amp; jump to any page)</td></tr>
+          <tr><td><kbd>G</kbd> then <kbd>D</kbd></td><td>Go to Dashboard</td></tr>
+          <tr><td><kbd>G</kbd> then <kbd>S</kbd></td><td>Go to Sales</td></tr>
+          <tr><td><kbd>G</kbd> then <kbd>P</kbd></td><td>Go to Purchases</td></tr>
+          <tr><td><kbd>G</kbd> then <kbd>I</kbd></td><td>Go to Inventory</td></tr>
+          <tr><td><kbd>G</kbd> then <kbd>C</kbd></td><td>Go to Customers</td></tr>
+          <tr><td><kbd>G</kbd> then <kbd>R</kbd></td><td>Go to Reports</td></tr>
+          <tr><td><kbd>F2</kbd></td><td>Open Point of Sale</td></tr>
+          <tr><td><kbd>F10</kbd></td><td>POS: step through checkout → confirm sale</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Toggle the shortcuts overlay</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Close modals / cancel</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 

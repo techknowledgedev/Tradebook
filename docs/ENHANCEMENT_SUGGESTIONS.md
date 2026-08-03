@@ -61,13 +61,13 @@ See [AUDIT_REPORT_03-07-2026.md](AUDIT_REPORT_03-07-2026.md) — RBAC hierarchy,
 
 ### Longer term
 
-12. **PWA/mobile companion** — the renderer is already a SPA served by Hono; a manifest + service worker gives owners a phone dashboard nearly free.
+12. ✅ **PWA/mobile companion** — DELIVERED (09 July 2026). The web build is an installable PWA: `manifest.webmanifest` (app name, icons incl. maskable, POS/Reports/Reminders shortcuts), a hand-rolled service worker (`sw.js`: network-first navigations with offline shell fallback, cache-first hashed assets, `/trpc` `/auth` never cached), registration web-only/prod-only (skipped in Electron), Hono SPA fallback + immutable asset cache headers, and a mobile drawer layout (hamburger < `lg`, off-canvas sidebar, backdrop). Install via browser "Add to Home screen"; see guide.html → "Mobile App (PWA)".
 13. **E-invoice IRP integration** — fields (IRN/ack/e-way) exist for manual entry today; direct IRP API submission (via GSP) would automate it for 5 Cr+ turnover customers.
 14. **Composite items / BOM** — bundles that deduct component stock (e.g. "gift hamper").
 15. **Read-replica reporting** — if web deployments grow, heavy reports (P&L, aging) can hit a replica to keep tills snappy.
 
 ### Suggested priority order (remaining items)
 
-`12 → 13 → 14 → 15`
+`13 → 14 → 15`
 
-Rationale: 12 (PWA/mobile dashboard) is nearly free given the SPA is already served by Hono; 13 (IRP e-invoice API) matters for larger customers; 14/15 as demand appears.
+Rationale: 13 (IRP e-invoice API) matters for larger customers; 14/15 as demand appears.

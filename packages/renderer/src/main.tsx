@@ -4,16 +4,33 @@ import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@ta
 import { trpc, buildTrpcClient } from './trpc'
 import { useAuthStore }          from './stores/auth.store'
 import { refreshWebSession }     from './auth/webAuth'
+import { registerServiceWorker } from './pwa'
 import App           from './App'
 import './i18n'
 import './styles/globals.css'
 
-/** Detect UNAUTHORIZED errors from the tRPC IPC bridge and sign the user out */
+// Web access tokens expire after 15 minutes; the refresh cookie lasts 30 days.
+// A single in-flight promise prevents parallel failing queries from stampeding
+// the /auth/refresh endpoint.
+let refreshInFlight: Promise<void> | null = null
+function silentWebRefresh(): Promise<void> {
+  refreshInFlight ??= refreshWebSession()
+    .then(({ user, token }) => useAuthStore.getState().setAuth(user, token))
+    .finally(() => { refreshInFlight = null })
+  return refreshInFlight
+}
+
+/** On UNAUTHORIZED: web tries a silent cookie refresh first; Electron signs out. */
 function handleGlobalError(error: unknown) {
   const msg = error instanceof Error ? error.message : String(error)
-  if (msg.includes('UNAUTHORIZED')) {
+  if (!msg.includes('UNAUTHORIZED')) return
+  if (window.__ELECTRON__) {
     useAuthStore.getState().clearAuth()
+    return
   }
+  silentWebRefresh()
+    .then(() => queryClient.invalidateQueries()) // re-run the queries that failed with the stale token
+    .catch(() => useAuthStore.getState().clearAuth())
 }
 
 // Global error handlers for renderer process
@@ -49,11 +66,14 @@ const trpcClient = buildTrpcClient()
 async function bootstrapAuth() {
   if (window.__ELECTRON__) return
   try {
-    const { user, token } = await refreshWebSession()
-    useAuthStore.getState().setAuth(user, token)
+    await silentWebRefresh()
   } catch {
     useAuthStore.getState().clearAuth()
   }
+  // Keep the access token fresh while the tab stays open (TTL is 15 min)
+  setInterval(() => {
+    if (useAuthStore.getState().isAuthenticated) silentWebRefresh().catch(() => void 0)
+  }, 12 * 60 * 1000)
 }
 
 function mountApp() {
@@ -86,4 +106,5 @@ function mountApp() {
   }
 }
 
+registerServiceWorker()
 bootstrapAuth().finally(mountApp)

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Search, ShoppingCart, Plus, Minus, Trash2, X, Receipt, Percent, Printer, ScanLine } from 'lucide-react'
 import { trpc } from '@/trpc'
 import { useUIStore } from '@/stores/ui.store'
@@ -167,8 +167,25 @@ export default function POS() {
   const cashAmount   = parseAmount(cashStr)
   const change       = Math.max(0, cashAmount - cartTotal)
 
+  // F10 steps the sale forward: open checkout → review receipt → confirm.
+  // Ref keeps the handler stable while reading fresh state each press.
+  const f10Action = useRef(() => {})
+  f10Action.current = () => {
+    if (saleComplete || cart.length === 0) return
+    if (showReceipt)       { handleCheckout(); return }
+    if (showCheckout)      { setShowReceipt(true); return }
+    setShowCheckout(true)
+  }
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'F10') { e.preventDefault(); f10Action.current() }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
   const handleCheckout = () => {
-    if (cart.length === 0) return
+    if (cart.length === 0 || createMut.isPending) return
     createMut.mutate({
       invoiceDate:   todayISO(),
       invoiceType:   'pos',

@@ -718,6 +718,24 @@
         <p>Full dark mode, light mode, and system-sync theme. Preference persists across sessions. Switch instantly from the toolbar.</p>
       </div>
 
+      <div class="bento-card">
+        <div class="bento-icon">📱</div>
+        <h3>Install on Your Phone (PWA)</h3>
+        <p>The self-hosted web portal installs as an app on Android and iPhone — home-screen icon, full-screen dashboard, POS shortcuts, and an offline-capable shell. Check sales and reminders from anywhere.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">💰</div>
+        <h3>Day Close &amp; Payment Reminders</h3>
+        <p>Open a cash session with a float, get live expected-cash, and close with a variance Z-report. Chase overdue invoices with per-customer SMS/WhatsApp reminders and opt-outs.</p>
+      </div>
+
+      <div class="bento-card">
+        <div class="bento-icon">🧮</div>
+        <h3>GST Returns &amp; Barcode Labels</h3>
+        <p>Export GSTR-1 (B2B/B2CS) and GSTR-3B summaries as CSV/JSON straight from Reports. Print CODE128 barcode labels on Avery A4 sheets from the product list.</p>
+      </div>
+
     </div>
   </div>
 </section>
@@ -755,6 +773,7 @@
       <p>Deploy on your own server with Docker Compose. Access from any browser, any device. Perfect for teams and remote owners.</p>
       <ul class="platform-list">
         <li><span class="check">✓</span> Access from any browser or mobile device</li>
+        <li><span class="check">✓</span> Installs on your phone as an app (PWA) with offline shell</li>
         <li><span class="check">✓</span> Multi-user concurrent access</li>
         <li><span class="check">✓</span> One-command Docker Compose deployment</li>
         <li><span class="check">✓</span> PostgreSQL database — scales with your data</li>
@@ -922,45 +941,47 @@
       <h3>New Features</h3>
       <ul class="roadmap-items">
         <li><span class="ri-done">✓</span> Bulk CSV product export &amp; template download</li>
-        <li><span class="ri-plan">○</span> Quotation / estimate module <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-done">✓</span> Quotation / estimate module <span class="badge-paid">Paid</span></li>
         <li><span class="ri-done">✓</span> Delivery challan printing &amp; tracking</li>
-        <li><span class="ri-wip">●</span> Barcode scanner integration (in progress)</li>
-        <li><span class="ri-wip">●</span> Customer aging report improvements</li>
-        <li><span class="ri-wip">●</span> Mobile-responsive layout improvements</li>
+        <li><span class="ri-done">✓</span> Barcode scanner integration <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-done">✓</span> Customer aging report improvements</li>
+        <li><span class="ri-done">✓</span> Recurring invoices <span class="badge-paid">Paid</span></li>
       </ul>
     </div>
 
     <div class="roadmap-card">
-      <div class="phase" style="color:var(--sky);">
-        <div class="phase-dot" style="background:var(--sky);"></div>
-        v3.2 — Planned
+      <div class="phase" style="color:var(--emerald);">
+        <div class="phase-dot" style="background:var(--emerald);"></div>
+        v3.2 — Released July 2026
       </div>
-      <h3>Next Free Features</h3>
+      <h3>Operations &amp; Mobile</h3>
       <ul class="roadmap-items">
-        <li><span class="ri-plan">○</span> Barcode scanner (full rollout)</li>
-        <li><span class="ri-plan">○</span> Aging report with PDF &amp; email reminder</li>
-        <li><span class="ri-plan">○</span> Mobile-responsive layout</li>
-        <li><span class="ri-plan">○</span> Keyboard shortcuts (more)</li>
-        <li><span class="ri-plan">○</span> Supplier aging report</li>
-        <li><span class="ri-plan">○</span> Bundle size reduction (code splitting)</li>
+        <li><span class="ri-done">✓</span> Install as a phone app — PWA with offline shell</li>
+        <li><span class="ri-done">✓</span> Mobile-responsive layout (drawer navigation)</li>
+        <li><span class="ri-done">✓</span> GSTR-1 &amp; GSTR-3B export (CSV/JSON)</li>
+        <li><span class="ri-done">✓</span> Day close / cash session Z-reports</li>
+        <li><span class="ri-done">✓</span> Payment reminders (SMS/WhatsApp)</li>
+        <li><span class="ri-done">✓</span> Bill &amp; receipt attachments</li>
+        <li><span class="ri-done">✓</span> Barcode label printing (Avery A4)</li>
+        <li><span class="ri-done">✓</span> Desktop ↔ cloud sync (Beta)</li>
+        <li><span class="ri-done">✓</span> Keyboard shortcuts &amp; command palette</li>
       </ul>
     </div>
 
     <div class="roadmap-card" style="border-color:rgba(99,102,241,0.2); background:linear-gradient(135deg,rgba(99,102,241,0.05),var(--slate-800));">
       <div class="phase" style="color:var(--indigo-light);">
         <div class="phase-dot" style="background:var(--indigo-light);"></div>
-        v4.0 — Premium
+        v4.0 — Next Up
       </div>
-      <h3>Premium Add-ons</h3>
+      <h3>Premium Add-ons &amp; Integrations</h3>
       <ul class="roadmap-items">
         <li><span class="ri-plan">○</span> WhatsApp invoice sharing <span class="badge-paid">Paid</span></li>
         <li><span class="ri-plan">○</span> SMS & email reminders <span class="badge-paid">Paid</span></li>
-        <li><span class="ri-plan">○</span> GST/Tax filing reports <span class="badge-paid">Paid</span></li>
+        <li><span class="ri-plan">○</span> E-invoice (IRP) API integration</li>
+        <li><span class="ri-plan">○</span> Composite items / bill of materials</li>
         <li><span class="ri-plan">○</span> Cloud auto-backup <span class="badge-paid">Paid</span></li>
         <li><span class="ri-plan">○</span> Multi-currency per invoice <span class="badge-paid">Paid</span></li>
         <li><span class="ri-plan">○</span> Custom invoice templates <span class="badge-paid">Paid</span></li>
-        <li><span class="ri-plan">○</span> Recurring invoices <span class="badge-paid">Paid</span></li>
-        <li><span class="ri-plan">○</span> Advanced analytics inside Reports <span class="badge-paid">Paid</span></li>
       </ul>
     </div>
 

@@ -1,5 +1,5 @@
-import { useEffect, useState }       from 'react'
-import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { HashRouter, BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { useAuthStore }    from './stores/auth.store'
 import { useUIStore }      from './stores/ui.store'
 import { useLicenseStore } from './stores/license.store'
@@ -48,6 +48,53 @@ const PageFallback = () => (
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
+}
+
+// "G then <key>" navigation targets (advertised in the shortcuts overlay)
+const GO_TARGETS: Record<string, string> = {
+  d: '/', s: '/sales', p: '/purchases', i: '/inventory', c: '/customers', r: '/reports',
+}
+
+/** Global hotkeys: Ctrl+K palette, ? overlay, G-sequences, F2 → POS. Needs Router context. */
+function GlobalShortcuts({ toggleShortcuts }: { toggleShortcuts: () => void }) {
+  const navigate = useNavigate()
+  const goArmedAt = useRef(0)
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement
+      const tag = target.tagName
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+
+      // Ctrl+K → command palette
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault()
+        const ui = useUIStore.getState()
+        ui.setCommandPalette(!ui.commandPaletteOpen)
+        return
+      }
+      // F2 → POS (works anywhere)
+      if (e.key === 'F2') { e.preventDefault(); navigate('/pos'); return }
+
+      if (inInput || e.ctrlKey || e.altKey || e.metaKey) return
+
+      // ? → shortcuts overlay
+      if (e.key === '?') { e.preventDefault(); toggleShortcuts(); return }
+
+      // G then D/S/P/I/C/R → navigate
+      const key = e.key.toLowerCase()
+      if (key === 'g') { goArmedAt.current = Date.now(); return }
+      if (goArmedAt.current && Date.now() - goArmedAt.current < 1500) {
+        goArmedAt.current = 0
+        const to = GO_TARGETS[key]
+        if (to) { e.preventDefault(); navigate(to) }
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [navigate, toggleShortcuts])
+
+  return null
 }
 
 function AppRoutes() {
@@ -106,7 +153,8 @@ const Router = window.__ELECTRON__
 export default function App() {
   const { theme, setTheme } = useUIStore()
   const [showShortcuts, setShowShortcuts] = useState(false)
-  const [showPalette,   setShowPalette]   = useState(false)
+  const showPalette       = useUIStore((s) => s.commandPaletteOpen)
+  const setCommandPalette = useUIStore((s) => s.setCommandPalette)
 
   // Load license status from main process on startup
   const addToast    = useUIStore((s) => s.addToast)
@@ -153,32 +201,12 @@ export default function App() {
     setTheme(theme) // apply theme class to <html>
   }, [theme, setTheme])
 
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName
-      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
-      // Ctrl+K → command palette
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); setShowPalette((p) => !p); return }
-      // ? → shortcuts overlay (skip when typing)
-      if (!inInput && e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); setShowShortcuts((p) => !p) }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [])
-
-  // Listen for Electron menu navigation events
-  useEffect(() => {
-    if (!window.__ELECTRON__ || !window.api) return
-    // No-op import needed for react-router navigate hook — handled in AppShell
-    return window.api.onMenuNavigate(() => void 0)
-  }, [])
-
   return (
     <Router>
       <AppRoutes />
+      <GlobalShortcuts   toggleShortcuts={() => setShowShortcuts((p) => !p)} />
       <KeyboardShortcuts open={showShortcuts} onClose={() => setShowShortcuts(false)} />
-      <CommandPalette    open={showPalette}   onClose={() => setShowPalette(false)} />
+      <CommandPalette    open={showPalette}   onClose={() => setCommandPalette(false)} />
     </Router>
   )
 }
